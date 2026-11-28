@@ -6,7 +6,7 @@ A notebook for your ideas. Write a quick thought, give a project its own space, 
 
 ![The Spaces screen with sample notebooks and recent notes](docs/media/spaces.png)
 
-**[Download sko for Windows](../../releases/latest)** · **[Watch the short walkthrough](docs/media/walkthrough.mp4?raw=true)**
+**[Download sko for Windows](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.1/sko-Windows-x64.exe)** · **[Watch the short walkthrough](docs/media/walkthrough.mp4?raw=true)**
 
 ## Start with a note
 
@@ -28,7 +28,7 @@ You can turn a room off and come back to its contents later.
 
 ## Try the Windows beta
 
-Download **sko-Windows-x64.exe** from Releases and open it on a 64-bit Windows PC with Microsoft Edge WebView2 Runtime. This beta is unsigned. Use **Vault → Back up vault** to keep a copy of your work.
+Download **[sko-Windows-x64.exe](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.1/sko-Windows-x64.exe)** from the [0.1 Beta release](https://github.com/iamsko/sko/releases/tag/v0.1.0-beta.1) and open it on a 64-bit Windows PC with Microsoft Edge WebView2 Runtime. This beta is unsigned. Use **Vault → Back up vault** to keep a copy of your work.
 
 ## Open source
 
