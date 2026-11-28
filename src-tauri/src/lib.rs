@@ -44,6 +44,12 @@ fn set_glass_opacity(window: tauri::WebviewWindow, enabled: bool) -> Result<(), 
             }
         }
     }
+    #[cfg(not(windows))]
+    {
+        // On Linux (WebKitGTK), `transparent: true` in tauri.conf.json composites cleanly
+        // whenever CSS sets opaque theme backgrounds and reveals the glass backdrop in Glass theme.
+        let _ = (&window, enabled);
+    }
     Ok(())
 }
 

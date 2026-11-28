@@ -1,12 +1,13 @@
 # sko
 
-**0.1 Beta · Windows**
+**0.1 Beta · Windows & Linux**
 
 A notebook for your ideas. Write a quick thought, give a project its own space, or lay things out on a canvas when words alone aren’t enough. Your notes and books live on your computer.
 
 ![The Spaces screen with sample notebooks and recent notes](docs/media/spaces.png)
 
-**[Download sko for Windows](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.1/sko-Windows-x64.exe)** · **[Watch the short walkthrough](docs/media/walkthrough.mp4?raw=true)**
+**[Download sko for Windows (.exe)](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Windows-x64.exe)** · **[Watch the short walkthrough](docs/media/walkthrough.mp4?raw=true)**  
+**[Download sko for Linux (.AppImage)](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.AppImage)** · **[Debian / Ubuntu (.deb)](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.deb)**
 
 ## Start with a note
 
@@ -26,10 +27,15 @@ sko starts with Spaces. Open **Settings → Mods** to add any of these rooms. Cl
 
 You can turn a room off and come back to its contents later.
 
-## Try the Windows beta
+## Try the beta
 
-Download **[sko-Windows-x64.exe](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.1/sko-Windows-x64.exe)** from the [0.1 Beta release](https://github.com/iamsko/sko/releases/tag/v0.1.0-beta.1) and open it on a 64-bit Windows PC with Microsoft Edge WebView2 Runtime. This beta is unsigned. Use **Vault → Back up vault** to keep a copy of your work.
+Pick the download for your computer from the [0.1 Beta 2 release](https://github.com/iamsko/sko/releases/tag/v0.1.0-beta.2):
+
+- **Windows:** Download **[sko-Windows-x64.exe](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Windows-x64.exe)** and open it on a 64-bit Windows PC with Microsoft Edge WebView2 Runtime.
+- **Linux:** Download **[sko-Linux-x64.AppImage](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.AppImage)** and run `chmod +x sko-Linux-x64.AppImage && ./sko-Linux-x64.AppImage` on 64-bit Linux, or install **[sko-Linux-x64.deb](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.deb)** with `sudo apt install ./sko-Linux-x64.deb` on Ubuntu or Debian.
+
+This beta is unsigned. Use **Vault → Back up vault** to keep a copy of your work.
 
 ## Open source
 
-sko’s own code is available under the [MIT License](LICENSE). Bundled fonts and third-party software keep their own licenses. [How to build sko on Windows](docs/BUILD.md).
+sko’s own code is available under the [MIT License](LICENSE). Bundled fonts and third-party software keep their own licenses. [How to build sko on Windows and Linux](docs/BUILD.md).

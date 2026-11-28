@@ -5,7 +5,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 import { openExternalUrl } from "./api";
 
-export const APP_VERSION = "0.1.0-beta.1";
+export const APP_VERSION = "0.1.0-beta.2";
 export const GITHUB_RELEASES_URL = "https://github.com/iamsko/sko/releases";
 const SKIPPED_TAG_KEY = "sko.update.skipped-tag";
 const NOTIFIED_TAG_KEY = "sko.update.notified-tag";

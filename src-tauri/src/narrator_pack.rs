@@ -16,11 +16,15 @@ use std::{
 };
 use tauri::{ipc::Channel, AppHandle, Manager};
 
+#[cfg(windows)]
 const PYTHON_NUPKG_URL: &str =
     "https://api.nuget.org/v3-flatcontainer/python/3.11.9/python.3.11.9.nupkg";
 const MODEL_REPO: &str = "https://huggingface.co/KittenML/kitten-tts-2-nano";
 const USER_AGENT: &str = "FolioNotes/0.4.2";
-const SUPPORTED: bool = cfg!(all(windows, target_arch = "x86_64"));
+const SUPPORTED: bool = cfg!(all(
+    any(windows, target_os = "linux"),
+    target_arch = "x86_64"
+));
 const PROGRESS_STEP_BYTES: u64 = 131_072; // 128 KB
 const MAX_ACTIVE_CLIPS: usize = 8;
 const PIPER_SAMPLE_RATE: u32 = 22_050;
@@ -140,7 +144,11 @@ pub(crate) fn sanitize_voice_error(raw: &str) -> String {
     if trimmed.is_empty() {
         return "Voice operation failed. Please try again.".into();
     }
-    if trimmed == "Speech stopped." || trimmed == "Voice download was cancelled." {
+    if trimmed == "Speech stopped."
+        || trimmed == "Voice download was cancelled."
+        || trimmed.starts_with("Install Python 3")
+        || trimmed.starts_with("Install python3-venv")
+    {
         return trimmed.to_owned();
     }
 
@@ -149,8 +157,13 @@ pub(crate) fn sanitize_voice_error(raw: &str) -> String {
         || lower.contains("winerror 5")
         || lower.contains("access is denied")
         || lower.contains("os error 5")
+        || lower.contains("permission denied")
+        || lower.contains("os error 13")
     {
-        return "Windows blocked access to a voice file. Check folder protection or antivirus settings and retry.".into();
+        if cfg!(windows) {
+            return "Windows blocked access to a voice file. Check folder protection or antivirus settings and retry.".into();
+        }
+        return "Permission denied while accessing a voice file. Check folder permissions and retry.".into();
     }
     if lower.contains("memoryerror") || lower.contains("not enough memory") {
         return "Not enough free memory is available for the offline voice model.".into();
@@ -197,9 +210,11 @@ pub(crate) fn sanitize_voice_error(raw: &str) -> String {
         let looks_like_win_path = unquoted.len() > 3
             && unquoted.as_bytes().get(1) == Some(&b':')
             && (unquoted.contains('\\') || unquoted.contains('/'));
+        let looks_like_unix_path =
+            unquoted.starts_with('/') && unquoted.matches('/').count() >= 2;
         let looks_like_url =
             unquoted.starts_with("https://") || unquoted.starts_with("http://");
-        if looks_like_win_path {
+        if looks_like_win_path || looks_like_unix_path {
             if let Some(name) = Path::new(unquoted).file_name().and_then(|n| n.to_str()) {
                 if !cleaned.is_empty() {
                     cleaned.push(' ');
@@ -256,15 +271,28 @@ fn local_appdata_roots(app_data: Option<&Path>) -> Vec<PathBuf> {
             push_unique(parent.to_path_buf());
         }
     }
-    if let Some(profile) = std::env::var_os("USERPROFILE") {
-        push_unique(PathBuf::from(profile).join("AppData").join("Local"));
+    #[cfg(windows)]
+    {
+        if let Some(profile) = std::env::var_os("USERPROFILE") {
+            push_unique(PathBuf::from(profile).join("AppData").join("Local"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            push_unique(PathBuf::from(local));
+        }
     }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        push_unique(PathBuf::from(local));
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+            push_unique(PathBuf::from(xdg));
+        }
+        if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            push_unique(PathBuf::from(home).join(".local").join("share"));
+        }
     }
     roots
 }
 
+#[cfg(windows)]
 fn local_python(version: &str, app_data: Option<&Path>) -> Option<PathBuf> {
     if !["311", "312", "313"].contains(&version) {
         return None;
@@ -277,6 +305,38 @@ fn local_python(version: &str, app_data: Option<&Path>) -> Option<PathBuf> {
         .into_iter()
         .map(|root| root.join(&relative))
         .find(|exe| exe.is_file())
+}
+
+#[cfg(target_os = "linux")]
+fn find_linux_python3() -> Option<PathBuf> {
+    let mut candidates = vec![
+        PathBuf::from("/usr/bin/python3"),
+        PathBuf::from("/usr/local/bin/python3"),
+    ];
+    if let Some(path_os) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_os) {
+            let py = dir.join("python3");
+            if !candidates.iter().any(|existing| existing == &py) {
+                candidates.push(py);
+            }
+        }
+    }
+    for candidate in candidates {
+        if !candidate.is_file() {
+            continue;
+        }
+        let ok = Command::new(&candidate)
+            .args(["-I", "-c", "import sys; assert sys.version_info >= (3, 9)"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 struct PiperPack {
@@ -302,7 +362,10 @@ fn find_piper_pack(app_data: Option<&Path>) -> Option<PiperPack> {
 
     for voices_dir in voice_roots {
         let pack_dir = voices_dir.join("libritts-r-v1");
+        #[cfg(windows)]
         let exe = pack_dir.join("piper").join("piper.exe");
+        #[cfg(not(windows))]
+        let exe = pack_dir.join("piper").join("piper");
         let model = pack_dir.join("en_US-libritts_r-medium.onnx");
         if exe.is_file() && model.is_file() {
             return Some(PiperPack { exe, model });
@@ -327,11 +390,26 @@ fn piper_catalog(app_data: Option<&Path>) -> Vec<NarratorVoiceInfo> {
         .collect()
 }
 
+#[cfg(windows)]
 fn engine(path: &Path, app_data: Option<&Path>) -> PathBuf {
     fs::read_to_string(path.join("shared-runtime"))
         .ok()
         .and_then(|s| local_python(s.trim(), app_data))
         .unwrap_or_else(|| path.join("tools").join("python.exe"))
+}
+
+#[cfg(not(windows))]
+fn engine(path: &Path, app_data: Option<&Path>) -> PathBuf {
+    let _ = app_data;
+    let venv_py3 = path.join("venv").join("bin").join("python3");
+    if venv_py3.is_file() {
+        return venv_py3;
+    }
+    let venv_py = path.join("venv").join("bin").join("python");
+    if venv_py.is_file() {
+        return venv_py;
+    }
+    venv_py3
 }
 
 fn python(path: &Path, app_data: Option<&Path>) -> Command {
@@ -362,6 +440,7 @@ fn has_working_python(path: &Path, app_data: Option<&Path>) -> bool {
     run(python(path, app_data).args(["-c", PYTHON_RUNTIME_CHECK])).is_ok()
 }
 
+#[cfg(windows)]
 fn reuse_cpu_runtime(path: &Path, app_data: Option<&Path>) -> Result<bool, String> {
     let marker = path.join("shared-runtime");
     for version in ["311", "312", "313"] {
@@ -486,7 +565,9 @@ fn find_installed_kitten_folder(data_dir: &Path) -> Option<PathBuf> {
     }
     for root in local_appdata_roots(Some(data_dir)) {
         for candidate in [
-            root.join("com.folionotes.app").join("voices").join("kitten-2-nano-en-v1"),
+            root.join("com.folionotes.app")
+                .join("voices")
+                .join("kitten-2-nano-en-v1"),
             root.join("voices").join("kitten-2-nano-en-v1"),
         ] {
             if candidate != primary && installed(&candidate, Some(data_dir)) {
@@ -640,7 +721,8 @@ fn download_resumable(
 
     // Reuse already-verified artifact in `.cache` without re-downloading.
     if cache_path.is_file() && done_marker.is_file() {
-        if let (Ok(meta), Ok(recorded)) = (fs::metadata(cache_path), fs::read_to_string(&done_marker))
+        if let (Ok(meta), Ok(recorded)) =
+            (fs::metadata(cache_path), fs::read_to_string(&done_marker))
         {
             let expected_stamp = format!("{url}\n{}", meta.len());
             if meta.len() > 0 && meta.len() <= limit && recorded.trim() == expected_stamp.trim() {
@@ -682,7 +764,9 @@ fn download_resumable(
                 let _ = fs::remove_file(cache_path);
                 continue;
             }
-            Err(ureq::Error::Status(code, _)) if matches!(code, 408 | 429 | 500 | 502 | 503 | 504) && attempt < 3 => {
+            Err(ureq::Error::Status(code, _))
+                if matches!(code, 408 | 429 | 500 | 502 | 503 | 504) && attempt < 3 =>
+            {
                 std::thread::sleep(Duration::from_millis(600 * (attempt as u64 + 1)));
                 continue;
             }
@@ -769,7 +853,9 @@ fn download_resumable(
                 std::thread::sleep(Duration::from_millis(600 * (attempt as u64 + 1)));
                 continue;
             }
-            return Err("Voice download was interrupted. Click Retry to resume where it left off.".into());
+            return Err(
+                "Voice download was interrupted. Click Retry to resume where it left off.".into(),
+            );
         }
 
         if received == 0 || (total > 0 && !content_encoded && received != total) {
@@ -787,7 +873,9 @@ fn download_resumable(
                 if attempt < 3 {
                     continue;
                 }
-                return Err("Voice download did not pass checksum verification. Please retry.".into());
+                return Err(
+                    "Voice download did not pass checksum verification. Please retry.".into(),
+                );
             }
         }
 
@@ -856,6 +944,221 @@ fn find_bundled_foliovoice() -> Option<PathBuf> {
     None
 }
 
+fn bootstrap_pip_wheel(
+    cache_dir: &Path,
+    site_packages_dir: &Path,
+    progress: Option<&Channel<Download>>,
+) -> Result<(), String> {
+    let meta = fetch_json_with_retry("https://pypi.org/pypi/pip/25.1.1/json", "fetching pip")?;
+    let wheel = meta["urls"]
+        .as_array()
+        .and_then(|a| {
+            a.iter()
+                .find(|x| x["filename"] == "pip-25.1.1-py3-none-any.whl")
+        })
+        .ok_or("Python package installer is unavailable.")?;
+    let url = wheel["url"]
+        .as_str()
+        .filter(|s| s.starts_with("https://files.pythonhosted.org/"))
+        .ok_or("Unexpected Python installer source.")?;
+    let digest = wheel["digests"]["sha256"]
+        .as_str()
+        .ok_or("Missing Python installer checksum.")?;
+    let wheel_file = cache_dir.join("pip-25.1.1.whl");
+    download_resumable(
+        url,
+        &wheel_file,
+        Some(digest),
+        4_000_000,
+        "Setting up CPU runtime",
+        progress,
+    )?;
+    extract_zip_plain(&wheel_file, site_packages_dir)
+}
+
+fn install_speech_pip_packages(
+    target: &Path,
+    data_dir: &Path,
+    pip_tmp_dir: &Path,
+) -> Result<(), String> {
+    let primary = run(python(target, Some(data_dir))
+        .env("TMPDIR", pip_tmp_dir)
+        .env("TEMP", pip_tmp_dir)
+        .env("TMP", pip_tmp_dir)
+        .args([
+            "-m",
+            "pip",
+            "--isolated",
+            "install",
+            "--disable-pip-version-check",
+            "--no-warn-script-location",
+            "--no-cache-dir",
+            "--only-binary=:all:",
+            "numpy==1.26.4",
+            "onnxruntime==1.22.1",
+            "espeakng-loader==0.2.4",
+        ]));
+    if primary.is_ok() {
+        return Ok(());
+    }
+    // On newer Linux distros shipping Python 3.13+, `numpy==1.26.4` has no cp313 wheel;
+    // allow compatible numpy wheel while keeping onnxruntime and espeakng-loader pinned.
+    #[cfg(target_os = "linux")]
+    {
+        if run(python(target, Some(data_dir))
+            .env("TMPDIR", pip_tmp_dir)
+            .env("TEMP", pip_tmp_dir)
+            .env("TMP", pip_tmp_dir)
+            .args([
+                "-m",
+                "pip",
+                "--isolated",
+                "install",
+                "--disable-pip-version-check",
+                "--no-warn-script-location",
+                "--no-cache-dir",
+                "--only-binary=:all:",
+                "numpy>=1.26.4,<2.3",
+                "onnxruntime==1.22.1",
+                "espeakng-loader==0.2.4",
+            ]))
+        .is_ok()
+        {
+            return Ok(());
+        }
+    }
+    primary.map(|_| ())
+}
+
+#[cfg(windows)]
+fn ensure_python_runtime(
+    data_dir: &Path,
+    target: &Path,
+    cache_dir: &Path,
+    pip_tmp_dir: &Path,
+    offline: Option<&Path>,
+    progress: Option<&Channel<Download>>,
+) -> Result<(), String> {
+    if has_working_python(target, Some(data_dir)) || reuse_cpu_runtime(target, Some(data_dir))? {
+        return Ok(());
+    }
+    if offline.is_some() {
+        return Err(
+            "The model files are ready, but this PC needs the CPU runtime. Click Download once while connected."
+                .into(),
+        );
+    }
+
+    let runtime_archive = cache_dir.join("python-3.11.9.nupkg");
+    download_resumable(
+        PYTHON_NUPKG_URL,
+        &runtime_archive,
+        None,
+        32_000_000,
+        "Getting CPU runtime",
+        progress,
+    )?;
+    check_cancelled()?;
+    set_progress(progress, "Extracting CPU runtime", 0, 0);
+    extract_zip_plain(&runtime_archive, target)?;
+
+    check_cancelled()?;
+    if run(python(target, Some(data_dir)).args(["-m", "pip", "--version"])).is_err() {
+        bootstrap_pip_wheel(
+            cache_dir,
+            &target.join("tools").join("Lib").join("site-packages"),
+            progress,
+        )?;
+    }
+
+    check_cancelled()?;
+    set_progress(progress, "Installing CPU speech libraries", 0, 0);
+    install_speech_pip_packages(target, data_dir, pip_tmp_dir)
+}
+
+#[cfg(target_os = "linux")]
+fn ensure_python_runtime(
+    data_dir: &Path,
+    target: &Path,
+    cache_dir: &Path,
+    pip_tmp_dir: &Path,
+    offline: Option<&Path>,
+    progress: Option<&Channel<Download>>,
+) -> Result<(), String> {
+    if has_working_python(target, Some(data_dir)) {
+        return Ok(());
+    }
+    if offline.is_some() {
+        return Err(
+            "The model files are ready, but this system needs the CPU speech libraries. Click Download once while connected."
+                .into(),
+        );
+    }
+
+    let sys_py = find_linux_python3().ok_or_else(|| {
+        "Install Python 3 (e.g. sudo apt install python3 python3-venv) to enable offline neural voices on Linux."
+            .to_string()
+    })?;
+
+    let venv_dir = target.join("venv");
+    set_progress(progress, "Preparing Python environment", 0, 0);
+    if !engine(target, Some(data_dir)).is_file() {
+        let try_venv = |args: &[&str]| -> bool {
+            Command::new(&sys_py)
+                .args(args)
+                .arg(&venv_dir)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+                && engine(target, Some(data_dir)).is_file()
+        };
+
+        if !try_venv(&["-m", "venv", "--upgrade-deps"]) {
+            let _ = fs::remove_dir_all(&venv_dir);
+            if !try_venv(&["-m", "venv"]) {
+                let _ = fs::remove_dir_all(&venv_dir);
+                if !try_venv(&["-m", "venv", "--without-pip"]) {
+                    let _ = fs::remove_dir_all(&venv_dir);
+                    return Err(
+                        "Install python3-venv (e.g. sudo apt install python3-venv) to enable offline neural voices on Linux."
+                            .into(),
+                    );
+                }
+            }
+        }
+    }
+
+    check_cancelled()?;
+    if run(python(target, Some(data_dir)).args(["-m", "pip", "--version"])).is_err() {
+        let purelib_out = run(python(target, Some(data_dir))
+            .args(["-c", "import sysconfig; print(sysconfig.get_path('purelib'))"]))?;
+        let purelib_str = String::from_utf8_lossy(&purelib_out);
+        let purelib = purelib_str.trim();
+        if purelib.is_empty() {
+            return Err("Could not locate virtual environment site-packages directory.".into());
+        }
+        bootstrap_pip_wheel(cache_dir, Path::new(purelib), progress)?;
+    }
+
+    check_cancelled()?;
+    set_progress(progress, "Installing CPU speech libraries", 0, 0);
+    install_speech_pip_packages(target, data_dir, pip_tmp_dir)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn ensure_python_runtime(
+    _data_dir: &Path,
+    _target: &Path,
+    _cache_dir: &Path,
+    _pip_tmp_dir: &Path,
+    _offline: Option<&Path>,
+    _progress: Option<&Channel<Download>>,
+) -> Result<(), String> {
+    Err("This voice pack requires 64-bit Windows or Linux (x86_64).".into())
+}
+
 fn install(
     data_dir: &Path,
     target: &Path,
@@ -869,7 +1172,10 @@ fn install(
     INSTALL_CANCEL.store(false, Ordering::Release);
 
     if !force && installed(target, Some(data_dir)) {
-        let _ = fs::write(target.join("kitten_voice.py"), include_str!("kitten_voice.py"));
+        let _ = fs::write(
+            target.join("kitten_voice.py"),
+            include_str!("kitten_voice.py"),
+        );
         return Ok(());
     }
 
@@ -919,71 +1225,7 @@ fn install(
     }
 
     check_cancelled()?;
-    if !has_working_python(target, Some(data_dir)) && !reuse_cpu_runtime(target, Some(data_dir))? {
-        if offline.is_some() {
-            return Err("The model files are ready, but this PC needs the CPU runtime. Click Download once while connected.".into());
-        }
-        let runtime_archive = cache_dir.join("python-3.11.9.nupkg");
-        download_resumable(
-            PYTHON_NUPKG_URL,
-            &runtime_archive,
-            None,
-            32_000_000,
-            "Getting CPU runtime",
-            progress,
-        )?;
-        check_cancelled()?;
-        set_progress(progress, "Extracting CPU runtime", 0, 0);
-        extract_zip_plain(&runtime_archive, target)?;
-
-        check_cancelled()?;
-        if run(python(target, Some(data_dir)).args(["-m", "pip", "--version"])).is_err() {
-            let meta = fetch_json_with_retry("https://pypi.org/pypi/pip/25.1.1/json", "fetching pip")?;
-            let wheel = meta["urls"]
-                .as_array()
-                .and_then(|a| {
-                    a.iter()
-                        .find(|x| x["filename"] == "pip-25.1.1-py3-none-any.whl")
-                })
-                .ok_or("Python package installer is unavailable.")?;
-            let url = wheel["url"]
-                .as_str()
-                .filter(|s| s.starts_with("https://files.pythonhosted.org/"))
-                .ok_or("Unexpected Python installer source.")?;
-            let digest = wheel["digests"]["sha256"]
-                .as_str()
-                .ok_or("Missing Python installer checksum.")?;
-            let wheel_file = cache_dir.join("pip-25.1.1.whl");
-            download_resumable(
-                url,
-                &wheel_file,
-                Some(digest),
-                4_000_000,
-                "Setting up CPU runtime",
-                progress,
-            )?;
-            extract_zip_plain(&wheel_file, &target.join("tools").join("Lib").join("site-packages"))?;
-        }
-
-        check_cancelled()?;
-        set_progress(progress, "Installing CPU speech libraries", 0, 0);
-        run(python(target, Some(data_dir))
-            .env("TEMP", &pip_tmp_dir)
-            .env("TMP", &pip_tmp_dir)
-            .args([
-                "-m",
-                "pip",
-                "--isolated",
-                "install",
-                "--disable-pip-version-check",
-                "--no-warn-script-location",
-                "--no-cache-dir",
-                "--only-binary=:all:",
-                "numpy==1.26.4",
-                "onnxruntime==1.22.1",
-                "espeakng-loader==0.2.4",
-            ]))?;
-    }
+    ensure_python_runtime(data_dir, target, &cache_dir, &pip_tmp_dir, offline, progress)?;
 
     if !model_pack_installed {
         check_cancelled()?;
@@ -1018,11 +1260,23 @@ fn install(
             .as_str()
             .or(en["model_file"].as_str())
             .ok_or("English voice model entry is missing.")?;
-        let voice_file = en["voices"].as_str().ok_or("English speaker voices entry is missing.")?;
+        let voice_file = en["voices"]
+            .as_str()
+            .ok_or("English speaker voices entry is missing.")?;
 
         for (remote, local, limit, stage_label) in [
-            (model, "english.onnx", 25_000_000u64, "Downloading neural voice model"),
-            (voice_file, "voices.npz", 32_000_000u64, "Downloading 10 narrator voices"),
+            (
+                model,
+                "english.onnx",
+                25_000_000u64,
+                "Downloading neural voice model",
+            ),
+            (
+                voice_file,
+                "voices.npz",
+                32_000_000u64,
+                "Downloading 10 narrator voices",
+            ),
             (
                 config["vocab"].as_str().unwrap_or("vocab.json"),
                 "vocab.json",
@@ -1054,7 +1308,11 @@ fn install(
     }
 
     check_cancelled()?;
-    fs::write(target.join("kitten_voice.py"), include_str!("kitten_voice.py")).map_err(clean_err)?;
+    fs::write(
+        target.join("kitten_voice.py"),
+        include_str!("kitten_voice.py"),
+    )
+    .map_err(clean_err)?;
     set_progress(progress, "Testing neural narrator", 0, 0);
 
     let check_stdout = run(python(target, Some(data_dir))
@@ -1093,7 +1351,7 @@ pub async fn install_narrator_pack(
     force: Option<bool>,
 ) -> Result<PackStatus, String> {
     if !SUPPORTED {
-        return Err("This voice pack requires 64-bit Windows.".into());
+        return Err("This voice pack requires 64-bit Windows or Linux (x86_64).".into());
     }
     let data_dir = app_data_dir(&app)?;
     let target = kitten_folder(&data_dir);
@@ -1139,7 +1397,11 @@ fn flags() -> &'static Flags {
 
 fn start_host(path: &Path, app_data: Option<&Path>) -> Result<Host, String> {
     // Always refresh `kitten_voice.py` so existing installations automatically receive the in-memory worker.
-    fs::write(path.join("kitten_voice.py"), include_str!("kitten_voice.py")).map_err(clean_err)?;
+    fs::write(
+        path.join("kitten_voice.py"),
+        include_str!("kitten_voice.py"),
+    )
+    .map_err(clean_err)?;
 
     let mut cmd = python(path, app_data);
     cmd.arg(path.join("kitten_voice.py"))
@@ -1152,9 +1414,12 @@ fn start_host(path: &Path, app_data: Option<&Path>) -> Result<Host, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Could not start the offline voice: {}", sanitize_voice_error(&e.to_string())))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        format!(
+            "Could not start the offline voice: {}",
+            sanitize_voice_error(&e.to_string())
+        )
+    })?;
     let stdin = child
         .stdin
         .take()
@@ -1214,7 +1479,13 @@ enum SpeakError {
 }
 
 impl Host {
-    fn speak(&mut self, text: &str, speaker: u32, rate: f64, flag: &AtomicBool) -> Result<Vec<u8>, SpeakError> {
+    fn speak(
+        &mut self,
+        text: &str,
+        speaker: u32,
+        rate: f64,
+        flag: &AtomicBool,
+    ) -> Result<Vec<u8>, SpeakError> {
         let req_id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
 
@@ -1245,9 +1516,12 @@ impl Host {
                     if trimmed.is_empty() {
                         continue;
                     }
-                    let parsed: serde_json::Value = serde_json::from_str(trimmed).map_err(|_| {
-                        SpeakError::Fatal("Unexpected response from offline voice engine.".into())
-                    })?;
+                    let parsed: serde_json::Value =
+                        serde_json::from_str(trimmed).map_err(|_| {
+                            SpeakError::Fatal(
+                                "Unexpected response from offline voice engine.".into(),
+                            )
+                        })?;
                     if let Some(id) = parsed["id"].as_u64() {
                         if id != req_id {
                             // Discard response from an earlier cancelled request.
@@ -1261,14 +1535,16 @@ impl Host {
                             .unwrap_or_else(|| "Could not synthesize this passage.".into());
                         return Err(SpeakError::Soft(msg));
                     }
-                    let encoded = parsed["wav_b64"]
-                        .as_str()
-                        .ok_or_else(|| SpeakError::Fatal("Missing audio payload from voice engine.".into()))?;
-                    let bytes = BASE64
-                        .decode(encoded)
-                        .map_err(|_| SpeakError::Fatal("Corrupted audio data from voice engine.".into()))?;
+                    let encoded = parsed["wav_b64"].as_str().ok_or_else(|| {
+                        SpeakError::Fatal("Missing audio payload from voice engine.".into())
+                    })?;
+                    let bytes = BASE64.decode(encoded).map_err(|_| {
+                        SpeakError::Fatal("Corrupted audio data from voice engine.".into())
+                    })?;
                     if !complete_wav_bytes(&bytes) {
-                        return Err(SpeakError::Fatal("Invalid WAV audio produced by voice engine.".into()));
+                        return Err(SpeakError::Fatal(
+                            "Invalid WAV audio produced by voice engine.".into(),
+                        ));
                     }
                     self.used = Instant::now();
                     return Ok(bytes);
@@ -1305,6 +1581,15 @@ fn synthesize_piper(
 ) -> Result<Vec<u8>, String> {
     if flag.load(Ordering::Acquire) {
         return Err("Speech stopped.".into());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::metadata(&piper.exe) {
+            if (meta.permissions().mode() & 0o111) == 0 {
+                let _ = fs::set_permissions(&piper.exe, fs::Permissions::from_mode(0o755));
+            }
+        }
     }
     let length_scale = (1.0 / rate).clamp(0.25, 4.0);
     let mut cmd = Command::new(&piper.exe);
@@ -1428,7 +1713,7 @@ pub async fn narrator_pack_clip(
 
     let result = tauri::async_runtime::spawn_blocking(move || match target_voice {
         VoiceEngineTarget::Kitten(speaker) => {
-            let path = kitten_folder(&data_dir);
+            let path = find_installed_kitten_folder(&data_dir).unwrap_or_else(|| kitten_folder(&data_dir));
             if speaker as usize >= kitten_catalog(&path).len() {
                 return Err("Selected Kitten narrator is unavailable.".into());
             }
@@ -1451,7 +1736,7 @@ pub async fn narrator_pack_clip(
         }
         VoiceEngineTarget::Piper(speaker_id) => {
             let piper = find_piper_pack(Some(&data_dir))
-                .ok_or_else(|| "Piper voice pack is not installed on this PC.".to_string())?;
+                .ok_or_else(|| "Piper voice pack is not installed on this system.".to_string())?;
             let wav = synthesize_piper(&piper, speaker_id, &text, rate, &flag)?;
             Ok(tauri::ipc::Response::new(wav))
         }
@@ -1476,6 +1761,23 @@ pub fn cancel_narrator_pack_clip(request_id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_python_binary() -> Option<PathBuf> {
+        #[cfg(windows)]
+        {
+            return local_python("311", None)
+                .or_else(|| local_python("312", None))
+                .or_else(|| local_python("313", None));
+        }
+        #[cfg(target_os = "linux")]
+        {
+            return find_linux_python3();
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        {
+            None
+        }
+    }
 
     #[test]
     fn riff_wav_builder_produces_valid_header_and_even_pcm_alignment() {
@@ -1519,9 +1821,13 @@ PermissionError: [WinError 5] Access is denied: 'C:\Users\salmo\preview.wav.part
         let msg = sanitize_voice_error(winerr5);
         assert!(!msg.contains("Traceback"));
         assert!(!msg.contains("C:\\Users"));
-        assert!(msg.contains("Windows blocked access"));
+        if cfg!(windows) {
+            assert!(msg.contains("Windows blocked access"));
+        } else {
+            assert!(msg.contains("Permission denied"));
+        }
 
-        let generic_tb = "Traceback (most recent call last):\n  File \"C:\\temp\\kitten_voice.py\", line 32\nRuntimeError: English pronunciation data is missing";
+        let generic_tb = "Traceback (most recent call last):\n  File \"/home/user/.local/share/voices/kitten_voice.py\", line 32\nRuntimeError: English pronunciation data is missing";
         assert_eq!(
             sanitize_voice_error(generic_tb),
             "English pronunciation data is missing"
@@ -1584,10 +1890,7 @@ PermissionError: [WinError 5] Access is denied: 'C:\Users\salmo\preview.wav.part
         assert!(!worker_src.contains("os.replace"));
         assert!(!worker_src.contains(".part"));
 
-        if let Some(py) = local_python("311", None)
-            .or_else(|| local_python("312", None))
-            .or_else(|| local_python("313", None))
-        {
+        if let Some(py) = test_python_binary() {
             let out = Command::new(&py)
                 .args([
                     "-I",

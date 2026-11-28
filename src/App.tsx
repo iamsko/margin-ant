@@ -462,6 +462,11 @@ export default function App() {
         ? savedState.active_space_id
         : loadedSpaces[0]?.id ?? null;
 
+    if (loadedSpaces.length === 0) {
+      setTabs([]);
+      setViewMode("spaces");
+    }
+
     setActiveSpaceId(initialSpaceId);
     await loadSpaceContents(
       initialSpaceId,
@@ -540,7 +545,7 @@ export default function App() {
 
   // Drop restored tabs for notes that no longer exist.
   useEffect(() => {
-    if (loading || allNotes.length === 0) return;
+    if (loading) return;
     setTabs((prev) => {
       const valid = prev.filter((tab) =>
         allNotes.some((note) => note.id === tab.id)
@@ -835,7 +840,15 @@ export default function App() {
       await deleteSpace(space.id);
       const updatedSpaces = await listSpaces();
       setSpaces(updatedSpaces);
-      if (space.id === activeSpaceId) {
+      setTabs((prev) => prev.filter((tab) => tab.space_id !== space.id));
+      if (updatedSpaces.length === 0) {
+        setActiveSpaceId(null);
+        await loadSpaceContents(null);
+        setTabs([]);
+        setReferenceTarget(null);
+        setFocusMode(false);
+        setViewMode("spaces");
+      } else if (space.id === activeSpaceId) {
         const nextSpaceId = updatedSpaces[0]?.id ?? null;
         setActiveSpaceId(nextSpaceId);
         await loadSpaceContents(nextSpaceId);

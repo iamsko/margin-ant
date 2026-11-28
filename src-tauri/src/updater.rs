@@ -15,8 +15,39 @@ const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/iamsko/sko/relea
 const GITHUB_RELEASES_HTML: &str = "https://github.com/iamsko/sko/releases";
 const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/iamsko/sko/releases/download/";
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-const MAX_EXE_BYTES: u64 = 250 * 1024 * 1024;
+const MAX_ASSET_BYTES: u64 = 300 * 1024 * 1024;
+const MIN_ASSET_BYTES: u64 = 4096;
 const PROGRESS_STEP_BYTES: u64 = 131_072; // 128 KB
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AssetKind {
+    Exe,
+    AppImage,
+    Deb,
+}
+
+impl AssetKind {
+    pub(crate) fn from_name_or_url(value: &str) -> Option<Self> {
+        let lower = value.trim().to_ascii_lowercase();
+        if lower.ends_with(".exe") {
+            Some(Self::Exe)
+        } else if lower.ends_with(".appimage") {
+            Some(Self::AppImage)
+        } else if lower.ends_with(".deb") {
+            Some(Self::Deb)
+        } else {
+            None
+        }
+    }
+
+    fn default_filename(self) -> &'static str {
+        match self {
+            Self::Exe => "sko-Windows-x64.exe",
+            Self::AppImage => "sko-Linux-x64.AppImage",
+            Self::Deb => "sko-Linux-x64.deb",
+        }
+    }
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,7 +84,7 @@ pub struct InstallUpdateResult {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-struct GitHubRelease {
+pub(crate) struct GitHubRelease {
     tag_name: String,
     name: Option<String>,
     body: Option<String>,
@@ -66,7 +97,7 @@ struct GitHubRelease {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-struct GitHubAsset {
+pub(crate) struct GitHubAsset {
     name: String,
     browser_download_url: String,
     size: u64,
@@ -209,14 +240,15 @@ fn parse_sha256_digest(digest: Option<&str>) -> Option<String> {
     }
 }
 
-fn pick_windows_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
+pub(crate) fn pick_windows_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
     assets
         .iter()
         .find(|a| a.name.eq_ignore_ascii_case("sko-Windows-x64.exe"))
         .or_else(|| {
             assets.iter().find(|a| {
                 let lower = a.name.to_ascii_lowercase();
-                lower.ends_with(".exe") && (lower.contains("win") || lower.contains("x64") || lower.contains("sko"))
+                lower.ends_with(".exe")
+                    && (lower.contains("win") || lower.contains("x64") || lower.contains("sko"))
             })
         })
         .or_else(|| {
@@ -224,6 +256,80 @@ fn pick_windows_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
                 .iter()
                 .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
         })
+}
+
+pub(crate) fn pick_linux_asset(
+    assets: &[GitHubAsset],
+    running_appimage: bool,
+) -> Option<&GitHubAsset> {
+    let exact_appimage = || {
+        assets
+            .iter()
+            .find(|a| a.name.eq_ignore_ascii_case("sko-Linux-x64.AppImage"))
+    };
+    let any_appimage = || {
+        assets
+            .iter()
+            .find(|a| {
+                let lower = a.name.to_ascii_lowercase();
+                lower.ends_with(".appimage")
+                    && (lower.contains("x64")
+                        || lower.contains("amd64")
+                        || lower.contains("x86_64")
+                        || lower.contains("linux")
+                        || lower.contains("sko"))
+            })
+            .or_else(|| {
+                assets
+                    .iter()
+                    .find(|a| a.name.to_ascii_lowercase().ends_with(".appimage"))
+            })
+    };
+    let exact_deb = || {
+        assets
+            .iter()
+            .find(|a| a.name.eq_ignore_ascii_case("sko-Linux-x64.deb"))
+    };
+    let any_deb = || {
+        assets
+            .iter()
+            .find(|a| {
+                let lower = a.name.to_ascii_lowercase();
+                lower.ends_with(".deb")
+                    && (lower.contains("x64")
+                        || lower.contains("amd64")
+                        || lower.contains("x86_64")
+                        || lower.contains("linux")
+                        || lower.contains("sko"))
+            })
+            .or_else(|| {
+                assets
+                    .iter()
+                    .find(|a| a.name.to_ascii_lowercase().ends_with(".deb"))
+            })
+    };
+
+    if running_appimage {
+        exact_appimage()
+            .or_else(any_appimage)
+            .or_else(exact_deb)
+            .or_else(any_deb)
+    } else {
+        exact_appimage()
+            .or_else(exact_deb)
+            .or_else(any_appimage)
+            .or_else(any_deb)
+    }
+}
+
+pub(crate) fn pick_platform_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
+    if cfg!(target_os = "windows") {
+        pick_windows_asset(assets)
+    } else if cfg!(target_os = "linux") {
+        pick_linux_asset(assets, std::env::var_os("APPIMAGE").is_some())
+    } else {
+        None
+    }
 }
 
 pub(crate) fn evaluate_releases(
@@ -258,7 +364,7 @@ pub(crate) fn evaluate_releases(
     };
 
     let update_available = latest_ver > current;
-    let asset = pick_windows_asset(&rel.assets);
+    let asset = pick_platform_asset(&rel.assets);
 
     Ok(ReleaseUpdateCheck {
         current_version: current_version_str.to_owned(),
@@ -287,31 +393,67 @@ pub(crate) fn evaluate_releases(
     })
 }
 
-pub fn cleanup_old_executable() {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(name) = exe.file_name().and_then(|n| n.to_str()) {
-            let old_path = exe.with_file_name(format!("{name}.old"));
-            if old_path.is_file() {
-                let _ = fs::remove_file(old_path);
-            }
-            let tmp_path = exe.with_file_name(format!("{name}.update.tmp"));
-            if tmp_path.is_file() {
-                let _ = fs::remove_file(tmp_path);
-            }
+fn cleanup_adjacent_artifacts(bin_path: &Path) {
+    if let Some(name) = bin_path.file_name().and_then(|n| n.to_str()) {
+        let old_path = bin_path.with_file_name(format!("{name}.old"));
+        if old_path.is_file() {
+            let _ = fs::remove_file(old_path);
+        }
+        let tmp_path = bin_path.with_file_name(format!("{name}.update.tmp"));
+        if tmp_path.is_file() {
+            let _ = fs::remove_file(tmp_path);
         }
     }
 }
 
-fn validate_download_url(url: &str) -> Result<(), String> {
+pub fn cleanup_old_executable() {
+    if let Ok(exe) = std::env::current_exe() {
+        cleanup_adjacent_artifacts(&exe);
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(appimage) = std::env::var_os("APPIMAGE") {
+        cleanup_adjacent_artifacts(&PathBuf::from(appimage));
+    }
+}
+
+pub(crate) fn validate_download_url(url: &str) -> Result<AssetKind, String> {
     let trimmed = url.trim();
     if !trimmed.starts_with(ALLOWED_DOWNLOAD_PREFIX)
-        || !trimmed.to_ascii_lowercase().ends_with(".exe")
+        || trimmed.len() <= ALLOWED_DOWNLOAD_PREFIX.len()
+        || trimmed.contains(['?', '#', ' ', '\t', '\r', '\n'])
     {
         return Err("Update download URL must come from official iamsko/sko GitHub Releases.".into());
+    }
+    AssetKind::from_name_or_url(trimmed)
+        .ok_or_else(|| "Update download URL must come from official iamsko/sko GitHub Releases.".into())
+}
+
+pub(crate) fn validate_asset_header(
+    kind: AssetKind,
+    received: u64,
+    header_bytes: &[u8],
+) -> Result<(), &'static str> {
+    match kind {
+        AssetKind::Exe => {
+            if received < MIN_ASSET_BYTES || !header_bytes.starts_with(b"MZ") {
+                return Err("Downloaded file is not a valid Windows executable.");
+            }
+        }
+        AssetKind::AppImage => {
+            if received < MIN_ASSET_BYTES || !header_bytes.starts_with(b"\x7fELF") {
+                return Err("Downloaded file is not a valid Linux AppImage.");
+            }
+        }
+        AssetKind::Deb => {
+            if received < MIN_ASSET_BYTES || !header_bytes.starts_with(b"!<arch>\n") {
+                return Err("Downloaded file is not a valid Debian package.");
+            }
+        }
     }
     Ok(())
 }
 
+#[cfg(target_os = "windows")]
 fn user_downloads_dir() -> Option<PathBuf> {
     let profile = std::env::var_os("USERPROFILE")?;
     let dir = PathBuf::from(profile).join("Downloads");
@@ -322,8 +464,38 @@ fn user_downloads_dir() -> Option<PathBuf> {
     }
 }
 
-fn download_verified_exe(
+#[cfg(target_os = "linux")]
+fn user_downloads_dir() -> Option<PathBuf> {
+    let dir = std::env::var_os("XDG_DOWNLOAD_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|home| PathBuf::from(home).join("Downloads"))
+        })?;
+    if dir.is_dir() || fs::create_dir_all(&dir).is_ok() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
+fn sanitize_download_filename(asset_name: Option<&str>, kind: AssetKind) -> &str {
+    asset_name
+        .map(str::trim)
+        .filter(|n| {
+            !n.is_empty()
+                && !n.contains(['/', '\\', ':'])
+                && !n.contains("..")
+                && AssetKind::from_name_or_url(n) == Some(kind)
+        })
+        .unwrap_or_else(|| kind.default_filename())
+}
+
+fn download_verified_asset(
     url: &str,
+    kind: AssetKind,
     dest: &Path,
     expected_size: Option<u64>,
     expected_sha256: Option<&str>,
@@ -347,14 +519,18 @@ fn download_verified_exe(
         .call()
         .map_err(|_| "Could not download the update from GitHub Releases. Check your internet connection and try again.".to_string())?;
 
-    let total = response
+    let content_length = response
         .header("Content-Length")
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .or(expected_size)
-        .unwrap_or(0);
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    let total = content_length.or(expected_size).unwrap_or(0);
 
-    if total > MAX_EXE_BYTES {
+    if total > MAX_ASSET_BYTES {
         return Err("Update package exceeds expected size limit.".into());
+    }
+    if let (Some(cl), Some(expected)) = (content_length, expected_size) {
+        if cl > 0 && expected > 0 && cl != expected {
+            return Err("Update package size did not match release metadata.".into());
+        }
     }
 
     if let Some(parent) = dest.parent() {
@@ -367,7 +543,7 @@ fn download_verified_exe(
     let mut buf = [0u8; 65_536];
     let mut received: u64 = 0;
     let mut reported: u64 = 0;
-    let mut header_bytes = [0u8; 2];
+    let mut header_bytes = [0u8; 8];
 
     loop {
         let count = reader
@@ -376,13 +552,13 @@ fn download_verified_exe(
         if count == 0 {
             break;
         }
-        if received < 2 {
+        if received < 8 {
             let start = received as usize;
-            let copy_len = (2 - start).min(count);
+            let copy_len = (8 - start).min(count);
             header_bytes[start..start + copy_len].copy_from_slice(&buf[..copy_len]);
         }
         received += count as u64;
-        if received > MAX_EXE_BYTES {
+        if received > MAX_ASSET_BYTES {
             drop(file);
             let _ = fs::remove_file(dest);
             return Err("Update package exceeds expected size limit.".into());
@@ -405,9 +581,16 @@ fn download_verified_exe(
         .map_err(|e| format!("Could not finalize update file: {e}"))?;
     drop(file);
 
-    if received < 4096 || &header_bytes != b"MZ" {
+    if let Err(msg) = validate_asset_header(kind, received, &header_bytes) {
         let _ = fs::remove_file(dest);
-        return Err("Downloaded file is not a valid Windows executable.".into());
+        return Err(msg.into());
+    }
+
+    if let Some(cl) = content_length {
+        if cl > 0 && received != cl {
+            let _ = fs::remove_file(dest);
+            return Err("Downloaded update was incomplete. Please try again.".into());
+        }
     }
 
     if let Some(expected) = expected_size {
@@ -471,94 +654,210 @@ pub async fn install_release_update(
     expected_sha256: Option<String>,
     progress: Channel<UpdateProgress>,
 ) -> Result<InstallUpdateResult, String> {
-    validate_download_url(&download_url)?;
-
+    let kind = validate_download_url(&download_url)?;
     let expected_hash_clean = parse_sha256_digest(expected_sha256.as_deref());
     let app_for_exit = app.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let current_exe =
-            std::env::current_exe().map_err(|e| format!("Could not locate running app: {e}"))?;
-        let exe_name = current_exe
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or("Invalid executable filename.")?;
+        #[cfg(target_os = "windows")]
+        {
+            if kind == AssetKind::Exe {
+                let current_exe = std::env::current_exe()
+                    .map_err(|e| format!("Could not locate running app: {e}"))?;
+                let exe_name = current_exe
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .ok_or("Invalid executable filename.")?;
 
-        let staged_adjacent = current_exe.with_file_name(format!("{exe_name}.update.tmp"));
-        let old_backup = current_exe.with_file_name(format!("{exe_name}.old"));
+                let staged_adjacent = current_exe.with_file_name(format!("{exe_name}.update.tmp"));
+                let old_backup = current_exe.with_file_name(format!("{exe_name}.old"));
 
-        // Try staging directly beside the running executable first for seamless self-replacement.
-        let can_stage_adjacent = File::create(&staged_adjacent).is_ok();
-        if can_stage_adjacent {
-            let _ = fs::remove_file(&staged_adjacent);
-            download_verified_exe(
+                // Try staging directly beside the running executable first for seamless self-replacement.
+                let can_stage_adjacent = File::create(&staged_adjacent).is_ok();
+                if can_stage_adjacent {
+                    let _ = fs::remove_file(&staged_adjacent);
+                    download_verified_asset(
+                        &download_url,
+                        kind,
+                        &staged_adjacent,
+                        expected_size,
+                        expected_hash_clean.as_deref(),
+                        &progress,
+                    )?;
+
+                    let _ = fs::remove_file(&old_backup);
+                    if fs::rename(&current_exe, &old_backup).is_ok() {
+                        match fs::rename(&staged_adjacent, &current_exe) {
+                            Ok(()) => {
+                                let spawned = Command::new(&current_exe).spawn();
+                                if spawned.is_ok() {
+                                    std::thread::spawn(move || {
+                                        std::thread::sleep(Duration::from_millis(260));
+                                        app_for_exit.exit(0);
+                                    });
+                                    return Ok(InstallUpdateResult {
+                                        restarted: true,
+                                        saved_path: None,
+                                        message: "Update installed. Restarting sko…".into(),
+                                    });
+                                } else {
+                                    // Restore previous binary if spawning unexpectedly failed
+                                    let _ = fs::remove_file(&current_exe);
+                                    let _ = fs::rename(&old_backup, &current_exe);
+                                }
+                            }
+                            Err(_) => {
+                                let _ = fs::rename(&old_backup, &current_exe);
+                            }
+                        }
+                    }
+                    let _ = fs::remove_file(&staged_adjacent);
+                }
+            }
+
+            // Fallback when running from a write-protected folder (e.g., Program Files): save into Downloads.
+            let downloads = user_downloads_dir().ok_or_else(|| {
+                let _ = links::open_external_url(GITHUB_RELEASES_HTML);
+                "Opened GitHub Releases in your browser to download the update.".to_string()
+            })?;
+            let safe_filename = sanitize_download_filename(asset_name.as_deref(), kind);
+            let saved_dest = downloads.join(safe_filename);
+
+            download_verified_asset(
                 &download_url,
-                &staged_adjacent,
+                kind,
+                &saved_dest,
                 expected_size,
                 expected_hash_clean.as_deref(),
                 &progress,
             )?;
 
-            let _ = fs::remove_file(&old_backup);
-            if fs::rename(&current_exe, &old_backup).is_ok() {
-                match fs::rename(&staged_adjacent, &current_exe) {
-                    Ok(()) => {
-                        let spawned = Command::new(&current_exe).spawn();
-                        if spawned.is_ok() {
-                            std::thread::spawn(move || {
-                                std::thread::sleep(Duration::from_millis(260));
-                                app_for_exit.exit(0);
-                            });
-                            return Ok(InstallUpdateResult {
-                                restarted: true,
-                                saved_path: None,
-                                message: "Update installed. Restarting sko…".into(),
-                            });
-                        } else {
-                            // Restore previous binary if spawning unexpectedly failed
-                            let _ = fs::remove_file(&current_exe);
-                            let _ = fs::rename(&old_backup, &current_exe);
-                        }
-                    }
-                    Err(_) => {
-                        let _ = fs::rename(&old_backup, &current_exe);
-                    }
-                }
-            }
-            let _ = fs::remove_file(&staged_adjacent);
-        }
-
-        // Fallback when running from a write-protected folder (e.g., Program Files): save into Downloads.
-        let downloads = user_downloads_dir().ok_or_else(|| {
-            let _ = links::open_external_url(GITHUB_RELEASES_HTML);
-            "Opened GitHub Releases in your browser to download the update.".to_string()
-        })?;
-        let safe_filename = asset_name
-            .as_deref()
-            .filter(|n| n.ends_with(".exe") && !n.contains(['/', '\\', ':']))
-            .unwrap_or("sko-Windows-x64.exe");
-        let saved_dest = downloads.join(safe_filename);
-
-        download_verified_exe(
-            &download_url,
-            &saved_dest,
-            expected_size,
-            expected_hash_clean.as_deref(),
-            &progress,
-        )?;
-
-        #[cfg(target_os = "windows")]
-        {
             let _ = Command::new("explorer.exe")
                 .arg(format!("/select,{}", saved_dest.display()))
                 .spawn();
+
+            return Ok(InstallUpdateResult {
+                restarted: false,
+                saved_path: Some(saved_dest.to_string_lossy().into_owned()),
+                message: format!("Saved {} to Downloads.", safe_filename),
+            });
         }
 
-        Ok(InstallUpdateResult {
-            restarted: false,
-            saved_path: Some(saved_dest.to_string_lossy().into_owned()),
-            message: format!("Saved {} to Downloads.", safe_filename),
-        })
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            if kind == AssetKind::AppImage {
+                if let Some(appimage_os) = std::env::var_os("APPIMAGE") {
+                    let appimage_path = PathBuf::from(appimage_os);
+                    let is_writable_appimage = appimage_path.is_file()
+                        && appimage_path
+                            .to_string_lossy()
+                            .to_ascii_lowercase()
+                            .ends_with(".appimage")
+                        && fs::metadata(&appimage_path)
+                            .map(|m| (m.permissions().mode() & 0o200) != 0)
+                            .unwrap_or(false);
+
+                    if is_writable_appimage {
+                        if let Some(file_name) = appimage_path.file_name().and_then(|n| n.to_str())
+                        {
+                            let staged_adjacent =
+                                appimage_path.with_file_name(format!("{file_name}.update.tmp"));
+                            let old_backup =
+                                appimage_path.with_file_name(format!("{file_name}.old"));
+
+                            if File::create(&staged_adjacent).is_ok() {
+                                let _ = fs::remove_file(&staged_adjacent);
+                                download_verified_asset(
+                                    &download_url,
+                                    kind,
+                                    &staged_adjacent,
+                                    expected_size,
+                                    expected_hash_clean.as_deref(),
+                                    &progress,
+                                )?;
+
+                                fs::set_permissions(
+                                    &staged_adjacent,
+                                    fs::Permissions::from_mode(0o755),
+                                )
+                                .map_err(|e| {
+                                    let _ = fs::remove_file(&staged_adjacent);
+                                    format!("Could not mark updated AppImage executable: {e}")
+                                })?;
+
+                                let _ = fs::remove_file(&old_backup);
+                                let had_backup = fs::hard_link(&appimage_path, &old_backup).is_ok();
+
+                                if fs::rename(&staged_adjacent, &appimage_path).is_ok() {
+                                    if Command::new(&appimage_path).spawn().is_ok() {
+                                        let _ = fs::remove_file(&old_backup);
+                                        std::thread::spawn(move || {
+                                            std::thread::sleep(Duration::from_millis(260));
+                                            app_for_exit.exit(0);
+                                        });
+                                        return Ok(InstallUpdateResult {
+                                            restarted: true,
+                                            saved_path: None,
+                                            message: "Update installed. Restarting sko…".into(),
+                                        });
+                                    } else if had_backup {
+                                        let _ = fs::rename(&old_backup, &appimage_path);
+                                    }
+                                } else if had_backup {
+                                    let _ = fs::remove_file(&old_backup);
+                                }
+                                let _ = fs::remove_file(&staged_adjacent);
+                            }
+                        }
+                    }
+                }
+            }
+
+            let downloads = user_downloads_dir().ok_or_else(|| {
+                let _ = links::open_external_url(GITHUB_RELEASES_HTML);
+                "Opened GitHub Releases in your browser to download the update.".to_string()
+            })?;
+            let safe_filename = sanitize_download_filename(asset_name.as_deref(), kind);
+            let saved_dest = downloads.join(safe_filename);
+
+            download_verified_asset(
+                &download_url,
+                kind,
+                &saved_dest,
+                expected_size,
+                expected_hash_clean.as_deref(),
+                &progress,
+            )?;
+
+            if kind == AssetKind::AppImage {
+                let _ = fs::set_permissions(&saved_dest, fs::Permissions::from_mode(0o755));
+            }
+
+            let _ = Command::new("xdg-open").arg(&downloads).spawn();
+
+            return Ok(InstallUpdateResult {
+                restarted: false,
+                saved_path: Some(saved_dest.to_string_lossy().into_owned()),
+                message: format!("Saved {} to Downloads.", safe_filename),
+            });
+        }
+
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        {
+            let _ = (
+                &app_for_exit,
+                &download_url,
+                &asset_name,
+                expected_size,
+                &expected_hash_clean,
+                &progress,
+                kind,
+            );
+            let _ = links::open_external_url(GITHUB_RELEASES_HTML);
+            Err("Opened GitHub Releases in your browser to download the update.".into())
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -567,6 +866,19 @@ pub async fn install_release_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn make_asset(name: &str, tag: &str) -> GitHubAsset {
+        GitHubAsset {
+            name: name.to_owned(),
+            browser_download_url: format!(
+                "https://github.com/iamsko/sko/releases/download/{tag}/{name}"
+            ),
+            size: 24_410_112,
+            digest: Some(
+                "sha256:840c320345639ce721d3343426a01fc2e8742368a0874240492fd7ca57da01d1".into(),
+            ),
+        }
+    }
 
     fn sample_release(tag: &str, draft: bool, prerelease: bool) -> GitHubRelease {
         GitHubRelease {
@@ -577,17 +889,11 @@ mod tests {
             draft,
             prerelease,
             published_at: Some("2026-11-28T16:00:00Z".into()),
-            assets: vec![GitHubAsset {
-                name: "sko-Windows-x64.exe".into(),
-                browser_download_url: format!(
-                    "https://github.com/iamsko/sko/releases/download/{tag}/sko-Windows-x64.exe"
-                ),
-                size: 24_410_112,
-                digest: Some(
-                    "sha256:840c320345639ce721d3343426a01fc2e8742368a0874240492fd7ca57da01d1"
-                        .into(),
-                ),
-            }],
+            assets: vec![
+                make_asset("sko-Windows-x64.exe", tag),
+                make_asset("sko-Linux-x64.AppImage", tag),
+                make_asset("sko-Linux-x64.deb", tag),
+            ],
         }
     }
 
@@ -624,7 +930,11 @@ mod tests {
         let res2 = evaluate_releases(&newer_beta, "0.1.0-beta.1").unwrap();
         assert!(res2.update_available);
         assert_eq!(res2.latest_version.as_deref(), Some("0.1.0-beta.2"));
-        assert_eq!(res2.asset_name.as_deref(), Some("sko-Windows-x64.exe"));
+        if cfg!(target_os = "windows") {
+            assert_eq!(res2.asset_name.as_deref(), Some("sko-Windows-x64.exe"));
+        } else if cfg!(target_os = "linux") {
+            assert_eq!(res2.asset_name.as_deref(), Some("sko-Linux-x64.AppImage"));
+        }
         assert_eq!(
             res2.asset_sha256.as_deref(),
             Some("840c320345639ce721d3343426a01fc2e8742368a0874240492fd7ca57da01d1")
@@ -641,14 +951,114 @@ mod tests {
     }
 
     #[test]
-    fn download_url_guard_accepts_only_official_iamsko_sko_release_exe() {
-        assert!(validate_download_url(
-            "https://github.com/iamsko/sko/releases/download/v0.2.0/sko-Windows-x64.exe"
-        )
-        .is_ok());
+    fn windows_and_linux_asset_selection_priorities() {
+        let full_assets = vec![
+            make_asset("sko-Linux-x64.deb", "v0.1.0-beta.2"),
+            make_asset("sko-Windows-x64.exe", "v0.1.0-beta.2"),
+            make_asset("sko-Linux-x64.AppImage", "v0.1.0-beta.2"),
+        ];
+        assert_eq!(
+            pick_windows_asset(&full_assets).map(|a| a.name.as_str()),
+            Some("sko-Windows-x64.exe")
+        );
+        assert_eq!(
+            pick_linux_asset(&full_assets, true).map(|a| a.name.as_str()),
+            Some("sko-Linux-x64.AppImage")
+        );
+        assert_eq!(
+            pick_linux_asset(&full_assets, false).map(|a| a.name.as_str()),
+            Some("sko-Linux-x64.AppImage")
+        );
+
+        // Fallback .exe on Windows
+        let custom_win = vec![make_asset("sko_0.1.0_x64-setup.exe", "v0.1.0")];
+        assert_eq!(
+            pick_windows_asset(&custom_win).map(|a| a.name.as_str()),
+            Some("sko_0.1.0_x64-setup.exe")
+        );
+
+        // When APPIMAGE env is set vs unset and canonical AppImage name differs
+        let mixed_linux = vec![
+            make_asset("sko-Linux-x64.deb", "v0.1.0-beta.2"),
+            make_asset("sko_0.1.0_amd64.AppImage", "v0.1.0-beta.2"),
+        ];
+        assert_eq!(
+            pick_linux_asset(&mixed_linux, true).map(|a| a.name.as_str()),
+            Some("sko_0.1.0_amd64.AppImage")
+        );
+        assert_eq!(
+            pick_linux_asset(&mixed_linux, false).map(|a| a.name.as_str()),
+            Some("sko-Linux-x64.deb")
+        );
+
+        // Deb-only release on Linux
+        let deb_only = vec![make_asset("sko-Linux-x64.deb", "v0.1.0-beta.2")];
+        assert_eq!(
+            pick_linux_asset(&deb_only, false).map(|a| a.name.as_str()),
+            Some("sko-Linux-x64.deb")
+        );
+    }
+
+    #[test]
+    fn binary_header_signature_validation_checks_mz_elf_and_deb_magic() {
+        assert!(validate_asset_header(AssetKind::Exe, 8192, b"MZ\x90\x00\x03\x00\x00\x00").is_ok());
+        assert!(validate_asset_header(AssetKind::Exe, 1024, b"MZ\x90\x00\x03\x00\x00\x00").is_err());
+        assert!(validate_asset_header(AssetKind::Exe, 8192, b"\x7fELF\x02\x01\x01\x00").is_err());
+
+        assert!(
+            validate_asset_header(AssetKind::AppImage, 8192, b"\x7fELF\x02\x01\x01\x00").is_ok()
+        );
+        assert!(
+            validate_asset_header(AssetKind::AppImage, 2048, b"\x7fELF\x02\x01\x01\x00").is_err()
+        );
+        assert!(validate_asset_header(AssetKind::AppImage, 8192, b"MZ\x90\x00\x03\x00\x00\x00").is_err());
+
+        assert!(validate_asset_header(AssetKind::Deb, 8192, b"!<arch>\n").is_ok());
+        assert!(validate_asset_header(AssetKind::Deb, 512, b"!<arch>\n").is_err());
+        assert!(validate_asset_header(AssetKind::Deb, 8192, b"PK\x03\x04\x00\x00\x00\x00").is_err());
+    }
+
+    #[test]
+    fn download_url_guard_accepts_official_exe_appimage_and_deb_case_insensitively() {
+        assert_eq!(
+            validate_download_url(
+                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Windows-x64.exe"
+            ),
+            Ok(AssetKind::Exe)
+        );
+        assert_eq!(
+            validate_download_url(
+                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.AppImage"
+            ),
+            Ok(AssetKind::AppImage)
+        );
+        assert_eq!(
+            validate_download_url(
+                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-linux-x64.appimage"
+            ),
+            Ok(AssetKind::AppImage)
+        );
+        assert_eq!(
+            validate_download_url(
+                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.deb"
+            ),
+            Ok(AssetKind::Deb)
+        );
+        assert_eq!(
+            validate_download_url(
+                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.DEB"
+            ),
+            Ok(AssetKind::Deb)
+        );
+
         assert!(validate_download_url("https://evil.example.com/sko-Windows-x64.exe").is_err());
+        assert!(validate_download_url("https://evil.example.com/sko-Linux-x64.AppImage").is_err());
         assert!(validate_download_url(
             "https://github.com/iamsko/sko/releases/download/v0.2.0/notes.txt"
+        )
+        .is_err());
+        assert!(validate_download_url(
+            "https://github.com/iamsko/sko/releases/download/v0.2.0/sko-Linux-x64.AppImage?redirect=1"
         )
         .is_err());
     }

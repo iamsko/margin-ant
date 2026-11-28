@@ -22,6 +22,8 @@ export function ConfirmDialog({
   onCancel,
   testId,
 }: ConfirmDialogProps) {
+  const requiresHold = danger && /delete|trash/i.test(title + " " + confirmLabel);
+
   return (
     <ModalDialog
       open={open}
@@ -39,9 +41,22 @@ export function ConfirmDialog({
           >
             Cancel
           </button>
-          {danger && /delete|trash/i.test(title+" "+confirmLabel)
-            ? <HoldDelete testId="confirm-accept-btn" onComplete={onConfirm}/>
-            : <button type="button" className={danger?"btn-danger":"btn-primary"} onClick={onConfirm} data-testid="confirm-accept-btn">{confirmLabel}</button>}
+          {requiresHold ? (
+            <HoldDelete
+              testId="confirm-accept-btn"
+              label="Hold to Delete"
+              onComplete={onConfirm}
+            />
+          ) : (
+            <button
+              type="button"
+              className={danger ? "btn-danger" : "btn-primary"}
+              onClick={onConfirm}
+              data-testid="confirm-accept-btn"
+            >
+              {confirmLabel}
+            </button>
+          )}
         </>
       }
     >

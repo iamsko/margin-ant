@@ -1,6 +1,6 @@
 [package]
 name = "folio-notes"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 description = "sko - Local-first calm workspace for spaces, folders, and rich notes"
 authors = ["sko"]
 edition = "2021"

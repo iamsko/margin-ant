@@ -1,5 +1,198 @@
-button.folio-hold-delete {position:relative;display:inline-grid;isolation:isolate;border:0;border-radius:99px;padding:0;overflow:hidden;color:var(--ink-primary,#242426);background:var(--bg-hover,#efeeee);font:550 14px/1.3 var(--font-sans,system-ui);touch-action:none;user-select:none;cursor:pointer;}
-.folio-hold-delete>span {grid-area:1/1;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 17px;white-space:nowrap;}
-.folio-hold-delete .hold-fill {color:#982931;background:#ffd3d7;clip-path:inset(0 100% 0 0);pointer-events:none;}
-.folio-hold-delete[data-holding=true] .hold-fill {clip-path:inset(0);transition:clip-path 900ms linear;}
-.folio-hold-delete:focus-visible {outline:2px solid currentColor;outline-offset:2px;}
+button.folio-hold-delete,
+.dialog-footer button.folio-hold-delete,
+.modal-footer button.folio-hold-delete,
+.sb-modal-footer button.folio-hold-delete,
+.trash-modal-footer button.folio-hold-delete {
+  --hold-progress: 0;
+  --hold-bg: #f9eded;
+  --hold-bg-hover: #f5e2e3;
+  --hold-border: rgba(166, 46, 53, 0.36);
+  --hold-border-active: #a82830;
+  --hold-ink: #8f232a;
+  --hold-fill-bg: #b82832;
+  --hold-fill-edge: #861820;
+  --hold-fill-ink: #fffdf9;
+  --hold-track: rgba(143, 35, 42, 0.24);
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  justify-items: stretch;
+  isolation: isolate;
+  min-width: 162px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--hold-border);
+  border-radius: var(--radius-md, 7px);
+  overflow: hidden;
+  background: var(--hold-bg);
+  color: var(--hold-ink);
+  font: 600 13px / 1.25 var(--font-sans, system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.005em;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+html[data-theme="light"] button.folio-hold-delete,
+html[data-theme="light"] .dialog-footer button.folio-hold-delete,
+html[data-theme="light"] .modal-footer button.folio-hold-delete,
+html[data-theme="light"] .sb-modal-footer button.folio-hold-delete,
+html[data-theme="light"] .trash-modal-footer button.folio-hold-delete {
+  --hold-bg: #fef1f2;
+  --hold-bg-hover: #fde4e6;
+  --hold-border: rgba(185, 28, 28, 0.34);
+  --hold-border-active: #b91c1c;
+  --hold-ink: #991b1b;
+  --hold-fill-bg: #be1e28;
+  --hold-fill-edge: #88131b;
+  --hold-fill-ink: #ffffff;
+  --hold-track: rgba(153, 27, 27, 0.22);
+}
+
+html[data-theme="dark"] button.folio-hold-delete,
+html[data-theme="dark"] .dialog-footer button.folio-hold-delete,
+html[data-theme="dark"] .modal-footer button.folio-hold-delete,
+html[data-theme="dark"] .sb-modal-footer button.folio-hold-delete,
+html[data-theme="dark"] .trash-modal-footer button.folio-hold-delete,
+.sb-room button.folio-hold-delete,
+.sb-room .sb-modal-footer button.folio-hold-delete {
+  --hold-bg: rgba(224, 92, 98, 0.14);
+  --hold-bg-hover: rgba(224, 92, 98, 0.21);
+  --hold-border: rgba(235, 112, 118, 0.42);
+  --hold-border-active: #ef767d;
+  --hold-ink: #f7b8bc;
+  --hold-fill-bg: #c9353f;
+  --hold-fill-edge: #ff9ea4;
+  --hold-fill-ink: #fffafa;
+  --hold-track: rgba(247, 184, 188, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="glass"] button.folio-hold-delete,
+html[data-theme="glass"] .dialog-footer button.folio-hold-delete,
+html[data-theme="glass"] .modal-footer button.folio-hold-delete,
+html[data-theme="glass"] .trash-modal-footer button.folio-hold-delete {
+  --hold-bg: rgba(250, 234, 235, 0.88);
+  --hold-bg-hover: rgba(247, 222, 224, 0.95);
+  --hold-border: rgba(162, 42, 49, 0.38);
+  --hold-border-active: #a3262e;
+  --hold-ink: #8a2027;
+  --hold-fill-bg: #b42731;
+  --hold-fill-edge: #7c161d;
+  --hold-fill-ink: #ffffff;
+  --hold-track: rgba(138, 32, 39, 0.24);
+}
+
+button.folio-hold-delete:hover:not(:disabled):not([data-holding="true"]),
+.dialog-footer button.folio-hold-delete:hover:not(:disabled):not([data-holding="true"]),
+.modal-footer button.folio-hold-delete:hover:not(:disabled):not([data-holding="true"]) {
+  background: var(--hold-bg-hover);
+  border-color: var(--hold-border-active);
+}
+
+button.folio-hold-delete[data-holding="true"],
+.dialog-footer button.folio-hold-delete[data-holding="true"],
+.modal-footer button.folio-hold-delete[data-holding="true"],
+.sb-modal-footer button.folio-hold-delete[data-holding="true"],
+.trash-modal-footer button.folio-hold-delete[data-holding="true"] {
+  border-color: var(--hold-border-active);
+  transform: scale(0.98);
+}
+
+button.folio-hold-delete:disabled,
+.dialog-footer button.folio-hold-delete:disabled,
+.modal-footer button.folio-hold-delete:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+button.folio-hold-delete:focus-visible {
+  outline: 2px solid var(--hold-border-active);
+  outline-offset: 2px;
+}
+
+/* Sweeping crimson progress bar driven directly by 60fps requestAnimationFrame */
+.folio-hold-delete > .folio-hold-bar {
+  grid-area: 1 / 1;
+  align-self: stretch;
+  justify-self: stretch;
+  background: var(--hold-fill-bg);
+  border-right: 1.5px solid var(--hold-fill-edge);
+  transform: scaleX(var(--hold-progress, 0));
+  transform-origin: left center;
+  will-change: transform;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.folio-hold-delete:not([data-active="true"]) > .folio-hold-bar {
+  opacity: 0;
+}
+
+.folio-hold-delete > .folio-hold-layer {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.folio-hold-delete > .folio-hold-layer.is-base {
+  color: var(--hold-ink);
+  z-index: 2;
+}
+
+.folio-hold-delete > .folio-hold-layer.is-fill {
+  color: var(--hold-fill-ink);
+  clip-path: inset(0 calc((1 - var(--hold-progress, 0)) * 100%) 0 0);
+  will-change: clip-path;
+  z-index: 3;
+}
+
+.folio-hold-icon-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.folio-hold-ring {
+  display: block;
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+  flex-shrink: 0;
+}
+
+.folio-hold-layer.is-base .folio-hold-ring-track {
+  stroke: var(--hold-track);
+}
+
+.folio-hold-layer.is-base .folio-hold-ring-arc {
+  stroke: var(--hold-ink);
+}
+
+.folio-hold-layer.is-fill .folio-hold-ring-track {
+  stroke: rgba(255, 255, 255, 0.32);
+}
+
+.folio-hold-layer.is-fill .folio-hold-ring-arc {
+  stroke: var(--hold-fill-ink);
+}
+
+.folio-hold-trash {
+  display: block;
+  flex-shrink: 0;
+}
+
+.folio-hold-label {
+  display: inline-block;
+  text-align: start;
+}
