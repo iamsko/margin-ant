@@ -1,0 +1,23 @@
+.routine-presets {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.routine-presets button {
+  flex: 1 1 auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.2;
+  padding: 9px 8px;
+  white-space: nowrap;
+}
+.routine-presets button:hover,
+.routine-presets button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+}

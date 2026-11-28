@@ -1,0 +1,24 @@
+.note-tag-bar { display:flex; align-items:center; gap:8px; position:relative; margin:0 0 13px; min-width:0; }
+.note-tag-bar button { border:0; border-radius:6px; background:transparent; color:var(--ink-secondary); font:inherit; }
+.note-tag-bar button:hover { color:var(--accent); background:var(--accent-tint); }
+.note-tag-trigger { display:inline-flex; align-items:center; gap:5px; padding:4px 6px; font-size:12px!important; }
+.note-tag-trigger[aria-expanded="true"] { color:var(--accent); background:var(--accent-tint); }
+.note-tag-summary { display:flex; gap:4px; min-width:0; overflow:hidden; }
+.note-tag-summary button { color:var(--accent); font-size:12px; min-width:0; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; padding:2px 6px; }
+.note-tag-panel { position:absolute; top:calc(100% + 5px); left:0; z-index:40; width:min(300px, 100%); max-height:min(380px,45vh); overflow:auto; padding:13px; background:var(--bg-surface); border:1px solid var(--border-hairline); border-radius:10px; box-shadow:var(--shadow-popover); font-size:13px; }
+.note-tag-panel label,.note-tag-assigned h3 { display:block; font-size:12px; font-weight:600; color:var(--ink-secondary); margin:0 0 6px; }
+.note-tag-search { display:flex; gap:5px; align-items:center; padding:6px 8px; border:1px solid var(--border-strong); border-radius:6px; color:var(--ink-secondary); }
+.note-tag-search:focus-within { outline:2px solid var(--accent); outline-offset:1px; }
+.note-tag-search input { flex:1; min-width:0; border:0; outline:0; background:transparent; color:var(--ink-primary); }
+.note-tag-choices { list-style:none; margin:7px 0 0; padding:0; }
+.note-tag-choices:empty { display:none; }
+.note-tag-choices li,.note-tag-assigned>div { display:flex; align-items:center; gap:6px; min-height:28px; min-width:0; }
+.note-tag-choices li { padding:3px 6px; border-radius:5px; cursor:pointer; }
+.note-tag-choices li:hover,.note-tag-choices li.is-active { background:var(--accent-tint); color:var(--accent); }
+.note-tag-choices small,.note-tag-assigned small { margin-left:auto; color:var(--ink-secondary); font-size:11px; white-space:nowrap; }
+.note-tag-choices span,.note-tag-assigned span { overflow-wrap:anywhere; }
+.note-tag-assigned { border-top:1px solid var(--border-hairline); padding-top:9px; margin-top:10px; }
+.note-tag-assigned button { margin-left:auto; display:inline-grid; place-items:center; height:25px; width:25px; flex-shrink:0; }
+.note-tag-assigned small+button { margin-left:0; }
+.note-tag-help { color:var(--ink-secondary); font-size:12px; margin:7px 0 0; }
+.folio-prose .folio-inline-tag { color:var(--accent); background:var(--accent-tint); border-radius:3px; }

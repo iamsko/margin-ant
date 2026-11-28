@@ -1,0 +1,5 @@
+button.folio-hold-delete {position:relative;display:inline-grid;isolation:isolate;border:0;border-radius:99px;padding:0;overflow:hidden;color:var(--ink-primary,#242426);background:var(--bg-hover,#efeeee);font:550 14px/1.3 var(--font-sans,system-ui);touch-action:none;user-select:none;cursor:pointer;}
+.folio-hold-delete>span {grid-area:1/1;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 17px;white-space:nowrap;}
+.folio-hold-delete .hold-fill {color:#982931;background:#ffd3d7;clip-path:inset(0 100% 0 0);pointer-events:none;}
+.folio-hold-delete[data-holding=true] .hold-fill {clip-path:inset(0);transition:clip-path 900ms linear;}
+.folio-hold-delete:focus-visible {outline:2px solid currentColor;outline-offset:2px;}

@@ -1,0 +1,12 @@
+.gc-node[data-kind="image"] { padding: 0; }
+.gc-node[data-kind="image"] img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+.gc-canvas[data-image-over="true"] .gc-stage {
+  box-shadow: inset 0 0 0 3px var(--gc-accent);
+}

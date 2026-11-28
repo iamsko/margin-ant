@@ -1,0 +1,61 @@
+import { useEffect, useRef, useState } from "react";
+import { Archive, ArrowLeft, BookOpen, Database, Feather, FolderOpen, Layers, Palette, RotateCcw } from "lucide-react";
+import type { ThemeMode } from "../types";
+import "../styles/settings.css";
+
+export type RoomMod = "reading" | "diary" | "second-brain";
+const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
+  {id:"reading", title:"Reading Room", Icon:BookOpen, text:"Read your books and keep bookmarks and highlights."},
+  {id:"diary", title:"Sketchbook", Icon:Feather, text:"Draw, write, and paste photos into an open notebook."},
+  {id:"second-brain", title:"Second Brain", Icon:Layers, text:"Link notes in a private knowledge collection and connect an agent."},
+];
+const sections = [{name:"Mods", Icon:Layers}, {name:"Appearance & Themes", Icon:Palette}, {name:"Vault", Icon:Database}] as const;
+type Props = {enabledMods:Record<RoomMod,boolean>; modBusy:boolean; modError:string; onToggleMod:(id:RoomMod)=>void; theme: ThemeMode; onSetTheme: (theme: ThemeMode) => void; onBack: () => void; roomName: string; onOpenVaultFolder: () => void; onBackupVault: () => void; onRestoreVault: () => void};
+export function SettingsPage(props: Props) {
+  const [section,setSection] = useState<typeof sections[number]["name"]>("Mods");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
+  return <div className="folio-settings">
+    <header className="library-bar"><div className="library-bar-inner"><button className="library-back" onClick={props.onBack}><ArrowLeft size={15}/> Back to {props.roomName}</button></div></header>
+    <div className="fs-scroll"><div className="fs-layout">
+      <aside className="fs-nav"><h1 tabIndex={-1} ref={heading}>Settings</h1><nav aria-label="Settings sections">{sections.map(({name,Icon})=><button key={name} aria-current={section===name?"page":undefined} onClick={()=>setSection(name)}><Icon size={17}/>{name}</button>)}</nav></aside>
+      <section className="fs-content" aria-label={section}>
+        <h2>{section}</h2>
+        {section==="Mods"?<>
+          <p className="fs-intro">Choose which rooms appear in your room menu.</p>
+          <ul className="fs-rooms">
+            {mods.map(({id,title,Icon,text})=>(
+              <li key={id}>
+                <Icon aria-hidden="true" size={24} strokeWidth={1.4}/>
+                <div><h3>{title}</h3><p id={"mod-about-"+id}>{text}</p></div>
+                <button type="button" className="fs-mod-toggle" role="switch"
+                  aria-label={"Enable "+title} aria-describedby={"mod-about-"+id}
+                  aria-checked={props.enabledMods[id]} disabled={props.modBusy} onClick={()=>props.onToggleMod(id)}>
+                  <span aria-hidden="true"/>{props.enabledMods[id]?"On":"Off"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {props.modError && <p role="alert">{props.modError}</p>}
+        </>:section==="Appearance & Themes"?<>
+          <p className="fs-intro">Choose the surface you write on.</p>
+          <fieldset className="fs-theme-list" aria-label="Theme">
+            {([
+              ["warm","Warm","Soft ivory paper and warm ink."],
+              ["light","Light","Bright white paper and crisp type."],
+              ["dark","Dark","Charcoal surfaces and soft white text."],
+              ["glass","Glass","A translucent window with a frosted finish."],
+            ] as const).map(([id,name,detail])=><label key={id} className="fs-theme-row">
+              <span aria-hidden="true" className={"fs-theme-sample sample-"+id}>Aa</span>
+              <span><strong>{name}</strong><small>{detail}</small></span>
+              <input type="radio" name="folio-theme" aria-label={name+" theme"} checked={props.theme===id} onChange={()=>props.onSetTheme(id)}/>
+            </label>)}
+          </fieldset>
+        </>:<>
+          <p className="fs-intro">Manage the local files and backups for your workspace.</p>
+          <div className="fs-vault">{[{title:"Open vault folder",text:"View your workspace files in Explorer.",Icon:FolderOpen,action:props.onOpenVaultFolder},{title:"Back up vault",text:"Export a backup to a location you choose.",Icon:Archive,action:props.onBackupVault},{title:"Restore backup",text:"Choose a backup to restore your workspace.",Icon:RotateCcw,action:props.onRestoreVault}].map(({title,text,Icon,action})=><button key={title} onClick={action}><Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span></button>)}</div>
+        </>}
+      </section>
+    </div></div>
+  </div>;
+}

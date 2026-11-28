@@ -1,0 +1,75 @@
+.bookmark-ribbon-anchor {
+  position: sticky;
+  top: 0;
+  inset-inline-start: 0;
+  z-index: 3;
+  height: 0;
+  pointer-events: none;
+}
+
+.book-reader .bookmark-ribbon {
+  --ribbon-length: 31px;
+  --ribbon-hover: 0px;
+  --ribbon-height: calc(var(--ribbon-length) + var(--ribbon-hover) + var(--ribbon-pull, 0px));
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: clamp(4px, 2.8%, 28px);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 44px;
+  height: max(44px, var(--ribbon-height));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 4px 4px;
+  background: transparent;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bookmark-ribbon-cloth {
+  position: relative;
+  display: block;
+  width: 20px;
+  height: var(--ribbon-height);
+  color: #fff6e9;
+  background: linear-gradient(90deg, #983e43, #b54c51 15%, #b04a50 74%, #9d4049);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 6px), 0 100%);
+  transition: height 220ms cubic-bezier(.22,.8,.27,1);
+  pointer-events: none;
+}
+
+.bookmark-ribbon-check {
+  position: absolute;
+  inset-inline-start: calc(50% - 6px);
+  inset-block-end: 12px;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.bookmark-ribbon[aria-pressed="true"] { --ribbon-length: 55px; }
+.bookmark-ribbon[aria-pressed="true"] .bookmark-ribbon-check { opacity: 1; }
+.book-reader .bookmark-ribbon[data-pulling] { cursor: grabbing; }
+.bookmark-ribbon[data-pulling] .bookmark-ribbon-cloth { transition: none; }
+.bookmark-ribbon[data-ready] .bookmark-ribbon-cloth { filter: brightness(1.1); }
+.book-reader .bookmark-ribbon:focus-visible { outline-offset: -2px; }
+.book-reader .bookmark-ribbon:disabled { opacity: .58; }
+
+@media (hover: hover) {
+  .bookmark-ribbon:not(:disabled):not([data-pulling]):hover { --ribbon-hover: 4px; }
+}
+@media (max-width: 700px) {
+  .book-reader .bookmark-ribbon { inset-inline-end: 0; justify-content: flex-end; padding-inline-end: 2px; }
+  .bookmark-ribbon-cloth { width: 16px; }
+  .reader-scroll:has(> .bookmark-ribbon-anchor) > .reader-page-wrap.is-pdf { padding-inline-end: max(20px, 3vw); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bookmark-ribbon-cloth, .bookmark-ribbon-check { transition: none; }
+}
+@media (forced-colors: active) {
+  .bookmark-ribbon-cloth { background: ButtonText; color: ButtonFace; forced-color-adjust: none; }
+}

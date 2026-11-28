@@ -1,0 +1,4 @@
+.gc-port-layer { position:absolute; left:0; top:0; z-index:2; overflow:visible; pointer-events:none; }
+.gc-port,.gc-end-handle { cursor:crosshair; }
+.gc-port-dot { fill:var(--gc-panel); stroke:var(--gc-accent); }
+.gc-port:hover .gc-port-dot,.gc-port:focus-visible .gc-port-dot,.gc-port[data-source=true] .gc-port-dot { fill:var(--gc-accent); stroke:var(--gc-panel); }

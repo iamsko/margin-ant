@@ -1,0 +1,53 @@
+.note-card[data-reorder-note] {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.notes-scroll[data-note-dragging], .notes-scroll[data-note-dragging] .note-card { cursor: grabbing; }
+.notes-scroll[data-note-dragging] .note-card-actions { pointer-events: none; opacity: 0; }
+.note-card[data-note-lifted] {
+  opacity: .52;
+  background-color: var(--accent-tint);
+  border-color: var(--accent-border);
+}
+.note-card[data-note-drop]::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.note-card[data-note-drop="before"]::after { top: -1px; }
+.note-card[data-note-drop="after"]::after { bottom: -1px; }
+.note-reorder-ghost {
+  position: fixed;
+  z-index: 10000;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-popover);
+  font: 550 12px / 1.45 var(--font-sans);
+}
+.note-reorder-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

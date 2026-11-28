@@ -1,0 +1,1618 @@
+import { NodeSelection } from "@tiptap/pm/state";
+import { confirmRemoval } from "./HoldDelete";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import { EditorContent, useEditor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import Underline from "@tiptap/extension-underline";
+import Highlight from "@tiptap/extension-highlight";
+import Typography from "@tiptap/extension-typography";
+import Placeholder from "@tiptap/extension-placeholder";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
+import Link from "@tiptap/extension-link";
+import Table from "@tiptap/extension-table";
+import TableRow from "@tiptap/extension-table-row";
+import TableHeader from "@tiptap/extension-table-header";
+import TableCell from "@tiptap/extension-table-cell";
+import {
+  Bold,
+  Check,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Code,
+  Download,
+  FileText,
+  FilePlus2,
+  FolderInput,
+  Heading1,
+  Heading2,
+  Heading3,
+  Highlighter,
+  History,
+  ImagePlus,
+  Info,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Maximize2,
+  Minimize2,
+  Pilcrow,
+  Printer,
+  Redo2,
+  Save,
+  Table as TableIcon,
+  Trash2,
+  Underline as UnderlineIcon,
+  Undo2,
+  X,
+} from "lucide-react";
+import {
+  fetchLinkMetadata,
+  getBacklinks,
+  importImageFromBytes,
+  importImageFromPath,
+  pickImageFile,
+} from "../lib/api";
+import {
+  computeReadingStats,
+  htmlToMarkdown,
+  markdownToHtml,
+} from "../lib/markdown";
+import { extractTags, normalizeTag, removeTagMarkers, storedTags } from "../lib/tags";
+import { clearMarkdownHighlight } from "../lib/clearMarkdownHighlight";
+import { InlineTags, richTagRanges } from "../extensions/InlineTags";
+import { NoteTags } from "./NoteTags";
+import { CalloutBlock } from "../extensions/CalloutBlock";
+import { CodeBlockStyled } from "../extensions/CodeBlockStyled";
+import { LinkCard } from "../extensions/LinkCard";
+import { ResizableImage } from "../extensions/ResizableImage";
+import { createSlashCommandExtension } from "../extensions/SlashCommand";
+import { createWikiLinkExtension } from "../extensions/WikiLink";
+import type {
+  BacklinkItem,
+  EditorMode,
+  Note,
+  NoteSummary,
+  UpdateNotePayload,
+} from "../types";
+import { InsertLinkModal, type InsertLinkMode } from "./InsertLinkModal";
+import { fileToBase64 } from "./timeUtils";
+import { useDocumentSaveShortcut } from "./useDocumentSaveShortcut";
+import { useWindowCloseSave } from "../lib/windowCloseSave";
+
+export interface NoteEditorHandle {
+  flushSave: () => Promise<void>;
+}
+
+interface NoteEditorProps {
+  note: Note | null;
+  spaceName: string;
+  folderName: string;
+  allNotes: NoteSummary[];
+  editorMode: EditorMode;
+  focusMode: boolean;
+  canCreateNote: boolean;
+  onSetEditorMode: (mode: EditorMode) => void;
+  onToggleFocusMode: () => void;
+  onSaveNote: (noteId: string, payload: UpdateNotePayload) => Promise<void>;
+  onCreateNote: () => void;
+  onMoveNote: () => void;
+  onDeleteNote: () => void;
+  onExportNoteMarkdown: () => void;
+  onPrintNote: () => void;
+  onOpenHistory: () => void;
+  onOpenLinkPreview: (url: string, title?: string) => void;
+  onOpenWikiNote: (noteId: string, title: string, inSidebar: boolean) => void;
+  onError: (message: string) => void;
+}
+
+type SaveStatus = "saved" | "saving" | "dirty" | "error";
+
+const HIGHLIGHT_SWATCHES = [
+  { name: "Warm Yellow", color: "#FEF08A" },
+  { name: "Sage", color: "#DCFCE7" },
+  { name: "Sky", color: "#DBEAFE" },
+  { name: "Blush", color: "#FCE7F3" },
+  { name: "Peach", color: "#FFEDD5" },
+] as const;
+
+function parseInitialContent(note: Note): Record<string, unknown> | string {
+  if (note.content_json) {
+    try {
+      const parsed = JSON.parse(note.content_json);
+      if (parsed && typeof parsed === "object") {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  if (note.content_html) return note.content_html;
+  if (note.content_md) return markdownToHtml(note.content_md);
+  return "";
+}
+
+function getInitialMarkdown(note: Note | null): string {
+  if (!note) return "";
+  if (note.content_md && note.content_md.trim().length > 0) {
+    return note.content_md;
+  }
+  if (note.content_html && note.content_html.trim().length > 0) {
+    return htmlToMarkdown(note.content_html);
+  }
+  return note.content_text || "";
+}
+
+function getManualTags(note: Note | null, markdown: string) {
+  if (!note) return [];
+  if (typeof note.manual_tags_json === "string") return storedTags(note.manual_tags_json);
+  const inline = new Set(extractTags(markdown));
+  return storedTags(note.tags_json).filter(tag => !inline.has(tag));
+}
+
+export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
+  function NoteEditor(
+    {
+      note,
+      spaceName,
+      folderName,
+      allNotes,
+      editorMode,
+      focusMode,
+      canCreateNote,
+      onSetEditorMode,
+      onToggleFocusMode,
+      onSaveNote,
+      onCreateNote,
+      onMoveNote,
+      onDeleteNote,
+      onExportNoteMarkdown,
+      onPrintNote,
+      onOpenHistory,
+      onOpenLinkPreview,
+      onOpenWikiNote,
+      onError,
+    },
+    ref
+  ) {
+    const [title, setTitle] = useState(note?.title ?? "");
+    const [markdownSource, setMarkdownSource] = useState(() =>
+      getInitialMarkdown(note)
+    );
+    const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+    const [manualTags, setManualTags] = useState(() => getManualTags(note, markdownSource));
+    const manualTagsRef = useRef(manualTags);
+    const inFlightSave = useRef<Promise<void> | undefined>(undefined);
+    const [linkModalOpen, setLinkModalOpen] = useState(false);
+    const [linkInitialUrl, setLinkInitialUrl] = useState("");
+    const [linkEditingInline, setLinkEditingInline] = useState(false);
+    const [highlightMenuOpen, setHighlightMenuOpen] = useState(false);
+    const [exportMenuOpen, setExportMenuOpen] = useState(false);
+    const [backlinks, setBacklinks] = useState<BacklinkItem[]>([]);
+    const [backlinksExpanded, setBacklinksExpanded] = useState(true);
+    const [toolbarTick, setToolbarTick] = useState(0);
+
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const mdTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const splitHighlightPane = useRef<"markdown" | "rich">("markdown");
+    const highlightPopoverRef = useRef<HTMLDivElement | null>(null);
+    const exportPopoverRef = useRef<HTMLDivElement | null>(null);
+
+    const activeNoteIdRef = useRef<string | null>(note?.id ?? null);
+    const titleRef = useRef(note?.title ?? "");
+    const markdownRef = useRef(markdownSource);
+    const annotationsRef = useRef(note?.annotations_json || "[]");
+    const allNotesRef = useRef(allNotes);
+    allNotesRef.current = allNotes;
+
+    const isHydratingRef = useRef(false);
+    const isSyncingFromMdRef = useRef(false);
+    const isDirtyRef = useRef(false);
+    const debounceTimerRef = useRef<number | null>(null);
+    const mdSyncTimerRef = useRef<number | null>(null);
+
+    const onSaveNoteRef = useRef(onSaveNote);
+    onSaveNoteRef.current = onSaveNote;
+    const onOpenLinkPreviewRef = useRef(onOpenLinkPreview);
+    onOpenLinkPreviewRef.current = onOpenLinkPreview;
+    const onOpenWikiNoteRef = useRef(onOpenWikiNote);
+    onOpenWikiNoteRef.current = onOpenWikiNote;
+
+    // Action refs for SlashCommand extension
+    const slashActionsRef = useRef({
+      onInsertImage: () => {},
+      onInsertLinkCard: () => {},
+    });
+
+    const extensions = useMemo(
+      () => [
+        StarterKit.configure({
+          codeBlock: false,
+        }),
+        CodeBlockStyled,
+        InlineTags,
+        Underline,
+        Highlight.configure({
+          multicolor: true,
+        }),
+        Typography,
+        Placeholder.configure({
+          placeholder: "Start writing, or type / for blocks and [[ to link notes…",
+        }),
+        TaskList,
+        TaskItem.configure({
+          nested: true,
+        }),
+        Link.configure({
+          openOnClick: false,
+          autolink: true,
+          HTMLAttributes: {
+            rel: "noopener noreferrer",
+          },
+        }),
+        ResizableImage,
+        LinkCard.configure({
+          onOpenPreview: (url, cardTitle) => {
+            onOpenLinkPreviewRef.current(url, cardTitle);
+          },
+        }),
+        CalloutBlock,
+        createWikiLinkExtension({
+          getNotes: () =>
+            allNotesRef.current.map((n) => ({
+              id: n.id,
+              title: n.title,
+              folder_name: n.folder_name,
+              space_name: n.space_name,
+            })),
+          onOpenNote: (noteId, noteTitle, inSidebar) => {
+            onOpenWikiNoteRef.current(noteId, noteTitle, inSidebar);
+          },
+        }),
+        createSlashCommandExtension({
+          onInsertImage: () => slashActionsRef.current.onInsertImage(),
+          onInsertLinkCard: () => slashActionsRef.current.onInsertLinkCard(),
+        }),
+        Table.configure({
+          resizable: false,
+        }),
+        TableRow,
+        TableHeader,
+        TableCell,
+      ],
+      []
+    );
+
+    const editor = useEditor({
+      editorProps: {
+        handleKeyDown(view,event) {
+          const {selection}=view.state;
+          if((event.key!=="Delete" && event.key!=="Backspace") || !(selection instanceof NodeSelection))return false;
+          event.preventDefault();
+          if(!event.repeat)void confirmRemoval("Delete selected block?").then(ok=>{
+            if(ok && !view.isDestroyed && view.state.selection.eq(selection) && view.state.doc.nodeAt(selection.from)===selection.node)
+              view.dispatch(view.state.tr.deleteSelection());
+          });
+          return true;
+        },
+      },
+      extensions,
+      content: note ? parseInitialContent(note) : "",
+      onUpdate: ({ editor: ed }) => {
+        if (isHydratingRef.current || isSyncingFromMdRef.current) return;
+        if (mdSyncTimerRef.current !== null) {
+          window.clearTimeout(mdSyncTimerRef.current);
+          mdSyncTimerRef.current = null;
+        }
+        const nextMd = htmlToMarkdown(ed.getHTML());
+        setMarkdownSource(nextMd);
+        markdownRef.current = nextMd;
+        scheduleSave();
+      },
+      onSelectionUpdate: () => {
+        setToolbarTick((t) => t + 1);
+      },
+      onTransaction: () => {
+        setToolbarTick((t) => t + 1);
+      },
+    });
+
+    const syncMarkdown = useCallback(() => {
+      if (!editor || mdSyncTimerRef.current === null) return;
+      window.clearTimeout(mdSyncTimerRef.current);
+      mdSyncTimerRef.current = null;
+      isSyncingFromMdRef.current = true;
+      try { editor.commands.setContent(markdownToHtml(markdownRef.current), false); }
+      finally { isSyncingFromMdRef.current = false; }
+    }, [editor]);
+
+    useEffect(() => { syncMarkdown(); }, [editorMode, syncMarkdown]);
+
+    const performSave = useCallback(async () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+
+      const targetId = activeNoteIdRef.current;
+      if (!targetId || !editor || !isDirtyRef.current) {
+        return inFlightSave.current;
+      }
+      syncMarkdown();
+      const html = editor.getHTML();
+      const text = editor.getText();
+      const md = markdownRef.current;
+      const tags = [...new Set([...manualTagsRef.current, ...extractTags(md)])];
+
+      const payload: UpdateNotePayload = {
+        title: titleRef.current.trim() || "Untitled Note",
+        content_json: JSON.stringify(editor.getJSON()),
+        content_html: html,
+        content_text: text,
+        content_md: md,
+        annotations_json: annotationsRef.current,
+        tags_json: JSON.stringify(tags),
+        manual_tags_json: JSON.stringify(manualTagsRef.current),
+      };
+
+      isDirtyRef.current = false;
+      setSaveStatus("saving");
+      const previous = inFlightSave.current;
+      const save = (previous ? previous.catch(() => {}) : Promise.resolve()).then(() => onSaveNoteRef.current(targetId, payload));
+      inFlightSave.current = save;
+      try {
+        await save;
+        if (activeNoteIdRef.current === targetId && inFlightSave.current === save && !isDirtyRef.current) {
+          setSaveStatus("saved");
+        }
+      } catch (err) {
+        if (activeNoteIdRef.current === targetId && inFlightSave.current === save) {
+          isDirtyRef.current = true;
+          setSaveStatus("error");
+        }
+        onError(err instanceof Error ? err.message : "Failed to save note");
+        throw err;
+      } finally {
+        if (inFlightSave.current === save) inFlightSave.current = undefined;
+      }
+    }, [editor, onError, syncMarkdown]);
+
+    const saveNow = useCallback(() => {
+      void performSave().catch(() => {});
+    }, [performSave]);
+    useDocumentSaveShortcut(saveNow, Boolean(note));
+    useWindowCloseSave(async () => {
+      while (isDirtyRef.current || inFlightSave.current) {
+        if (!editor || !activeNoteIdRef.current) return false;
+        await performSave();
+      }
+    });
+
+    const scheduleSave = useCallback(() => {
+      isDirtyRef.current = true;
+      setSaveStatus("dirty");
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = window.setTimeout(() => {
+        void performSave().catch(() => {});
+      }, 350);
+    }, [performSave]);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        flushSave: performSave,
+      }),
+      [performSave]
+    );
+
+    // Sync editor, markdown, & annotations when note changes
+    useEffect(() => {
+      activeNoteIdRef.current = note?.id ?? null;
+      const nextTitle = note?.title ?? "";
+      const nextMd = getInitialMarkdown(note);
+      const nextAnn = note?.annotations_json || "[]";
+
+      setTitle(nextTitle);
+      titleRef.current = nextTitle;
+      setMarkdownSource(nextMd);
+      markdownRef.current = nextMd;
+      annotationsRef.current = nextAnn;
+      const assigned = getManualTags(note, nextMd);
+      manualTagsRef.current = assigned;
+      setManualTags(assigned);
+      if (mdSyncTimerRef.current !== null) {
+        window.clearTimeout(mdSyncTimerRef.current);
+        mdSyncTimerRef.current = null;
+      }
+      isDirtyRef.current = false;
+      setSaveStatus("saved");
+
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+
+      if (editor && note) {
+        isHydratingRef.current = true;
+        editor.commands.setContent(parseInitialContent(note), false);
+        isHydratingRef.current = false;
+      } else if (editor && !note) {
+        isHydratingRef.current = true;
+        editor.commands.setContent("", false);
+        isHydratingRef.current = false;
+      }
+    }, [note?.id, editor]);
+
+    // Sync external title rename for the same note
+    useEffect(() => {
+      if (!note) return;
+      if (!isDirtyRef.current && note.title !== titleRef.current) {
+        setTitle(note.title);
+        titleRef.current = note.title;
+      }
+    }, [note?.title]);
+
+    // Load backlinks whenever note changes
+    useEffect(() => {
+      if (!note) {
+        setBacklinks([]);
+        return;
+      }
+      let cancelled = false;
+      void getBacklinks(note.id, note.title)
+        .then((items) => {
+          if (!cancelled) setBacklinks(items);
+        })
+        .catch(() => {
+          if (!cancelled) setBacklinks([]);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [note?.id, note?.title]);
+
+    // Close popovers on outside click
+    useEffect(() => {
+      if (!highlightMenuOpen && !exportMenuOpen) return;
+      const onPointerDown = (e: PointerEvent) => {
+        const t = e.target as Node;
+        if (
+          highlightMenuOpen &&
+          highlightPopoverRef.current &&
+          !highlightPopoverRef.current.contains(t)
+        ) {
+          setHighlightMenuOpen(false);
+        }
+        if (
+          exportMenuOpen &&
+          exportPopoverRef.current &&
+          !exportPopoverRef.current.contains(t)
+        ) {
+          setExportMenuOpen(false);
+        }
+      };
+      window.addEventListener("pointerdown", onPointerDown);
+      return () => window.removeEventListener("pointerdown", onPointerDown);
+    }, [highlightMenuOpen, exportMenuOpen]);
+
+    // Flush on beforeunload
+    useEffect(() => {
+      const handleBeforeUnload = () => {
+        if (isDirtyRef.current) {
+          void performSave().catch(() => {});
+        }
+      };
+      window.addEventListener("beforeunload", handleBeforeUnload);
+      return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    }, [performSave]);
+
+    const openLinkModal = useCallback(() => {
+      if (!editor) return;
+      const previousUrl =
+        (editor.getAttributes("link").href as string | undefined) ?? "";
+      setLinkInitialUrl(previousUrl);
+      setLinkEditingInline(Boolean(previousUrl));
+      setLinkModalOpen(true);
+    }, [editor]);
+
+    const handleInsertImage = useCallback(async () => {
+      if (!editor) return;
+      try {
+        const path = await pickImageFile();
+        if (!path) return;
+        const imported = await importImageFromPath(path);
+        editor.chain().focus().setImage({ src: imported.media_url }).run();
+      } catch (err) {
+        if (fileInputRef.current) {
+          fileInputRef.current.click();
+        } else {
+          onError(err instanceof Error ? err.message : "Failed to insert image");
+        }
+      }
+    }, [editor, onError]);
+
+    slashActionsRef.current = {
+      onInsertImage: () => void handleInsertImage(),
+      onInsertLinkCard: () => openLinkModal(),
+    };
+
+    const importImageFileList = useCallback(
+      async (files: FileList | File[]) => {
+        if (!editor) return false;
+        const imageFiles = Array.from(files).filter((f) =>
+          f.type.startsWith("image/")
+        );
+        if (imageFiles.length === 0) return false;
+
+        for (const file of imageFiles) {
+          try {
+            const base64 = await fileToBase64(file);
+            const filename =
+              file.name || `pasted-image.${file.type.split("/")[1] || "png"}`;
+            const imported = await importImageFromBytes(filename, base64);
+            editor.chain().focus().setImage({ src: imported.media_url }).run();
+          } catch (err) {
+            onError(
+              err instanceof Error ? err.message : "Failed to import image"
+            );
+          }
+        }
+        return true;
+      },
+      [editor, onError]
+    );
+
+    const handlePaste = (e: ReactClipboardEvent<HTMLDivElement>) => {
+      const files = e.clipboardData?.files;
+      if (files && files.length > 0) {
+        const hasImage = Array.from(files).some((f) =>
+          f.type.startsWith("image/")
+        );
+        if (hasImage) {
+          e.preventDefault();
+          void importImageFileList(files);
+        }
+      }
+    };
+
+    const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 0) {
+        const hasImage = Array.from(files).some((f) =>
+          f.type.startsWith("image/")
+        );
+        if (hasImage) {
+          e.preventDefault();
+          void importImageFileList(files);
+        }
+      }
+    };
+
+    const handleFallbackImageFile = async (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      await importImageFileList([file]);
+    };
+
+    const handleLinkSubmit = async (rawUrl: string, mode: InsertLinkMode) => {
+      if (!editor) return;
+      const trimmed = rawUrl.trim();
+      const url = /^https?:\/\/|^mailto:/i.test(trimmed)
+        ? trimmed
+        : `https://${trimmed}`;
+
+      setLinkModalOpen(false);
+
+      if (mode === "inline") {
+        const { empty } = editor.state.selection;
+        if (empty && !linkEditingInline) {
+          editor
+            .chain()
+            .focus()
+            .insertContent(`<a href="${url}">${url}</a>`)
+            .run();
+        } else {
+          editor
+            .chain()
+            .focus()
+            .extendMarkRange("link")
+            .setLink({ href: url })
+            .run();
+        }
+        return;
+      }
+
+      let host = url;
+      try {
+        host = new URL(url).hostname.replace(/^www\./, "");
+      } catch {
+        // ignore
+      }
+
+      try {
+        const meta = await fetchLinkMetadata(url);
+        editor
+          .chain()
+          .focus()
+          .insertLinkCard({
+            url: meta.url || url,
+            title: meta.title || host,
+            description: meta.description || "",
+            siteName: meta.site_name || host,
+            faviconUrl: meta.favicon_url,
+            imageUrl: meta.image_url,
+          })
+          .run();
+      } catch {
+        editor
+          .chain()
+          .focus()
+          .insertLinkCard({
+            url,
+            title: host,
+            description: "",
+            siteName: host,
+            faviconUrl: null,
+            imageUrl: null,
+          })
+          .run();
+      }
+    };
+
+    const handleLinkRemove = async () => {
+      if(!await confirmRemoval("Remove link?"))return;
+      if (!editor) return;
+      editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      setLinkModalOpen(false);
+    };
+
+    // Sync Markdown textarea edits back into TipTap cleanly
+    const handleMarkdownChange = (nextMd: string) => {
+      setMarkdownSource(nextMd);
+      markdownRef.current = nextMd;
+      scheduleSave();
+
+      if (mdSyncTimerRef.current !== null) {
+        window.clearTimeout(mdSyncTimerRef.current);
+      }
+      mdSyncTimerRef.current = window.setTimeout(syncMarkdown, 160);
+    };
+
+    const insertMarkdownSnippet = (
+      before: string,
+      after = "",
+      placeholder = ""
+    ) => {
+      const el = mdTextareaRef.current;
+      const cur = markdownRef.current;
+      if (!el) {
+        handleMarkdownChange(`${cur}${before}${placeholder}${after}`);
+        return;
+      }
+      const start = el.selectionStart ?? cur.length;
+      const end = el.selectionEnd ?? cur.length;
+      const selected = cur.slice(start, end) || placeholder;
+      const next = cur.slice(0, start) + before + selected + after + cur.slice(end);
+      handleMarkdownChange(next);
+      window.setTimeout(() => {
+        el.focus();
+        const cursorStart = start + before.length;
+        el.selectionStart = cursorStart;
+        el.selectionEnd = cursorStart + selected.length;
+      }, 0);
+    };
+
+    const highlightInSource = () => editorMode === "markdown" ||
+      (editorMode === "split" && splitHighlightPane.current === "markdown");
+
+    const keepFocusOnMouseDown = (e: ReactMouseEvent) => {
+      e.preventDefault();
+    };
+
+    const handleMarkdownKeyDown = (
+      e: ReactKeyboardEvent<HTMLTextAreaElement>
+    ) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const el = e.currentTarget;
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        const updated =
+          markdownSource.slice(0, start) + "  " + markdownSource.slice(end);
+        handleMarkdownChange(updated);
+        window.setTimeout(() => {
+          el.selectionStart = el.selectionEnd = start + 2;
+        }, 0);
+      }
+    };
+
+    // Intercept inline link clicks to open LinkPreviewSidebar
+    const handleProseClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
+      if (anchor) {
+        e.preventDefault();
+        const href = anchor.getAttribute("href");
+        if (href) {
+          onOpenLinkPreview(href, anchor.textContent?.trim() || undefined);
+        }
+      }
+    };
+
+    const stats = useMemo(
+      () => computeReadingStats(editor?.getText() || markdownSource || ""),
+      [editor, markdownSource, toolbarTick]
+    );
+
+    const inlineTags = useMemo(() => extractTags(markdownSource), [markdownSource]);
+    const noteTags = useMemo(() => [...new Set([...manualTags, ...inlineTags])], [manualTags, inlineTags]);
+    const tagLibrary = useMemo(() => [...new Set(allNotes.flatMap(n => n.tags.map(normalizeTag)))].sort(), [allNotes]);
+
+    const changeManual = (next: string[]) => {
+      manualTagsRef.current = next;
+      setManualTags(next);
+      scheduleSave();
+    };
+    const removeTag = async (tag: string) => {
+      if(!await confirmRemoval("Remove #"+tag+"?"))return;
+      if (inlineTags.includes(tag)) {
+        const nextMd = removeTagMarkers(markdownRef.current, tag);
+        if (editorMode !== "rich") handleMarkdownChange(nextMd);
+        else if (editor) {
+          syncMarkdown();
+          const tr = editor.state.tr;
+          for (const hit of richTagRanges(tr.doc).filter(h => h.tag === tag).reverse()) {
+            tr.delete(hit.from, hit.from + 1);
+          }
+          if (tr.docChanged) {
+            editor.view.dispatch(tr);
+            // Keep the source's original formatting when removing only markers.
+            markdownRef.current = nextMd;
+            setMarkdownSource(nextMd);
+          }
+        }
+      }
+      changeManual(manualTagsRef.current.filter(t => t !== tag));
+    };
+
+    if (!note) {
+      return (
+        <main className="editor-pane" aria-label="Note Editor">
+          <div className="editor-empty-state">
+            <span className="editor-empty-mark" aria-hidden="true"><FileText size={21} /></span>
+            <h2>No note selected</h2>
+            <p>
+              {canCreateNote ? "Choose a note or start a new one." : "Choose a folder to start writing."}
+            </p>
+            {canCreateNote ? (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={onCreateNote}
+                data-testid="empty-create-note-btn"
+              >
+                <FilePlus2 size={15} />
+                New Note
+              </button>
+            ) : null}
+          </div>
+        </main>
+      );
+    }
+
+    void toolbarTick;
+    const inTable = editor?.isActive("table") ?? false;
+    const isHighlighted = editor?.isActive("highlight") ?? false;
+
+    return (
+      <main
+        className="editor-pane"
+        aria-label="Note Editor"
+        onPaste={handlePaste}
+        onDrop={handleDrop}
+      >
+        <header className="editor-topbar">
+          <div className="editor-breadcrumb" data-testid="editor-breadcrumb">
+            {focusMode ? (
+              <button
+                type="button"
+                className="focus-exit-pill"
+                onClick={onToggleFocusMode}
+                title="Exit Focus Mode (Ctrl+\)"
+                data-testid="focus-exit-btn"
+              >
+                <Minimize2 size={12} />
+                <span>Exit Focus</span>
+              </button>
+            ) : null}
+            <span>{spaceName}</span>
+            <span className="editor-breadcrumb-sep">/</span>
+            <span>{folderName}</span>
+          </div>
+
+          <div className="editor-topbar-right">
+            <div
+              className="editor-mode-toggle"
+              role="group"
+              aria-label="Editor view mode"
+              data-testid="editor-mode-toggle"
+            >
+              <button
+                type="button"
+                className={`editor-mode-btn${editorMode === "rich" ? " is-active" : ""}`}
+                onClick={() => onSetEditorMode("rich")}
+                data-testid="editor-mode-rich"
+              >
+                Rich
+              </button>
+              <button
+                type="button"
+                className={`editor-mode-btn${editorMode === "markdown" ? " is-active" : ""}`}
+                onClick={() => onSetEditorMode("markdown")}
+                data-testid="editor-mode-markdown"
+              >
+                Markdown
+              </button>
+              <button
+                type="button"
+                className={`editor-mode-btn${editorMode === "split" ? " is-active" : ""}`}
+                onClick={() => onSetEditorMode("split")}
+                data-testid="editor-mode-split"
+              >
+                Split
+              </button>
+            </div>
+
+            <button type="button" className="ghost-btn editor-save-action"
+              onClick={saveNow} aria-label={saveStatus === "error" ? "Retry saving note" : "Save note"} aria-keyshortcuts="Control+S Meta+S"
+              title="Save note (Ctrl+S / ⌘S)" data-testid="editor-save">
+              <Save size={14} aria-hidden="true" />
+              <span className={`save-status${saveStatus === "saving" ? " is-saving" : saveStatus === "error" ? " is-error" : ""}`}
+                role="status" data-testid="save-status">
+                {saveStatus === "saving" ? "Saving…" : saveStatus === "dirty" ? "Save now"
+                  : saveStatus === "error" ? "Save failed · Retry" : "Saved"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={onToggleFocusMode}
+              title={focusMode ? "Exit Focus Mode (Ctrl+\\)" : "Focus Mode (Ctrl+\\)"}
+              aria-label="Toggle Focus Mode"
+              data-testid="editor-focus-btn"
+            >
+              {focusMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={onOpenHistory}
+              title="Version History"
+              aria-label="Open version history"
+              data-testid="editor-history-btn"
+            >
+              <History size={14} />
+            </button>
+
+            <div className="export-menu-anchor" ref={exportPopoverRef}>
+              <button
+                type="button"
+                className="ghost-btn editor-topbar-action"
+                onClick={() => setExportMenuOpen((p) => !p)}
+                aria-expanded={exportMenuOpen}
+                title="Export or Print"
+                data-testid="editor-export-btn"
+              >
+                <Download size={14} />
+                <span className="editor-topbar-btn-label">Export</span>
+              </button>
+
+              {exportMenuOpen ? (
+                <div className="export-popover" role="menu" data-testid="editor-export-menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="space-menu-item"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      onExportNoteMarkdown();
+                    }}
+                    data-testid="export-markdown-btn"
+                  >
+                    <Download size={14} />
+                    <span className="space-menu-item-label">Export as Markdown (.md)</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="space-menu-item"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      onPrintNote();
+                    }}
+                    data-testid="export-print-btn"
+                  >
+                    <Printer size={14} />
+                    <span className="space-menu-item-label">Print / Save as PDF</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              className="ghost-btn editor-topbar-action"
+              onClick={onMoveNote}
+              title="Move Note"
+              data-testid="editor-move-note-btn"
+            >
+              <FolderInput size={14} />
+              <span className="editor-topbar-btn-label">Move</span>
+            </button>
+
+            <button
+              type="button"
+              className="ghost-btn is-danger editor-topbar-action"
+              onClick={onDeleteNote}
+              title="Delete Note"
+              data-testid="editor-delete-note-btn"
+            >
+              <Trash2 size={14} />
+              <span className="editor-topbar-btn-label">Delete</span>
+            </button>
+          </div>
+        </header>
+
+        {editor ? (
+          <div className="editor-toolbar-wrap">
+            <div
+              className="editor-toolbar"
+              role="toolbar"
+              aria-label="Formatting toolbar"
+              data-testid="editor-toolbar"
+            >
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className={`toolbar-btn${
+                    editorMode !== "markdown" &&
+                    editor.isActive("paragraph") &&
+                    !editor.isActive("heading")
+                      ? " is-active"
+                      : ""
+                  }`}
+                  title="Paragraph"
+                  aria-label="Paragraph"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("\n\n");
+                    } else {
+                      editor.chain().focus().setParagraph().run();
+                    }
+                  }}
+                  data-testid="toolbar-paragraph"
+                >
+                  <Pilcrow size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("heading", { level: 1 }) ? " is-active" : ""}`}
+                  title="Heading 1"
+                  aria-label="Heading 1"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("# ", "", "Heading 1");
+                    } else {
+                      editor.chain().focus().toggleHeading({ level: 1 }).run();
+                    }
+                  }}
+                  data-testid="toolbar-h1"
+                >
+                  <Heading1 size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("heading", { level: 2 }) ? " is-active" : ""}`}
+                  title="Heading 2"
+                  aria-label="Heading 2"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("## ", "", "Heading 2");
+                    } else {
+                      editor.chain().focus().toggleHeading({ level: 2 }).run();
+                    }
+                  }}
+                  data-testid="toolbar-h2"
+                >
+                  <Heading2 size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("heading", { level: 3 }) ? " is-active" : ""}`}
+                  title="Heading 3"
+                  aria-label="Heading 3"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("### ", "", "Heading 3");
+                    } else {
+                      editor.chain().focus().toggleHeading({ level: 3 }).run();
+                    }
+                  }}
+                  data-testid="toolbar-h3"
+                >
+                  <Heading3 size={15} />
+                </button>
+              </div>
+
+              <div className="toolbar-divider" />
+
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("bold") ? " is-active" : ""}`}
+                  title="Bold (Ctrl+B)"
+                  aria-label="Bold"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("**", "**", "bold text");
+                    } else {
+                      editor.chain().focus().toggleBold().run();
+                    }
+                  }}
+                  data-testid="toolbar-bold"
+                >
+                  <Bold size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("italic") ? " is-active" : ""}`}
+                  title="Italic (Ctrl+I)"
+                  aria-label="Italic"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("*", "*", "italic text");
+                    } else {
+                      editor.chain().focus().toggleItalic().run();
+                    }
+                  }}
+                  data-testid="toolbar-italic"
+                >
+                  <Italic size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("underline") ? " is-active" : ""}`}
+                  title="Underline (Ctrl+U)"
+                  aria-label="Underline"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("<u>", "</u>", "underlined");
+                    } else {
+                      editor.chain().focus().toggleUnderline().run();
+                    }
+                  }}
+                  data-testid="toolbar-underline"
+                >
+                  <UnderlineIcon size={15} />
+                </button>
+
+                <div className="highlight-menu-anchor" ref={highlightPopoverRef}>
+                  <button
+                    type="button"
+                    className={`toolbar-btn${editorMode !== "markdown" && isHighlighted ? " is-active" : ""}`}
+                    title="Text Highlight"
+                    aria-label="Text Highlight"
+                    aria-expanded={highlightMenuOpen}
+                    onMouseDown={keepFocusOnMouseDown}
+                    onClick={() => setHighlightMenuOpen((prev) => !prev)}
+                    data-testid="toolbar-highlight"
+                  >
+                    <Highlighter size={15} />
+                  </button>
+
+                  {highlightMenuOpen ? (
+                    <div
+                      className="highlight-popover"
+                      role="menu"
+                      data-testid="highlight-popover"
+                    >
+                      {HIGHLIGHT_SWATCHES.map((swatch) => (
+                        <button
+                          key={swatch.color}
+                          type="button"
+                          className="highlight-swatch-btn"
+                          style={{ backgroundColor: swatch.color }}
+                          title={swatch.name}
+                          aria-label={`Highlight ${swatch.name}`}
+                          onMouseDown={keepFocusOnMouseDown}
+                          onClick={() => {
+                            if (highlightInSource()) {
+                              if (swatch === HIGHLIGHT_SWATCHES[0]) insertMarkdownSnippet("==", "==", "highlighted");
+                              else insertMarkdownSnippet(`<mark data-color="${swatch.color}">`, "</mark>", "highlighted");
+                            } else {
+                              editor
+                                .chain()
+                                .focus()
+                                .setHighlight({ color: swatch.color })
+                                .run();
+                            }
+                            setHighlightMenuOpen(false);
+                          }}
+                          data-testid={`highlight-swatch-${swatch.name.toLowerCase().replace(/\s+/g, "-")}`}
+                        />
+                      ))}
+                      <button
+                        type="button"
+                        className="highlight-clear-btn"
+                        title="Clear Highlight"
+                        aria-label="Clear Highlight"
+                        onMouseDown={keepFocusOnMouseDown}
+                        onClick={() => {
+                          if (!highlightInSource()) {
+                            editor.chain().focus().unsetMark("highlight", { extendEmptyMarkRange: true }).run();
+                          } else {
+                            const field = mdTextareaRef.current;
+                            if (field) {
+                              const change = clearMarkdownHighlight(markdownRef.current, field.selectionStart, field.selectionEnd);
+                              if (change) handleMarkdownChange(change.text);
+                              requestAnimationFrame(() => {
+                                field.focus();
+                                if (change) field.setSelectionRange(change.start, change.end);
+                              });
+                            }
+                          }
+                          setHighlightMenuOpen(false);
+                        }}
+                        data-testid="highlight-clear-btn"
+                      >
+                        <X size={13} /><span>Clear</span>
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("code") ? " is-active" : ""}`}
+                  title="Inline Code"
+                  aria-label="Inline Code"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("`", "`", "code");
+                    } else {
+                      editor.chain().focus().toggleCode().run();
+                    }
+                  }}
+                  data-testid="toolbar-code"
+                >
+                  <Code size={15} />
+                </button>
+              </div>
+
+              <div className="toolbar-divider" />
+
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("bulletList") ? " is-active" : ""}`}
+                  title="Bullet List"
+                  aria-label="Bullet List"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("- ", "", "List item");
+                    } else {
+                      editor.chain().focus().toggleBulletList().run();
+                    }
+                  }}
+                  data-testid="toolbar-bullet-list"
+                >
+                  <List size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("orderedList") ? " is-active" : ""}`}
+                  title="Ordered List"
+                  aria-label="Ordered List"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("1. ", "", "First item");
+                    } else {
+                      editor.chain().focus().toggleOrderedList().run();
+                    }
+                  }}
+                  data-testid="toolbar-ordered-list"
+                >
+                  <ListOrdered size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("taskList") ? " is-active" : ""}`}
+                  title="Checklist"
+                  aria-label="Checklist"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("- [ ] ", "", "Task item");
+                    } else {
+                      editor.chain().focus().toggleTaskList().run();
+                    }
+                  }}
+                  data-testid="toolbar-checklist"
+                >
+                  <CheckSquare size={15} />
+                </button>
+              </div>
+
+              <div className="toolbar-divider" />
+
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && editor.isActive("link") ? " is-active" : ""}`}
+                  title="Insert Link or Link Card"
+                  aria-label="Insert or edit link"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("[", "](https://example.com)", "Link title");
+                    } else {
+                      openLinkModal();
+                    }
+                  }}
+                  data-testid="toolbar-link"
+                >
+                  <Link2 size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  title="Link another note ([[)"
+                  aria-label="Insert Note Link"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("[[", "]]", "Note Title");
+                    } else {
+                      editor.chain().focus().insertContent("[[").run();
+                    }
+                  }}
+                  data-testid="toolbar-wikilink"
+                >
+                  <span style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>[[</span>
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  title="Insert Editorial Callout"
+                  aria-label="Insert Callout"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet("\n> [!NOTE]\n> ", "\n", "Callout text");
+                    } else {
+                      editor.chain().focus().insertCallout("note").run();
+                    }
+                  }}
+                  data-testid="toolbar-callout"
+                >
+                  <Info size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  title="Insert Image (or Ctrl+V / Drag & Drop)"
+                  aria-label="Insert Image"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => void handleInsertImage()}
+                  data-testid="toolbar-image"
+                >
+                  <ImagePlus size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && inTable ? " is-active" : ""}`}
+                  title="Insert 3×3 Table"
+                  aria-label="Insert Table"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => {
+                    if (editorMode === "markdown") {
+                      insertMarkdownSnippet(
+                        "\n| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n"
+                      );
+                    } else {
+                      editor
+                        .chain()
+                        .focus()
+                        .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                        .run();
+                    }
+                  }}
+                  data-testid="toolbar-table"
+                >
+                  <TableIcon size={15} />
+                </button>
+              </div>
+
+              <div className="toolbar-divider" />
+
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  title="Undo (Ctrl+Z)"
+                  aria-label="Undo"
+                  disabled={editorMode === "markdown" ? false : !editor.can().undo()}
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().undo().run()}
+                  data-testid="toolbar-undo"
+                >
+                  <Undo2 size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  title="Redo (Ctrl+Y)"
+                  aria-label="Redo"
+                  disabled={editorMode === "markdown" ? false : !editor.can().redo()}
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().redo().run()}
+                  data-testid="toolbar-redo"
+                >
+                  <Redo2 size={15} />
+                </button>
+              </div>
+            </div>
+
+            {editorMode !== "markdown" && inTable ? (
+              <div
+                className="table-controls-bar"
+                data-testid="table-controls-bar"
+              >
+                <span className="table-controls-label">Table</span>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().addRowAfter().run()}
+                  data-testid="table-add-row"
+                >
+                  +Row
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={async()=>{if(await confirmRemoval("Delete table row?"))editor.chain().focus().deleteRow().run();}}
+                  data-testid="table-delete-row"
+                >
+                  -Row
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().addColumnAfter().run()}
+                  data-testid="table-add-col"
+                >
+                  +Col
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={async()=>{if(await confirmRemoval("Delete table column?"))editor.chain().focus().deleteColumn().run();}}
+                  data-testid="table-delete-col"
+                >
+                  -Col
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn is-danger"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={async()=>{if(await confirmRemoval("Delete table and contents?"))editor.chain().focus().deleteTable().run();}}
+                  data-testid="table-delete"
+                >
+                  Delete Table
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="editor-scroll scroller">
+          <div
+            className={`editor-document${editorMode === "split" ? " is-split" : ""}`}
+          >
+            <input
+              type="text"
+              className="editor-title-input"
+              placeholder="Untitled Note"
+              aria-label="Note title"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                titleRef.current = e.target.value;
+                scheduleSave();
+              }}
+              data-testid="editor-title"
+            />
+            <NoteTags key={note.id} tags={noteTags} inline={inlineTags} manual={manualTags} library={tagLibrary}
+              disabled={!editor} onAssign={tag => changeManual([...new Set([...manualTagsRef.current, tag])])}
+              onRemove={removeTag} />
+
+            {editorMode === "markdown" ? (
+              <textarea
+                ref={mdTextareaRef}
+                className="editor-markdown-textarea scroller"
+                value={markdownSource}
+                onChange={(e) => handleMarkdownChange(e.target.value)}
+                onKeyDown={handleMarkdownKeyDown}
+                placeholder="# Write in Markdown…"
+                spellCheck={false}
+                data-testid="editor-markdown-source"
+              />
+            ) : editorMode === "split" ? (
+              <div className="editor-split-grid">
+                <div className="editor-split-pane">
+                  <div className="editor-split-label">Markdown</div>
+                  <textarea
+                    ref={mdTextareaRef}
+                    onFocus={() => { splitHighlightPane.current = "markdown"; }}
+                    className="editor-markdown-textarea scroller"
+                    value={markdownSource}
+                    onChange={(e) => handleMarkdownChange(e.target.value)}
+                    onKeyDown={handleMarkdownKeyDown}
+                    placeholder="# Write in Markdown…"
+                    spellCheck={false}
+                    data-testid="editor-markdown-source"
+                  />
+                </div>
+                <div className="editor-split-pane">
+                  <div className="editor-split-label">Preview</div>
+                  <div
+                    className="folio-prose"
+                    onFocusCapture={() => { splitHighlightPane.current = "rich"; syncMarkdown(); }}
+                    onClick={handleProseClick}
+                    data-testid="editor-content"
+                  >
+                    <EditorContent editor={editor} />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div
+                  className="folio-prose"
+                  onClick={handleProseClick}
+                  data-testid="editor-content"
+                >
+                  <EditorContent editor={editor} />
+                </div>
+              </>
+            )}
+
+            {backlinks.length > 0 ? (
+              <section
+                className="backlinks-section"
+                aria-label="Backlinks"
+                data-testid="backlinks-section"
+              >
+                <button
+                  type="button"
+                  className="backlinks-toggle"
+                  onClick={() => setBacklinksExpanded((v) => !v)}
+                  aria-expanded={backlinksExpanded}
+                >
+                  {backlinksExpanded ? (
+                    <ChevronDown size={13} />
+                  ) : (
+                    <ChevronRight size={13} />
+                  )}
+                  <span>
+                    Backlinks ({backlinks.length})
+                  </span>
+                </button>
+
+                {backlinksExpanded ? (
+                  <div className="backlinks-list">
+                    {backlinks.map((bl) => (
+                      <button
+                        key={bl.note_id}
+                        type="button"
+                        className="backlink-item"
+                        onClick={(e) =>
+                          onOpenWikiNote(
+                            bl.note_id,
+                            bl.title,
+                            !(e.ctrlKey || e.metaKey)
+                          )
+                        }
+                        title="Click to open side-by-side; Ctrl+Click to open as main note"
+                        data-testid={`backlink-item-${bl.note_id}`}
+                      >
+                        <span className="backlink-item-title">
+                          {bl.title || "Untitled Note"}
+                        </span>
+                        <span className="backlink-item-meta">
+                          {bl.space_name} / {bl.folder_name}
+                        </span>
+                        {bl.snippet ? (
+                          <span className="backlink-item-snippet">
+                            {bl.snippet}
+                          </span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+          </div>
+        </div>
+
+        <footer className="editor-status-footer" data-testid="editor-status-footer">
+          <div className="editor-footer-left">
+            <span>
+              {stats.words} {stats.words === 1 ? "word" : "words"}
+            </span>
+            <span>·</span>
+            <span>{stats.readingMinutes} min read</span>
+          </div>
+          <div className="editor-footer-right">
+            <span className="editor-footer-synced">
+              <Check size={12} />
+              <span>Markdown synced</span>
+            </span>
+          </div>
+        </footer>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="visually-hidden"
+          onChange={(e) => void handleFallbackImageFile(e)}
+        />
+
+        <InsertLinkModal
+          open={linkModalOpen}
+          initialUrl={linkInitialUrl}
+          editingInline={linkEditingInline}
+          onSubmit={(url, mode) => void handleLinkSubmit(url, mode)}
+          onRemoveInline={handleLinkRemove}
+          onClose={() => setLinkModalOpen(false)}
+        />
+      </main>
+    );
+  }
+);

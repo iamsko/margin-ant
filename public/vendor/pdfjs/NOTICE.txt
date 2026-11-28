@@ -1,0 +1,6 @@
+Mozilla PDF.js
+Copyright Mozilla Foundation. Distributed under the Apache License, Version 2.0.
+https://github.com/mozilla/pdf.js
+
+The renderer, worker and static resources are bundled for offline reading.
+Character maps, fonts, ICC profiles and decoders include their respective licenses.

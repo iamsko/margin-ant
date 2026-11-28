@@ -1,0 +1,7 @@
+.diary-paper .diary-handwriting-static {pointer-events:none;}
+.diary-paper[data-tool=type] .diary-photo {pointer-events:none;}
+.diary-photo-caption {
+  min-width:0; width:clamp(74px,27cqw,160px); height:25px; box-sizing:border-box;
+  padding:2px 5px; border:1px solid #b7ae9b; background:#fffdf7; color:#3c3830;
+  border-radius:3px; font:inherit;
+}

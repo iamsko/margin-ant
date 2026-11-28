@@ -1,0 +1,60 @@
+.note-list-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.note-list-tools .search-input-wrap,
+.note-list-tools .search-input {
+  min-width: 0;
+}
+
+.note-list-tags-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.note-list-tags-btn:hover, .note-tag-link:hover {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
+button.note-tag-link {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.folder-document-create { position: relative; flex: none; }
+.folder-document-menu {
+  position: absolute; right: 0; top: calc(100% + 5px); z-index: 8;
+  min-width: 142px; padding: 4px; border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: 0 4px 16px #181c201c;
+}
+.folder-document-menu button {
+  display: flex; align-items: center; gap: 8px; padding: 8px; width: 100%;
+  border: 0; border-radius: 4px; color: var(--ink-primary); background: transparent; text-align: left;
+}
+.folder-document-menu button:hover, .folder-document-menu button:focus-visible {
+  background: var(--accent-tint); color: var(--accent);
+}
+.graph-document-open { border: 0; padding: 0; background: transparent; text-align: left; font-family: inherit; }
+.graph-document-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.graph-document-open svg { flex-shrink: 0; color: var(--accent); }
+.graph-document-card .note-card-actions { position: relative; z-index: 1; }
+.folder-graph-error { padding: 8px 12px; color: var(--ink-primary); font-size: 12px; }
+.folder-graph-error button { margin-inline-start: 6px; text-decoration: underline; }

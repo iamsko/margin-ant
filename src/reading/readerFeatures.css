@@ -1,0 +1,18 @@
+.reader-tools { min-width: 0; }
+.reader-tools > button[aria-expanded="true"] { color: var(--reader-accent); }
+.narrator-pack { width: 100%; border-top: 1px solid var(--reader-rule); margin-top: 5px; padding-top: 9px; }
+.narrator-pack summary { cursor: pointer; color: var(--reader-ink); font-size: 13px; }
+.narrator-pack p { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--reader-muted); }
+.narrator-pack button { color: var(--reader-accent); }
+.narrator-pack audio { display: block; width: 100%; height: 32px; margin: 5px 0 9px; }
+.narrator-pack label { margin-bottom: 7px; }
+.narrator-pack progress { width: 100%; height: 5px; accent-color: var(--reader-accent); }
+@media(max-width:780px) {
+  .reader-tools > button > span, .reader-tools .reader-saved-count { display: none; }
+  .reader-tools > button { min-width: 32px; padding-inline: 6px; }
+}
+@media(max-width:520px) {
+  .book-reader .reader-header { gap: 4px; padding: 5px 6px; min-height: 44px; }
+  .reader-header .reader-identity, .reader-back span { display: none; }
+  .reader-tools { gap: 1px; }
+}

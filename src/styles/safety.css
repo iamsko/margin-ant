@@ -1,0 +1,417 @@
+/* ============================================================================
+   Safety & navigation additions (Trash, History, tabs, undo toast)
+   Kept in a separate stylesheet so the existing layout rules stay untouched.
+   ============================================================================ */
+
+/* Editor column containing the tab strip above the note pane. */
+.editor-stack {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.editor-stack > .editor-pane {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Tab strip */
+.note-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  height: 34px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.note-tabs-history {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-right: 1px solid var(--border-subtle);
+  flex: none;
+}
+
+.note-tab-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-secondary);
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.note-tab-nav:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.note-tabs-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.note-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 190px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.note-tab:hover {
+  background: var(--bg-hover);
+}
+
+.note-tab.is-active {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+}
+
+.note-tab-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 2px 4px 8px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  text-align: left;
+}
+
+.note-tab.is-active .note-tab-select {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.note-tab-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+
+.note-tab.is-active .note-tab-dot {
+  background: var(--accent);
+}
+
+.note-tab-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 3px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.note-tab:hover .note-tab-close,
+.note-tab.is-active .note-tab-close,
+.note-tab-close:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.note-tab-close:hover {
+  background: var(--bg-list);
+  color: var(--ink-primary);
+}
+
+/* Undo action inside the existing status toast */
+.app-status-toast.has-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.app-status-toast-action {
+  padding: 2px 5px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.app-status-toast-action:hover {
+  background: var(--accent-tint);
+}
+
+/* Sidebar folder header gains Trash next to New */
+.folders-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Trash dialog */
+.trash-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trash-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 34px 12px;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.trash-empty-state p {
+  margin: 0;
+}
+
+.trash-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-list);
+}
+
+.trash-item-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.trash-item-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.trash-item-meta {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.trash-item-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.trash-item-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.trash-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--danger);
+  font-size: 11.5px;
+}
+
+.trash-delete-btn:hover {
+  background: var(--danger-tint);
+}
+
+.trash-delete-btn.is-confirming,
+.trash-empty-btn.is-confirming {
+  font-weight: 600;
+}
+
+.trash-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.trash-modal-note {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.trash-modal-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.trash-empty-btn {
+  padding: 5px 9px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.trash-empty-btn:hover {
+  background: var(--danger-tint);
+}
+
+/* Version history dialog */
+.history-modal-subtitle {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-list);
+}
+
+.history-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.history-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.history-item-preview {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.history-restore-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.history-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 34px 12px;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.history-empty-state p {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+
+.history-empty-state span {
+  font-size: 11.5px;
+}
+
+.history-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.history-modal-note {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 720px) {
+  .trash-item {
+    flex-direction: column;
+  }
+
+  .trash-item-actions {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .trash-modal-footer,
+  .history-modal-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media print {
+  .note-tabs-bar {
+    display: none !important;
+  }
+
+  .editor-stack {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

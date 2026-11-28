@@ -1,0 +1,135 @@
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportedMedia {
+    pub media_path: String,
+    pub media_url: String,
+}
+
+pub fn media_url(filename: &str) -> String {
+    format!("http://folio-media.localhost/{}", filename)
+}
+
+pub fn ensure_media_dir(media_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(media_dir).map_err(|e| format!("Failed to create media directory: {}", e))
+}
+
+pub fn content_type_for_ext(ext: &str) -> &'static str {
+    match ext.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" | "jfif" => "image/jpeg",
+        "avif" => "image/avif",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
+        _ => "application/octet-stream",
+    }
+}
+
+fn sanitize_ext(path_or_name: &str) -> String {
+    let ext = Path::new(path_or_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_else(|| "png".to_string());
+
+    match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "jfif" | "gif" | "webp" | "bmp" | "avif" | "ico" | "svg" => ext,
+        _ => "png".to_string(),
+    }
+}
+
+pub fn import_image_from_path(
+    media_dir: &Path,
+    source_path: &str,
+) -> Result<ImportedMedia, String> {
+    ensure_media_dir(media_dir)?;
+
+    let src = Path::new(source_path);
+    if !src.exists() || !src.is_file() {
+        return Err(format!("Source image not found: {}", source_path));
+    }
+
+    let ext = sanitize_ext(source_path);
+    let filename = format!("{}.{}", Uuid::new_v4(), ext);
+    let dest = media_dir.join(&filename);
+
+    fs::copy(src, &dest).map_err(|e| format!("Failed to copy image: {}", e))?;
+
+    Ok(ImportedMedia {
+        media_url: media_url(&filename),
+        media_path: filename,
+    })
+}
+
+pub fn import_image_from_bytes(
+    media_dir: &Path,
+    filename: &str,
+    base64_data: &str,
+) -> Result<ImportedMedia, String> {
+    ensure_media_dir(media_dir)?;
+
+    let cleaned = match base64_data.split_once(",") {
+        Some((prefix, rest)) if prefix.starts_with("data:") => rest,
+        _ => base64_data,
+    };
+
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(cleaned.trim())
+        .map_err(|e| format!("Invalid base64 image data: {}", e))?;
+
+    let ext = sanitize_ext(filename);
+    let stored_name = format!("{}.{}", Uuid::new_v4(), ext);
+    let dest = media_dir.join(&stored_name);
+
+    fs::write(&dest, bytes).map_err(|e| format!("Failed to write image file: {}", e))?;
+
+    Ok(ImportedMedia {
+        media_url: media_url(&stored_name),
+        media_path: stored_name,
+    })
+}
+
+pub fn delete_media_file(media_dir: &Path, filename: &str) {
+    if is_book_file(Path::new(filename)) {
+        return;
+    }
+    if let Some(safe_name) = Path::new(filename).file_name() {
+        let target = media_dir.join(safe_name);
+        let _ = fs::remove_file(target);
+    }
+}
+
+fn is_book_file(path: &Path) -> bool {
+    path.extension().and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("foliobook"))
+}
+
+pub fn read_media_file(media_dir: &Path, raw_path: &str) -> Result<(Vec<u8>, &'static str), String> {
+    let trimmed = raw_path.trim_start_matches('/');
+    let safe_name = Path::new(trimmed)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Invalid media filename".to_string())?;
+
+    let full_path = media_dir.join(safe_name);
+    if is_book_file(&full_path) {
+        return Err("Unknown note attachment".to_string());
+    }
+    if !full_path.exists() || !full_path.is_file() {
+        return Err(format!("Media file not found: {}", safe_name));
+    }
+
+    let bytes = fs::read(&full_path).map_err(|e| format!("Failed to read media file: {}", e))?;
+    let ext = full_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    Ok((bytes, content_type_for_ext(ext)))
+}
