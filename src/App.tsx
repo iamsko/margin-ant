@@ -58,7 +58,9 @@ import type {
 } from "./types";
 import { todayKey } from "./lib/dailyDate";
 import { startReminderScheduler } from "./lib/reminders";
+import { startReleaseUpdateWatcher } from "./lib/updater";
 import { CommandPalette } from "./components/CommandPalette";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { DailyPage, type DailyTab } from "./components/DailyPage";
 import { HistoryModal } from "./components/HistoryModal";
@@ -304,6 +306,9 @@ export default function App() {
       startReminderScheduler((title, body) => showToast(`${title} · ${body}`, 9000)),
     [showToast]
   );
+
+  // Check GitHub Releases (never ordinary commits) for new published versions.
+  useEffect(() => startReleaseUpdateWatcher(), []);
 
   // Apply theme to <html data-theme="...">
   useEffect(() => {
@@ -1949,6 +1954,12 @@ export default function App() {
           </button>
         </div>
       ) : null}
+
+      <UpdateBanner
+        onBeforeRestart={async () => {
+          await editorRef.current?.flushSave();
+        }}
+      />
     </>
   );
 }

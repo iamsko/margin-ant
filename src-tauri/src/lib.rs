@@ -11,6 +11,7 @@ mod reading;
 mod reading_speech;
 mod second_brain;
 mod space_graphs;
+mod updater;
 mod vault;
 
 use commands::AppContext;
@@ -84,6 +85,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            updater::cleanup_old_executable();
+
             let data_dir = app
                 .path()
                 .app_local_data_dir()
@@ -268,6 +271,8 @@ pub fn run() {
             mcp_server::set_mcp_server_enabled,
             mcp_server::set_mcp_server_port,
             mcp_server::ping_mcp_server,
+            updater::check_for_updates,
+            updater::install_release_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running sko");

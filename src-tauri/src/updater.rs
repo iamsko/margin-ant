@@ -1,0 +1,655 @@
+use crate::links;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    cmp::Ordering,
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    time::Duration,
+};
+use tauri::{ipc::Channel, AppHandle};
+
+const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/iamsko/sko/releases?per_page=15";
+const GITHUB_RELEASES_HTML: &str = "https://github.com/iamsko/sko/releases";
+const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/iamsko/sko/releases/download/";
+const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_EXE_BYTES: u64 = 250 * 1024 * 1024;
+const PROGRESS_STEP_BYTES: u64 = 131_072; // 128 KB
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseUpdateCheck {
+    pub current_version: String,
+    pub update_available: bool,
+    pub latest_version: Option<String>,
+    pub tag_name: Option<String>,
+    pub release_name: Option<String>,
+    pub release_notes: Option<String>,
+    pub release_url: String,
+    pub download_url: Option<String>,
+    pub asset_name: Option<String>,
+    pub asset_size: Option<u64>,
+    pub asset_sha256: Option<String>,
+    pub is_prerelease: bool,
+    pub published_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    pub stage: String,
+    pub received: u64,
+    pub total: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallUpdateResult {
+    pub restarted: bool,
+    pub saved_path: Option<String>,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct GitHubRelease {
+    tag_name: String,
+    name: Option<String>,
+    body: Option<String>,
+    html_url: String,
+    draft: bool,
+    prerelease: bool,
+    published_at: Option<String>,
+    #[serde(default)]
+    assets: Vec<GitHubAsset>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct GitHubAsset {
+    name: String,
+    browser_download_url: String,
+    size: u64,
+    digest: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum PrereleasePart {
+    Numeric(u64),
+    Alpha(String),
+}
+
+impl Ord for PrereleasePart {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Self::Numeric(a), Self::Numeric(b)) => a.cmp(b),
+            // Per SemVer 2.0.0 §11.4.1: numeric identifiers always have lower precedence than non-numeric.
+            (Self::Numeric(_), Self::Alpha(_)) => Ordering::Less,
+            (Self::Alpha(_), Self::Numeric(_)) => Ordering::Greater,
+            (Self::Alpha(a), Self::Alpha(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl PartialOrd for PrereleasePart {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct SemVer {
+    major: u64,
+    minor: u64,
+    patch: u64,
+    prerelease: Vec<PrereleasePart>,
+}
+
+impl SemVer {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        let without_prefix = trimmed
+            .strip_prefix("sko-")
+            .or_else(|| trimmed.strip_prefix('v'))
+            .or_else(|| trimmed.strip_prefix('V'))
+            .unwrap_or(trimmed);
+
+        // Strip optional +build metadata
+        let without_build = without_prefix
+            .split_once('+')
+            .map(|(head, _)| head)
+            .unwrap_or(without_prefix);
+
+        let (core, pre_raw) = match without_build.split_once('-') {
+            Some((c, p)) => (c, Some(p)),
+            None => (without_build, None),
+        };
+
+        let mut nums = core.split('.');
+        let major = nums.next()?.parse::<u64>().ok()?;
+        let minor = nums.next()?.parse::<u64>().ok()?;
+        let patch = nums.next()?.parse::<u64>().ok()?;
+        if nums.next().is_some() {
+            return None;
+        }
+
+        let mut prerelease = Vec::new();
+        if let Some(pre) = pre_raw {
+            if pre.is_empty() {
+                return None;
+            }
+            for part in pre.split('.') {
+                if part.is_empty() {
+                    return None;
+                }
+                if part.bytes().all(|b| b.is_ascii_digit()) {
+                    prerelease.push(PrereleasePart::Numeric(part.parse::<u64>().ok()?));
+                } else {
+                    prerelease.push(PrereleasePart::Alpha(part.to_ascii_lowercase()));
+                }
+            }
+        }
+
+        Some(Self {
+            major,
+            minor,
+            patch,
+            prerelease,
+        })
+    }
+
+    fn display_string(&self, raw_tag: &str) -> String {
+        let trimmed = raw_tag.trim();
+        trimmed
+            .strip_prefix('v')
+            .or_else(|| trimmed.strip_prefix('V'))
+            .unwrap_or(trimmed)
+            .to_owned()
+    }
+}
+
+impl Ord for SemVer {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self.major, self.minor, self.patch).cmp(&(other.major, other.minor, other.patch)) {
+            Ordering::Equal => {}
+            non_eq => return non_eq,
+        }
+
+        // Per SemVer 2.0.0 §11.3: a normal version has higher precedence than a pre-release version.
+        match (self.prerelease.is_empty(), other.prerelease.is_empty()) {
+            (true, true) => Ordering::Equal,
+            (true, false) => Ordering::Greater,
+            (false, true) => Ordering::Less,
+            (false, false) => {
+                for (a, b) in self.prerelease.iter().zip(other.prerelease.iter()) {
+                    match a.cmp(b) {
+                        Ordering::Equal => continue,
+                        non_eq => return non_eq,
+                    }
+                }
+                self.prerelease.len().cmp(&other.prerelease.len())
+            }
+        }
+    }
+}
+
+impl PartialOrd for SemVer {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn parse_sha256_digest(digest: Option<&str>) -> Option<String> {
+    let raw = digest?.trim();
+    let hex = raw.strip_prefix("sha256:").unwrap_or(raw).trim();
+    if hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(hex.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+fn pick_windows_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
+    assets
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case("sko-Windows-x64.exe"))
+        .or_else(|| {
+            assets.iter().find(|a| {
+                let lower = a.name.to_ascii_lowercase();
+                lower.ends_with(".exe") && (lower.contains("win") || lower.contains("x64") || lower.contains("sko"))
+            })
+        })
+        .or_else(|| {
+            assets
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
+        })
+}
+
+pub(crate) fn evaluate_releases(
+    releases: &[GitHubRelease],
+    current_version_str: &str,
+) -> Result<ReleaseUpdateCheck, String> {
+    let current = SemVer::parse(current_version_str)
+        .ok_or_else(|| format!("Invalid current version: {current_version_str}"))?;
+
+    let newest = releases
+        .iter()
+        .filter(|rel| !rel.draft)
+        .filter_map(|rel| SemVer::parse(&rel.tag_name).map(|ver| (ver, rel)))
+        .max_by(|(a_ver, _), (b_ver, _)| a_ver.cmp(b_ver));
+
+    let Some((latest_ver, rel)) = newest else {
+        return Ok(ReleaseUpdateCheck {
+            current_version: current_version_str.to_owned(),
+            update_available: false,
+            latest_version: None,
+            tag_name: None,
+            release_name: None,
+            release_notes: None,
+            release_url: GITHUB_RELEASES_HTML.to_owned(),
+            download_url: None,
+            asset_name: None,
+            asset_size: None,
+            asset_sha256: None,
+            is_prerelease: false,
+            published_at: None,
+        });
+    };
+
+    let update_available = latest_ver > current;
+    let asset = pick_windows_asset(&rel.assets);
+
+    Ok(ReleaseUpdateCheck {
+        current_version: current_version_str.to_owned(),
+        update_available,
+        latest_version: Some(latest_ver.display_string(&rel.tag_name)),
+        tag_name: Some(rel.tag_name.clone()),
+        release_name: rel
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+        release_notes: rel
+            .body
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+        release_url: rel.html_url.clone(),
+        download_url: asset.map(|a| a.browser_download_url.clone()),
+        asset_name: asset.map(|a| a.name.clone()),
+        asset_size: asset.map(|a| a.size),
+        asset_sha256: asset.and_then(|a| parse_sha256_digest(a.digest.as_deref())),
+        is_prerelease: rel.prerelease,
+        published_at: rel.published_at.clone(),
+    })
+}
+
+pub fn cleanup_old_executable() {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(name) = exe.file_name().and_then(|n| n.to_str()) {
+            let old_path = exe.with_file_name(format!("{name}.old"));
+            if old_path.is_file() {
+                let _ = fs::remove_file(old_path);
+            }
+            let tmp_path = exe.with_file_name(format!("{name}.update.tmp"));
+            if tmp_path.is_file() {
+                let _ = fs::remove_file(tmp_path);
+            }
+        }
+    }
+}
+
+fn validate_download_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with(ALLOWED_DOWNLOAD_PREFIX)
+        || !trimmed.to_ascii_lowercase().ends_with(".exe")
+    {
+        return Err("Update download URL must come from official iamsko/sko GitHub Releases.".into());
+    }
+    Ok(())
+}
+
+fn user_downloads_dir() -> Option<PathBuf> {
+    let profile = std::env::var_os("USERPROFILE")?;
+    let dir = PathBuf::from(profile).join("Downloads");
+    if dir.is_dir() || fs::create_dir_all(&dir).is_ok() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
+fn download_verified_exe(
+    url: &str,
+    dest: &Path,
+    expected_size: Option<u64>,
+    expected_sha256: Option<&str>,
+    progress: &Channel<UpdateProgress>,
+) -> Result<(), String> {
+    let _ = progress.send(UpdateProgress {
+        stage: "Connecting to GitHub Releases…".into(),
+        received: 0,
+        total: expected_size.unwrap_or(0),
+    });
+
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(20))
+        .timeout_read(Duration::from_secs(180))
+        .build();
+
+    let response = agent
+        .get(url)
+        .set("Accept-Encoding", "identity")
+        .set("User-Agent", &format!("sko/{CURRENT_VERSION}"))
+        .call()
+        .map_err(|_| "Could not download the update from GitHub Releases. Check your internet connection and try again.".to_string())?;
+
+    let total = response
+        .header("Content-Length")
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .or(expected_size)
+        .unwrap_or(0);
+
+    if total > MAX_EXE_BYTES {
+        return Err("Update package exceeds expected size limit.".into());
+    }
+
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Could not prepare update folder: {e}"))?;
+    }
+
+    let mut reader = response.into_reader();
+    let mut file = File::create(dest).map_err(|e| format!("Could not create update file: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65_536];
+    let mut received: u64 = 0;
+    let mut reported: u64 = 0;
+    let mut header_bytes = [0u8; 2];
+
+    loop {
+        let count = reader
+            .read(&mut buf)
+            .map_err(|_| "Update download was interrupted. Please try again.".to_string())?;
+        if count == 0 {
+            break;
+        }
+        if received < 2 {
+            let start = received as usize;
+            let copy_len = (2 - start).min(count);
+            header_bytes[start..start + copy_len].copy_from_slice(&buf[..copy_len]);
+        }
+        received += count as u64;
+        if received > MAX_EXE_BYTES {
+            drop(file);
+            let _ = fs::remove_file(dest);
+            return Err("Update package exceeds expected size limit.".into());
+        }
+        hasher.update(&buf[..count]);
+        file.write_all(&buf[..count])
+            .map_err(|e| format!("Could not write update file: {e}"))?;
+
+        if reported == 0 || received.saturating_sub(reported) >= PROGRESS_STEP_BYTES {
+            let _ = progress.send(UpdateProgress {
+                stage: "Downloading update…".into(),
+                received,
+                total,
+            });
+            reported = received;
+        }
+    }
+
+    file.sync_all()
+        .map_err(|e| format!("Could not finalize update file: {e}"))?;
+    drop(file);
+
+    if received < 4096 || &header_bytes != b"MZ" {
+        let _ = fs::remove_file(dest);
+        return Err("Downloaded file is not a valid Windows executable.".into());
+    }
+
+    if let Some(expected) = expected_size {
+        if expected > 0 && received != expected {
+            let _ = fs::remove_file(dest);
+            return Err("Downloaded update was incomplete. Please try again.".into());
+        }
+    }
+
+    if let Some(expected_hex) = expected_sha256 {
+        let actual_hex = format!("{:x}", hasher.finalize());
+        if !actual_hex.eq_ignore_ascii_case(expected_hex) {
+            let _ = fs::remove_file(dest);
+            return Err("Downloaded update did not pass SHA-256 verification.".into());
+        }
+    }
+
+    let _ = progress.send(UpdateProgress {
+        stage: "Applying update…".into(),
+        received,
+        total: total.max(received),
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Result<ReleaseUpdateCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(12))
+            .timeout_read(Duration::from_secs(15))
+            .build();
+
+        let response = agent
+            .get(GITHUB_RELEASES_API)
+            .set("Accept", "application/vnd.github+json")
+            .set("X-GitHub-Api-Version", "2022-11-28")
+            .set("User-Agent", &format!("sko/{CURRENT_VERSION}"))
+            .call()
+            .map_err(|_| "Could not reach GitHub Releases right now.".to_string())?;
+
+        let body = response
+            .into_string()
+            .map_err(|_| "Could not read GitHub Releases response.".to_string())?;
+        let releases: Vec<GitHubRelease> = serde_json::from_str(&body)
+            .map_err(|_| "Unexpected response format from GitHub Releases.".to_string())?;
+
+        evaluate_releases(&releases, CURRENT_VERSION)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn install_release_update(
+    app: AppHandle,
+    download_url: String,
+    asset_name: Option<String>,
+    expected_size: Option<u64>,
+    expected_sha256: Option<String>,
+    progress: Channel<UpdateProgress>,
+) -> Result<InstallUpdateResult, String> {
+    validate_download_url(&download_url)?;
+
+    let expected_hash_clean = parse_sha256_digest(expected_sha256.as_deref());
+    let app_for_exit = app.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let current_exe =
+            std::env::current_exe().map_err(|e| format!("Could not locate running app: {e}"))?;
+        let exe_name = current_exe
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("Invalid executable filename.")?;
+
+        let staged_adjacent = current_exe.with_file_name(format!("{exe_name}.update.tmp"));
+        let old_backup = current_exe.with_file_name(format!("{exe_name}.old"));
+
+        // Try staging directly beside the running executable first for seamless self-replacement.
+        let can_stage_adjacent = File::create(&staged_adjacent).is_ok();
+        if can_stage_adjacent {
+            let _ = fs::remove_file(&staged_adjacent);
+            download_verified_exe(
+                &download_url,
+                &staged_adjacent,
+                expected_size,
+                expected_hash_clean.as_deref(),
+                &progress,
+            )?;
+
+            let _ = fs::remove_file(&old_backup);
+            if fs::rename(&current_exe, &old_backup).is_ok() {
+                match fs::rename(&staged_adjacent, &current_exe) {
+                    Ok(()) => {
+                        let spawned = Command::new(&current_exe).spawn();
+                        if spawned.is_ok() {
+                            std::thread::spawn(move || {
+                                std::thread::sleep(Duration::from_millis(260));
+                                app_for_exit.exit(0);
+                            });
+                            return Ok(InstallUpdateResult {
+                                restarted: true,
+                                saved_path: None,
+                                message: "Update installed. Restarting sko…".into(),
+                            });
+                        } else {
+                            // Restore previous binary if spawning unexpectedly failed
+                            let _ = fs::remove_file(&current_exe);
+                            let _ = fs::rename(&old_backup, &current_exe);
+                        }
+                    }
+                    Err(_) => {
+                        let _ = fs::rename(&old_backup, &current_exe);
+                    }
+                }
+            }
+            let _ = fs::remove_file(&staged_adjacent);
+        }
+
+        // Fallback when running from a write-protected folder (e.g., Program Files): save into Downloads.
+        let downloads = user_downloads_dir().ok_or_else(|| {
+            let _ = links::open_external_url(GITHUB_RELEASES_HTML);
+            "Opened GitHub Releases in your browser to download the update.".to_string()
+        })?;
+        let safe_filename = asset_name
+            .as_deref()
+            .filter(|n| n.ends_with(".exe") && !n.contains(['/', '\\', ':']))
+            .unwrap_or("sko-Windows-x64.exe");
+        let saved_dest = downloads.join(safe_filename);
+
+        download_verified_exe(
+            &download_url,
+            &saved_dest,
+            expected_size,
+            expected_hash_clean.as_deref(),
+            &progress,
+        )?;
+
+        #[cfg(target_os = "windows")]
+        {
+            let _ = Command::new("explorer.exe")
+                .arg(format!("/select,{}", saved_dest.display()))
+                .spawn();
+        }
+
+        Ok(InstallUpdateResult {
+            restarted: false,
+            saved_path: Some(saved_dest.to_string_lossy().into_owned()),
+            message: format!("Saved {} to Downloads.", safe_filename),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_release(tag: &str, draft: bool, prerelease: bool) -> GitHubRelease {
+        GitHubRelease {
+            tag_name: tag.to_owned(),
+            name: Some(format!("sko {tag}")),
+            body: Some("Faster notes and bug fixes.".into()),
+            html_url: format!("https://github.com/iamsko/sko/releases/tag/{tag}"),
+            draft,
+            prerelease,
+            published_at: Some("2026-11-28T16:00:00Z".into()),
+            assets: vec![GitHubAsset {
+                name: "sko-Windows-x64.exe".into(),
+                browser_download_url: format!(
+                    "https://github.com/iamsko/sko/releases/download/{tag}/sko-Windows-x64.exe"
+                ),
+                size: 24_410_112,
+                digest: Some(
+                    "sha256:840c320345639ce721d3343426a01fc2e8742368a0874240492fd7ca57da01d1"
+                        .into(),
+                ),
+            }],
+        }
+    }
+
+    #[test]
+    fn semver_orders_prereleases_and_stable_releases_accurately() {
+        let b1 = SemVer::parse("v0.1.0-beta.1").unwrap();
+        let b2 = SemVer::parse("0.1.0-beta.2").unwrap();
+        let b10 = SemVer::parse("v0.1.0-beta.10").unwrap();
+        let stable_01 = SemVer::parse("v0.1.0").unwrap();
+        let next_beta = SemVer::parse("v0.2.0-beta.1").unwrap();
+        let stable_02 = SemVer::parse("v0.2.0").unwrap();
+
+        assert!(b1 < b2);
+        assert!(b2 < b10);
+        assert!(b10 < stable_01);
+        assert!(stable_01 < next_beta);
+        assert!(next_beta < stable_02);
+    }
+
+    #[test]
+    fn ignores_drafts_and_only_flags_strictly_newer_releases() {
+        let same_and_draft = vec![
+            sample_release("v0.1.0-beta.1", false, true),
+            sample_release("v0.2.0", true, false), // draft must be ignored!
+        ];
+        let res = evaluate_releases(&same_and_draft, "0.1.0-beta.1").unwrap();
+        assert!(!res.update_available);
+        assert_eq!(res.latest_version.as_deref(), Some("0.1.0-beta.1"));
+
+        let newer_beta = vec![
+            sample_release("v0.1.0-beta.1", false, true),
+            sample_release("v0.1.0-beta.2", false, true),
+        ];
+        let res2 = evaluate_releases(&newer_beta, "0.1.0-beta.1").unwrap();
+        assert!(res2.update_available);
+        assert_eq!(res2.latest_version.as_deref(), Some("0.1.0-beta.2"));
+        assert_eq!(res2.asset_name.as_deref(), Some("sko-Windows-x64.exe"));
+        assert_eq!(
+            res2.asset_sha256.as_deref(),
+            Some("840c320345639ce721d3343426a01fc2e8742368a0874240492fd7ca57da01d1")
+        );
+
+        let newer_stable = vec![
+            sample_release("v0.1.0-beta.2", false, true),
+            sample_release("v0.1.0", false, false),
+        ];
+        let res3 = evaluate_releases(&newer_stable, "0.1.0-beta.2").unwrap();
+        assert!(res3.update_available);
+        assert_eq!(res3.latest_version.as_deref(), Some("0.1.0"));
+        assert!(!res3.is_prerelease);
+    }
+
+    #[test]
+    fn download_url_guard_accepts_only_official_iamsko_sko_release_exe() {
+        assert!(validate_download_url(
+            "https://github.com/iamsko/sko/releases/download/v0.2.0/sko-Windows-x64.exe"
+        )
+        .is_ok());
+        assert!(validate_download_url("https://evil.example.com/sko-Windows-x64.exe").is_err());
+        assert!(validate_download_url(
+            "https://github.com/iamsko/sko/releases/download/v0.2.0/notes.txt"
+        )
+        .is_err());
+    }
+}

@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import { Archive, ArrowLeft, BookOpen, Database, Feather, FolderOpen, Layers, Palette, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Archive, ArrowDownToLine, ArrowLeft, BookOpen, Database, ExternalLink, Feather, FolderOpen, Layers, Palette, RefreshCw, RotateCcw } from "lucide-react";
 import type { ThemeMode } from "../types";
+import {
+  APP_VERSION,
+  checkForReleaseUpdates,
+  getUpdateSnapshot,
+  installAvailableUpdate,
+  openReleasesPage,
+  subscribeUpdateStore,
+} from "../lib/updater";
 import "../styles/settings.css";
+import "../styles/updater.css";
 
 export type RoomMod = "reading" | "diary" | "second-brain";
 const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
@@ -9,10 +18,11 @@ const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
   {id:"diary", title:"Sketchbook", Icon:Feather, text:"Draw, write, and paste photos into an open notebook."},
   {id:"second-brain", title:"Second Brain", Icon:Layers, text:"Link notes in a private knowledge collection and connect an agent."},
 ];
-const sections = [{name:"Mods", Icon:Layers}, {name:"Appearance & Themes", Icon:Palette}, {name:"Vault", Icon:Database}] as const;
+const sections = [{name:"Mods", Icon:Layers}, {name:"Appearance & Themes", Icon:Palette}, {name:"Vault", Icon:Database}, {name:"Updates", Icon:ArrowDownToLine}] as const;
 type Props = {enabledMods:Record<RoomMod,boolean>; modBusy:boolean; modError:string; onToggleMod:(id:RoomMod)=>void; theme: ThemeMode; onSetTheme: (theme: ThemeMode) => void; onBack: () => void; roomName: string; onOpenVaultFolder: () => void; onBackupVault: () => void; onRestoreVault: () => void};
 export function SettingsPage(props: Props) {
   const [section,setSection] = useState<typeof sections[number]["name"]>("Mods");
+  const update = useSyncExternalStore(subscribeUpdateStore, getUpdateSnapshot);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return <div className="folio-settings">
@@ -51,9 +61,75 @@ export function SettingsPage(props: Props) {
               <input type="radio" name="folio-theme" aria-label={name+" theme"} checked={props.theme===id} onChange={()=>props.onSetTheme(id)}/>
             </label>)}
           </fieldset>
-        </>:<>
+        </>:section==="Vault"?<>
           <p className="fs-intro">Manage the local files and backups for your workspace.</p>
           <div className="fs-vault">{[{title:"Open vault folder",text:"View your workspace files in Explorer.",Icon:FolderOpen,action:props.onOpenVaultFolder},{title:"Back up vault",text:"Export a backup to a location you choose.",Icon:Archive,action:props.onBackupVault},{title:"Restore backup",text:"Choose a backup to restore your workspace.",Icon:RotateCcw,action:props.onRestoreVault}].map(({title,text,Icon,action})=><button key={title} onClick={action}><Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span></button>)}</div>
+        </>:<>
+          <p className="fs-intro">sko checks GitHub Releases for new published versions and notifies you when an update is ready.</p>
+          <div className="fs-updates-card">
+            <div className="fs-updates-row">
+              <div className="fs-updates-version">
+                <strong>sko {update.info?.currentVersion || APP_VERSION}</strong>
+                <small>
+                  {update.status === "checking"
+                    ? "Checking GitHub Releases…"
+                    : update.statusMessage
+                      ? update.statusMessage
+                      : "Release channel · github.com/iamsko/sko/releases"}
+                </small>
+              </div>
+              <div className="fs-updates-buttons">
+                <button
+                  type="button"
+                  className="fs-update-btn-secondary"
+                  disabled={update.status === "checking" || update.status === "downloading" || update.status === "restarting"}
+                  onClick={() => void checkForReleaseUpdates({ manual: true })}
+                  data-testid="settings-check-updates-btn"
+                >
+                  <RefreshCw size={14} />
+                  <span>{update.status === "checking" ? "Checking…" : "Check for updates"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="fs-update-btn-secondary"
+                  onClick={() => void openReleasesPage(update.info?.releaseUrl)}
+                >
+                  <span>GitHub Releases</span>
+                  <ExternalLink size={13} />
+                </button>
+              </div>
+            </div>
+
+            {update.info?.updateAvailable && (
+              <div className="fs-updates-available" role="status">
+                <h3>Update available: sko {update.info.latestVersion || update.info.tagName}</h3>
+                {update.info.releaseNotes && <p>{update.info.releaseNotes}</p>}
+                {update.progress && (
+                  <progress
+                    value={update.progress.total > 0 ? update.progress.received : undefined}
+                    max={update.progress.total > 0 ? update.progress.total : 1}
+                  />
+                )}
+                <div className="fs-updates-buttons">
+                  <button
+                    type="button"
+                    className="fs-update-btn-primary"
+                    disabled={update.status === "downloading" || update.status === "restarting"}
+                    onClick={() => void installAvailableUpdate()}
+                  >
+                    <ArrowDownToLine size={14} />
+                    <span>
+                      {update.status === "downloading" || update.status === "restarting"
+                        ? "Installing update…"
+                        : "Update & restart"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {update.error && <p className="sko-update-error" role="alert">{update.error}</p>}
+          </div>
         </>}
       </section>
     </div></div>
