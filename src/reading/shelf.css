@@ -110,7 +110,7 @@
 }
 .folio-dialog:has(.shelf-details) .dialog-title { font: 400 23px/1.2 var(--library-serif); letter-spacing: -.035em; }
 .shelf-details label, .shelf-original { display: flex; flex-direction: column; gap: 5px; color: var(--ink-secondary); font: 560 12px/1.45 var(--font-sans); }
-.shelf-details label input, .shelf-details label textarea, .shelf-details select { width: 100%; min-width: 0; padding: 7px 9px; font: 400 14px/1.45 var(--font-sans); color: var(--ink-primary); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 6px; }
+.shelf-details label input, .shelf-details label textarea, .shelf-details .app-select-trigger { width: 100%; min-width: 0; padding: 7px 9px; font: 400 14px/1.45 var(--font-sans); color: var(--ink-primary); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 6px; }
 .shelf-details textarea { resize: vertical; }
 .shelf-details-meta { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 1.6fr); gap: 16px; }
 .shelf-original span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-primary); font-weight: 400; padding-block: 8px; }

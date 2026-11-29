@@ -3431,3 +3431,8 @@ html[data-theme="glass"] body {
 .table-ctrl-btn {
   white-space: nowrap;
 }
+
+/* Tick boxes, sliders and progress bars use the theme colour, not the system one. */
+html {
+  accent-color: var(--accent);
+}

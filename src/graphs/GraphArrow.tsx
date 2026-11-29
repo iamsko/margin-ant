@@ -1,3 +1,4 @@
+import { AppSelect } from "../components/AppSelect";
 import { useLayoutEffect, useRef } from "react";
 
 import "./arrowPorts.css";
@@ -106,32 +107,32 @@ export function ArrowInspector({ edge, onChange }: { edge: GraphEdge; onChange: 
     return () => input.removeEventListener("change", commit);
   }, []);
   return <>
-    <label>Line weight<select aria-label="Arrow line weight" value={edge.weight ?? 2}
+    <label>Line weight<AppSelect aria-label="Arrow line weight" value={edge.weight ?? 2}
       onChange={e => onChange({ weight: Number(e.target.value) })}>
       {[1, 2, 3, 4, 6, 8, 12, 16].map(n => <option key={n} value={n}>{n} px</option>)}
-    </select></label>
-    <label>Arrowhead<select aria-label="Arrowhead size" value={edge.headSize ?? 13}
+    </AppSelect></label>
+    <label>Arrowhead<AppSelect aria-label="Arrowhead size" value={edge.headSize ?? 13}
       onChange={e => onChange({ headSize: Number(e.target.value) })}>
       {[[8, "Small"], [13, "Medium"], [22, "Large"], [34, "Extra large"]].map(([n, label]) => <option key={n} value={n}>{label}</option>)}
-    </select></label>
-    <label>Arrowheads<select aria-label="Arrowhead placement" value={edge.tips??"end"} onChange={e=>onChange({tips:e.target.value as Tips})}>
+    </AppSelect></label>
+    <label>Arrowheads<AppSelect aria-label="Arrowhead placement" value={edge.tips??"end"} onChange={e=>onChange({tips:e.target.value as Tips})}>
       <option value="end">At end</option><option value="start">At start</option><option value="both">Both ends</option><option value="none">No heads</option>
-    </select></label>
-    <label>Line style<select aria-label="Arrow line style" value={edge.pattern??"solid"} onChange={e=>onChange({pattern:e.target.value as Pattern})}>
+    </AppSelect></label>
+    <label>Line style<AppSelect aria-label="Arrow line style" value={edge.pattern??"solid"} onChange={e=>onChange({pattern:e.target.value as Pattern})}>
       <option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option>
-    </select></label>
+    </AppSelect></label>
     {(["from","to"] as const).map(field=>{
       const key=field==="from"?"fromPort":"toPort";
-      return <label key={field}>{field==="from"?"Start point":"End point"}<select aria-label={field==="from"?"Start attachment":"End attachment"}
+      return <label key={field}>{field==="from"?"Start point":"End point"}<AppSelect aria-label={field==="from"?"Start attachment":"End attachment"}
         disabled={!edge[field]} value={edge[field]?(edge[key]??"auto"):"free"} onChange={e=>onChange({[key]:e.target.value as Port})}>
         {!edge[field]&&<option value="free">Free endpoint</option>}
         <option value="auto">Auto · nearest side</option>{ports.map(port=><option key={port} value={port}>{port[0].toUpperCase()+port.slice(1)}</option>)}
-      </select></label>;
+      </AppSelect></label>;
     })}
-    <label>Path<select aria-label="Arrow path" value={edge.bend ?? "arc"}
+    <label>Path<AppSelect aria-label="Arrow path" value={edge.bend ?? "arc"}
       onChange={e => onChange({ bend: e.target.value as Bend })}>
       <option value="arc">Curve</option><option value="reverse">Reverse curve</option><option value="straight">Straight</option>
-    </select></label>
+    </AppSelect></label>
     <label>Ink<input ref={color} type="color" aria-label="Arrow color"/></label>
   </>;
 }

@@ -11,7 +11,7 @@ import {
 } from "../lib/updater";
 import "../styles/settings.css";
 import "../styles/updater.css";
-import { applyGlassSolid, glassSolid } from "../lib/glass";
+import { applyGlassSolid, applyGlassWindow, canBlur, glassBlur, glassSolid, saveGlassBlur } from "../lib/glass";
 
 export type RoomMod = "reading" | "diary" | "second-brain";
 const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
@@ -26,6 +26,7 @@ export function SettingsPage(props: Props) {
   const update = useSyncExternalStore(subscribeUpdateStore, getUpdateSnapshot);
   const heading = useRef<HTMLHeadingElement>(null);
   const [solid,setSolid] = useState(glassSolid);
+  const [blur,setBlur] = useState(glassBlur);
   useEffect(() => { heading.current?.focus(); }, []);
   return <div className="folio-settings">
     <header className="library-bar"><div className="library-bar-inner"><button className="library-back" onClick={props.onBack}><ArrowLeft size={15}/> Back to {props.roomName}</button></div></header>
@@ -63,6 +64,11 @@ export function SettingsPage(props: Props) {
               <input type="radio" name="folio-theme" aria-label={name+" theme"} checked={props.theme===id} onChange={()=>props.onSetTheme(id)}/>
             </label>)}
           </fieldset>
+          {props.theme === "glass" && (canBlur() ? <label className="fs-glass">
+            <span><strong>Blur what is behind</strong><small>Softens whatever sits behind the window.</small></span>
+            <input type="checkbox" role="switch" checked={blur} data-testid="glass-blur"
+              onChange={(e) => { setBlur(e.target.checked); saveGlassBlur(e.target.checked); applyGlassWindow(true); }} />
+          </label> : <p className="fs-glass fs-glass-note" data-testid="glass-no-blur">Linux does not let an app blur what is behind its window. Use How solid to make text easier to read.</p>)}
           {props.theme === "glass" && <label className="fs-glass">
             <span><strong>How solid</strong><small>Slide right to hide more of what is behind the window.</small></span>
             <input type="range" min={0} max={90} step={5} value={solid} data-testid="glass-solid"

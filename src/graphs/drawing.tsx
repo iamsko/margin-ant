@@ -1,3 +1,4 @@
+import { AppSelect } from "../components/AppSelect";
 import { useRef, useEffect, useState, memo } from "react";
 import { Pencil, PenTool, Highlighter } from "lucide-react";
 import "./drawingStyles.css";
@@ -100,8 +101,8 @@ export function DrawingInspector({ink,onChange}:{ink:Ink;onChange:(ink:Ink,prese
       <i style={{background:palette.colors[i]}}/></button>)}</div>
       <label className="gc-edit-ink">Edit {slots[palette.active].toLowerCase()} slot<input aria-label="Custom ink color" type="color" ref={color}/></label>
     </fieldset>
-    <label>Thickness<select aria-label="Drawing thickness" value={ink.thickness} onChange={e=>onChange({...ink,thickness:Number(e.target.value)})}>
-      {[1,1.5,2,3,4,6,8,12,16,24,32,48].map(n=><option key={n} value={n}>{n} px</option>)}</select></label>
+    <label>Thickness<AppSelect aria-label="Drawing thickness" value={ink.thickness} onChange={e=>onChange({...ink,thickness:Number(e.target.value)})}>
+      {[1,1.5,2,3,4,6,8,12,16,24,32,48].map(n=><option key={n} value={n}>{n} px</option>)}</AppSelect></label>
     <svg className="gc-ink-preview" viewBox="0 0 180 58" aria-label="Ink sample" role="img">
       <path d="M18 39 C42 30 64 9 74 18 S49 52 69 43 S101 12 111 20 S105 37 119 31 S139 21 158 24"
         fill="none" stroke={ink.color} strokeWidth={ink.thickness} strokeLinecap={ink.brush==="marker"?"square":"round"} opacity={ink.brush==="marker"?.43:ink.brush==="pencil"?.74:1}/>

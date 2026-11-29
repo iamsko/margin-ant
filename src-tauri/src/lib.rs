@@ -20,7 +20,7 @@ use tauri::http::{header::CONTENT_TYPE, Response, StatusCode};
 use tauri::Manager;
 
 #[tauri::command]
-fn set_glass_opacity(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+fn set_glass_opacity(window: tauri::WebviewWindow, enabled: bool, blur: Option<bool>) -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::{COLORREF, HWND};
@@ -28,6 +28,16 @@ fn set_glass_opacity(window: tauri::WebviewWindow, enabled: bool) -> Result<(), 
             GetWindowLongW, SetLayeredWindowAttributes, SetWindowLongW, GWL_EXSTYLE,
             LWA_ALPHA, WS_EX_LAYERED,
         };
+        use tauri::utils::config::WindowEffectsConfig;
+        use tauri::window::{Effect, EffectsBuilder};
+        // Acrylic is the blur behind the window. Turning it off leaves clear glass.
+        if enabled && !blur.unwrap_or(true) {
+            window.set_effects(None::<WindowEffectsConfig>).map_err(|e| e.to_string())?;
+        } else {
+            window
+                .set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build())
+                .map_err(|e| e.to_string())?;
+        }
         let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
         // Keep the backdrop visible even when Windows renders acrylic as an opaque tint.
         unsafe {
@@ -48,7 +58,7 @@ fn set_glass_opacity(window: tauri::WebviewWindow, enabled: bool) -> Result<(), 
     {
         // On Linux (WebKitGTK), `transparent: true` in tauri.conf.json composites cleanly
         // whenever CSS sets opaque theme backgrounds and reveals the glass backdrop in Glass theme.
-        let _ = (&window, enabled);
+        let _ = (&window, enabled, blur);
     }
     Ok(())
 }
@@ -208,6 +218,8 @@ pub fn run() {
             commands::get_note,
             commands::create_note,
             commands::update_note,
+            commands::get_title_style,
+            commands::set_title_style,
             commands::toggle_pin_note,
             commands::move_note,
             commands::move_note_relative,

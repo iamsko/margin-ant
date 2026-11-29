@@ -1,6 +1,5 @@
-import { applyGlassSolid } from "./lib/glass";
+import { applyGlassSolid, applyGlassWindow } from "./lib/glass";
 import { confirmRemoval } from "./components/HoldDelete";
-import { invoke, isTauri } from "@tauri-apps/api/core";
 import { GraphEditor } from "./graphs/SpaceGraphs";
 import { createGraph, getGraph, type GraphRecord, type GraphSummary } from "./graphs/graphApi";
 import { PaneCreateMenu } from "./components/PaneCreateMenu";
@@ -314,7 +313,7 @@ export default function App() {
   // Apply theme to <html data-theme="...">
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    if (isTauri()) void invoke("set_glass_opacity", { enabled: theme === "glass" }).catch(console.warn);
+    applyGlassWindow(theme === "glass");
     applyGlassSolid();
   }, [theme]);
 

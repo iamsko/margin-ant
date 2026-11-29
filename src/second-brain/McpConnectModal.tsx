@@ -1,3 +1,4 @@
+import { AppSelect } from "../components/AppSelect";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -357,7 +358,7 @@ export function McpConnectModal({
                 <section className="sb-mcp-scope-bar">
                   <div className="sb-mcp-scope-field">
                     <label htmlFor="sb-mcp-target-select">Target Second Brain</label>
-                    <select
+                    <AppSelect
                       id="sb-mcp-target-select"
                       className="sb-select"
                       value={selectedBrain.id}
@@ -369,7 +370,7 @@ export function McpConnectModal({
                           {b.name} {b.ai_access_enabled ? "(AI ON)" : "(AI OFF)"}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </div>
                   <div className="sb-mcp-isolation-note">
                     <Lock size={13} />

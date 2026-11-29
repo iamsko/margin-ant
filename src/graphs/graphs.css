@@ -157,7 +157,7 @@ textarea.gc-node-editor, .gc-node-editor textarea {
 .gc-controls { bottom: 19px; right: 18px; }
 .gc-inspector { left: 18px; top: 16px; max-width: calc(100% - 36px); flex-wrap: wrap; }
 .gc-canvas :is(.gc-tools,.gc-controls,.gc-inspector) button,
-.gc-inspector select {
+.gc-inspector .app-select-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -175,18 +175,18 @@ textarea.gc-node-editor, .gc-node-editor textarea {
 }
 .gc-canvas .gc-tools button { min-width: 39px; height: 38px; }
 .gc-canvas :is(.gc-tools,.gc-controls,.gc-inspector) button:hover:not(:disabled),
-.gc-inspector select:hover { background: var(--gc-wash); }
+.gc-inspector .app-select-trigger:hover { background: var(--gc-wash); }
 .gc-canvas :is(.gc-tools,.gc-controls,.gc-inspector) button[aria-pressed="true"]:not(:disabled) {
   color: var(--gc-on-active); background: var(--gc-active);
 }
 .gc-canvas :is(.gc-tools,.gc-controls,.gc-inspector) button:disabled { cursor: default; opacity: .36; }
-.gc-canvas :is(button, select, input):focus-visible {
+.gc-canvas :is(button, .app-select-trigger, input):focus-visible {
   outline: 2px solid var(--gc-accent);
   outline-offset: 2px;
 }
 .gc-canvas :is(.gc-tools,.gc-controls,.gc-inspector) svg { flex: none; }
-.gc-inspector select, .gc-inspector input { background: var(--gc-panel); color: var(--gc-ink); }
-.gc-inspector select { padding-inline: 6px; min-width: 45px; font-weight: 500; }
+.gc-inspector .app-select-trigger, .gc-inspector input { background: var(--gc-panel); color: var(--gc-ink); }
+.gc-inspector .app-select-trigger { padding-inline: 6px; min-width: 45px; font-weight: 500; }
 .gc-inspector label { display: inline-flex; gap: 6px; align-items: center; color: var(--gc-secondary); font-size: 12px; }
 .gc-inspector input[type="number"] { width: 58px; height: 30px; border: 1px solid var(--gc-line); border-radius: 3px; padding: 0 3px 0 7px; }
 .gc-controls { color: var(--gc-secondary); font-variant-numeric: tabular-nums; }

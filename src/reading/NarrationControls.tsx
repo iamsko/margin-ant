@@ -1,3 +1,4 @@
+import { AppSelect } from "../components/AppSelect";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { isTauri } from "@tauri-apps/api/core";
@@ -488,7 +489,7 @@ export function NarrationControls(props: Props) {
                   <div className="narration-field narration-field-full">
                     <label htmlFor="folio-narration-voice">
                       <span className="narration-field-label">Narrator</span>
-                      <select
+                      <AppSelect
                         id="folio-narration-voice"
                         value={voice?.id || ""}
                         data-testid="narration-voice"
@@ -518,7 +519,7 @@ export function NarrationControls(props: Props) {
                             ))}
                           </optgroup>
                         )}
-                      </select>
+                      </AppSelect>
                     </label>
                     {selectedVoiceMeta && <span className="narration-voice-meta">{selectedVoiceMeta}</span>}
                   </div>
@@ -527,7 +528,7 @@ export function NarrationControls(props: Props) {
                 <div className="narration-controls-bar">
                   <label className="narration-field narration-rate-field">
                     <span className="narration-field-label">Pace</span>
-                    <select
+                    <AppSelect
                       value={rate}
                       data-testid="narration-rate"
                       onChange={event => {
@@ -540,7 +541,7 @@ export function NarrationControls(props: Props) {
                           {speed}×
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </label>
 
                   {voice && (

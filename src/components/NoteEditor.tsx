@@ -81,6 +81,7 @@ import { ResizableImage } from "../extensions/ResizableImage";
 import { ReadableHighlight } from "../extensions/ReadableHighlight";
 import { ChecklistItem } from "../extensions/ChecklistItem";
 import { HighlighterIcon } from "./HighlighterIcon";
+import { TitleStyleMenu, useTitleStyle } from "./TitleStyleMenu";
 import { DEFAULT_HIGHLIGHT, HIGHLIGHT_SWATCHES } from "../lib/highlight";
 import { isOwnTitle, savedTitle } from "../lib/noteTitle";
 import { createSlashCommandExtension } from "../extensions/SlashCommand";
@@ -203,6 +204,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     const [backlinksExpanded, setBacklinksExpanded] = useState(true);
     const [toolbarTick, setToolbarTick] = useState(0);
     const [highlightColour, setHighlightColour] = useState(() => localStorage.getItem(HIGHLIGHT_KEY) || DEFAULT_HIGHLIGHT);
+    const [titleStyle, setTitleStyle] = useTitleStyle(note?.id, onError);
 
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const mdTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1510,9 +1512,14 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           <div
             className={`editor-document${editorMode === "split" ? " is-split" : ""}`}
           >
+            <div className="editor-title-row">
             <input
               type="text"
               className="editor-title-input"
+              data-title-colour={titleStyle.colour || undefined}
+              data-title-bold={titleStyle.bold || undefined}
+              data-title-italic={titleStyle.italic || undefined}
+              data-title-underline={titleStyle.underline || undefined}
               placeholder="Untitled Note"
               aria-label="Note title"
               value={title}
@@ -1523,6 +1530,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
               }}
               data-testid="editor-title"
             />
+            <TitleStyleMenu style={titleStyle} onChange={setTitleStyle} />
+            </div>
             <NoteTags key={note.id} tags={noteTags} inline={inlineTags} manual={manualTags} library={tagLibrary}
               disabled={!editor} onAssign={tag => changeManual([...new Set([...manualTagsRef.current, tag])])}
               onRemove={removeTag} />

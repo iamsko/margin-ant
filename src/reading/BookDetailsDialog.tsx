@@ -1,3 +1,4 @@
+import { AppSelect } from "../components/AppSelect";
 import { HoldDelete } from "../components/HoldDelete";
 import { useEffect, useId, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
@@ -105,10 +106,10 @@ export function BookDetailsDialog({ book, onClose, onSave, onDelete }: Props) {
         <label>Description<textarea value={description} readOnly={busy} onChange={e => setDescription(e.target.value)}
           rows={4} placeholder="Add a short description" data-testid="reading-description" /></label>
         <div className="shelf-details-meta">
-          <label>Your rating<select value={rating} disabled={busy} data-testid="reading-rating" onChange={e => setRating(Number(e.target.value))}>
+          <label>Your rating<AppSelect value={rating} disabled={busy} data-testid="reading-rating" onChange={e => setRating(Number(e.target.value))}>
             <option value={0}>Unrated</option>
             {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} {n === 1 ? "star" : "stars"}</option>)}
-          </select></label>
+          </AppSelect></label>
           <div className="shelf-original"><span>Imported file</span><span dir="auto" title={book.fileName}>{book.fileName}</span></div>
         </div>
       </>}

@@ -457,7 +457,7 @@ html[data-theme="dark"] .plan-block:hover {
   color: var(--ink-muted);
 }
 
-.plan-field select {
+.plan-field .app-select-trigger {
   padding: 7px 8px;
   border: 1px solid var(--border-hairline);
   border-radius: 8px;
@@ -467,12 +467,8 @@ html[data-theme="dark"] .plan-block:hover {
   font-size: 13px;
 }
 
-.plan-field select option {
-  background: var(--bg-surface);
-  color: var(--ink-primary);
-}
 
-.plan-field select:focus-visible {
+.plan-field .app-select-trigger:focus-visible {
   outline: none;
   border-color: var(--ink-secondary);
 }

@@ -25,12 +25,11 @@
 
   display:inline-flex; align-items:center; justify-self:start; width:max-content; color:inherit;
 }
-.folio-dial button {background:transparent;border:0;color:inherit;touch-action:pan-y;}
+.folio-dial button {background:transparent;border:0;color:inherit;}
 .folio-dial .dial-name {
-  display:flex;align-items:center;padding:0 .38em 0 0;height:auto;cursor:grab;user-select:none;
+  display:flex;align-items:center;padding:0 .38em 0 0;height:auto;cursor:pointer;user-select:none;
   font-size:clamp(44px,4.8vw,66px);
 }
-.folio-dial .dial-name:active {cursor:grabbing;}
 .folio-dial .dial-caption {
   display:block;transform:translateX(var(--pull,0));font:400 1em/1.12 Georgia,"Times New Roman",serif;
   letter-spacing:-.065em;white-space:nowrap;

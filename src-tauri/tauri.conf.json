@@ -29,6 +29,9 @@
     }
   },
   "bundle": {
+    "linux": {
+      "deb": { "conflicts": ["sko"], "replaces": ["sko"] }
+    },
     "active": true,
     "targets": "all",
     "icon": [

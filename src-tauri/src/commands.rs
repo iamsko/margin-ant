@@ -179,6 +179,16 @@ pub fn create_note(
 }
 
 #[tauri::command]
+pub fn get_title_style(ctx: State<'_, AppContext>, note_id: String) -> Result<String, String> {
+    ctx.db.get_title_style(&note_id)
+}
+
+#[tauri::command]
+pub fn set_title_style(ctx: State<'_, AppContext>, note_id: String, style: String) -> Result<(), String> {
+    ctx.db.set_title_style(&note_id, &style)
+}
+
+#[tauri::command]
 pub fn update_note(
     ctx: State<'_, AppContext>,
     id: String,

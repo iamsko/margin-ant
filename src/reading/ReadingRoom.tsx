@@ -1,4 +1,4 @@
-import { ThemedSelect } from "../components/ThemedSelect";
+import { AppSelect } from "../components/AppSelect";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, BookOpen, BookPlus, LibraryBig, Pencil, Search, Star, Upload, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -275,9 +275,7 @@ export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
             placeholder="Find a book or author" onChange={e => setFilter(e.target.value)} />
           {filter && <button type="button" aria-label="Clear book search" onClick={() => { setFilter(""); searchInput.current?.focus(); }}><X size={14} /></button>}
         </div>
-        <div className="library-sort"><ThemedSelect label="Sort books" testId="reading-sort" value={sort} onChange={setSort}
-          options={[{ value: "added", label: "Recently added" }, { value: "opened", label: "Recently opened" },
-            { value: "rating", label: "Highest rated" }, { value: "title", label: "Title A-Z" }, { value: "author", label: "Author A-Z" }]} /></div>
+        <div className="library-sort"><AppSelect aria-label="Sort books" data-testid="reading-sort" value={sort} onChange={event => setSort(event.target.value)}><option value="added">Recently added</option><option value="opened">Recently opened</option><option value="rating">Highest rated</option><option value="title">Title A-Z</option><option value="author">Author A-Z</option></AppSelect></div>
       </div>
       {visible.length ? <ul className="shelf-grid">{visible.map(book => <li key={book.id} className="shelf-row" data-testid={"reading-book-" + book.id}>
         <button type="button" className="shelf-book" disabled={!!openingId} data-testid={"reading-open-" + book.id} data-shelf-open={book.id}

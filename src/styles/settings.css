@@ -37,7 +37,10 @@
 .sample-warm{background:#f7f2e7;color:#302c26}.sample-light{background:#fff;color:#252729}.sample-dark{background:#24262a;color:#f0efec}
 .sample-glass{color:#253339;background:linear-gradient(125deg,#fff9 42%,transparent 43%,#fff9 68%),linear-gradient(150deg,#c7dada,#e7e8df 60%,#a7b9c2);}
 
-.fs-glass {display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:18px;}
+.fs-glass {display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:18px;max-width:680px;box-sizing:border-box;padding-inline-end:12px;}
 .fs-glass span {display:flex;flex-direction:column;gap:3px;}
 .fs-glass small {opacity:.72;}
 .fs-glass input {width:220px;max-width:45%;}
+
+.fs-glass input[type="checkbox"] {width:18px;height:18px;max-width:none;flex:none;}
+.fs-glass-note {opacity:.8;}

@@ -1,3 +1,4 @@
+import { AppSelect } from "../components/AppSelect";
 import { mediaSrc } from "../lib/mediaSrc";
 import { confirmRemoval } from "../components/HoldDelete";
 import {
@@ -399,7 +400,7 @@ export function GraphCanvas({value,onChange}:{value:GraphDocument;onChange:(next
     }else lastTap.current={id,time,p};
   }
   function key(e:KeyboardEvent<HTMLDivElement>){
-    if((e.target as Element).closest("textarea,input,select"))return;
+    if((e.target as Element).closest("textarea,input,.app-select"))return;
     const k=e.key.toLowerCase(),cmd=e.ctrlKey||e.metaKey;
     if(cmd&&(k==="z"||k==="y")){e.preventDefault();e.stopPropagation();history(k==="z"&&!e.shiftKey);return;}
     if(cmd||e.altKey)return;
@@ -531,8 +532,8 @@ export function GraphCanvas({value,onChange}:{value:GraphDocument;onChange:(next
         const changed=url!==selected.url;
         updateNode(selected.id,{url,text,...(changed?{preview:undefined}:{})});
         if(changed)refreshLink(selected.id,new URL(url));
-      }}/>:selected?.kind==="image"?<ImageDimensions key={selected.id} description={selected.text} onDescription={(text,continuingEdit)=>updateNode(selected.id,{text},continuingEdit)} width={selected.width??240} height={selected.height??160} onResize={(width,height)=>updateNode(selected.id,{width,height})}/>:selected?<><label>Typeface<select aria-label="Font" value={selected.font} onChange={e=>updateNode(selected.id,{font:e.target.value as Font})}><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option><option value="hand">Handwritten</option><option value="book">Palatino</option><option value="humanist">Trebuchet</option><option value="geometric">Century Gothic</option><option value="anton">Poster · Anton</option></select></label>
-        {selected.font!=="anton"&&<label>Weight<select aria-label="Font weight" value={selected.weight} onChange={e=>updateNode(selected.id,{weight:Number(e.target.value) as Weight})}>{weights.map(([w,name])=><option key={w} value={w}>{name}</option>)}</select></label>}
+      }}/>:selected?.kind==="image"?<ImageDimensions key={selected.id} description={selected.text} onDescription={(text,continuingEdit)=>updateNode(selected.id,{text},continuingEdit)} width={selected.width??240} height={selected.height??160} onResize={(width,height)=>updateNode(selected.id,{width,height})}/>:selected?<><label>Typeface<AppSelect aria-label="Font" value={selected.font} onChange={e=>updateNode(selected.id,{font:e.target.value as Font})}><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option><option value="hand">Handwritten</option><option value="book">Palatino</option><option value="humanist">Trebuchet</option><option value="geometric">Century Gothic</option><option value="anton">Poster · Anton</option></AppSelect></label>
+        {selected.font!=="anton"&&<label>Weight<AppSelect aria-label="Font weight" value={selected.weight} onChange={e=>updateNode(selected.id,{weight:Number(e.target.value) as Weight})}>{weights.map(([w,name])=><option key={w} value={w}>{name}</option>)}</AppSelect></label>}
         {selected.kind==="sticky"&&<StickyDimensions key={selected.id} width={selected.width??widths.sticky} height={selected.height??bounds[selected.id]?.height??120} onChange={props=>updateNode(selected.id,props)}/>}
         {selected.kind==="sticky"&&<fieldset className="gc-paper-options"><legend>Paper color</legend><div className="gc-colors">{colors.map(c=><button key={c} type="button" className="gc-color" data-color={c} aria-label={c+" paper"} title={c+" paper"} aria-pressed={selected.color===c} onClick={()=>updateNode(selected.id,{color:c})}/>)}</div></fieldset>}
       </>:selectedEdge && <ArrowInspector edge={selectedEdge} onChange={styleEdge}/>}

@@ -1,3 +1,4 @@
+import { AppSelect } from "./AppSelect";
 import { confirmRemoval } from "./HoldDelete";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Bell, Check, Plus, Trash2, X } from "lucide-react";
@@ -275,7 +276,7 @@ export function DayPlanner({ blocks, isToday, onChange }: DayPlannerProps) {
             <div className="plan-times">
               <label className="plan-field">
                 <span>Start</span>
-                <select
+                <AppSelect
                   value={selected.start}
                   onChange={(e) => {
                     const start = Number(e.target.value);
@@ -290,11 +291,11 @@ export function DayPlanner({ blocks, isToday, onChange }: DayPlannerProps) {
                       {fmtTime(m)}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </label>
               <label className="plan-field">
                 <span>End</span>
-                <select
+                <AppSelect
                   value={selected.end}
                   onChange={(e) =>
                     patch(selected.id, {
@@ -307,14 +308,14 @@ export function DayPlanner({ blocks, isToday, onChange }: DayPlannerProps) {
                       {m === DAY_END ? "12:00 am" : fmtTime(m)}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </label>
             </div>
             <p className="plan-duration">{fmtDuration(selected.end - selected.start)}</p>
 
             <label className="plan-field">
               <span>Reminder</span>
-              <select
+              <AppSelect
                 value={selected.remind === null ? "none" : String(selected.remind)}
                 onChange={(e) => {
                   const v = e.target.value === "none" ? null : Number(e.target.value);
@@ -328,7 +329,7 @@ export function DayPlanner({ blocks, isToday, onChange }: DayPlannerProps) {
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
 
             <div className="plan-field">

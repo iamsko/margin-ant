@@ -416,6 +416,12 @@ impl Database {
                 updated_at TEXT NOT NULL
             );
 
+            -- Colour, bold and so on for a note's title, kept apart so note rows never change.
+            CREATE TABLE IF NOT EXISTS note_title_styles (
+                note_id TEXT PRIMARY KEY,
+                style TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS app_state (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 active_space_id TEXT,
@@ -1300,6 +1306,40 @@ impl Database {
             created_at: now.clone(),
             updated_at: now,
         })
+    }
+
+    /// How a note's title looks, as saved by the app. Empty means plain.
+    pub fn get_title_style(&self, note_id: &str) -> Result<String, String> {
+        let found = self.lock_connection()?.query_row(
+            "SELECT style FROM note_title_styles WHERE note_id = ?1",
+            [note_id],
+            |row| row.get::<_, String>(0),
+        );
+        match found {
+            Ok(style) => Ok(style),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(String::new()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    pub fn set_title_style(&self, note_id: &str, style: &str) -> Result<(), String> {
+        if !style.is_empty()
+            && (style.len() > 200 || !serde_json::from_str::<serde_json::Value>(style).is_ok_and(|value| value.is_object()))
+        {
+            return Err("That title style is not valid.".to_string());
+        }
+        let conn = self.lock_connection()?;
+        if style.is_empty() {
+            conn.execute("DELETE FROM note_title_styles WHERE note_id = ?1", [note_id])
+        } else {
+            conn.execute(
+                "INSERT INTO note_title_styles (note_id, style) VALUES (?1, ?2)
+                 ON CONFLICT(note_id) DO UPDATE SET style = excluded.style",
+                [note_id, style],
+            )
+        }
+        .map_err(|error| error.to_string())?;
+        Ok(())
     }
 
     pub fn update_note(
@@ -3002,5 +3042,29 @@ mod tests {
 
         // Restoring keeps the replaced state in history.
         assert_eq!(db.list_note_revisions(&note.id).unwrap().len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod title_style_tests {
+    use super::*;
+
+    #[test]
+    fn a_title_style_is_saved_changed_and_cleared() {
+        let db = Database::open_in_memory().unwrap();
+        assert_eq!(db.get_title_style("n1").unwrap(), "");
+        db.set_title_style("n1", r#"{"colour":"blue","bold":true}"#).unwrap();
+        db.set_title_style("n1", r#"{"colour":"red"}"#).unwrap();
+        assert_eq!(db.get_title_style("n1").unwrap(), r#"{"colour":"red"}"#);
+        db.set_title_style("n1", "").unwrap();
+        assert_eq!(db.get_title_style("n1").unwrap(), "");
+    }
+
+    #[test]
+    fn only_a_small_style_object_is_accepted() {
+        let db = Database::open_in_memory().unwrap();
+        assert!(db.set_title_style("n1", "[1,2]").is_err());
+        assert!(db.set_title_style("n1", "plain words").is_err());
+        assert!(db.set_title_style("n1", &format!(r#"{{"colour":"{}"}}"#, "x".repeat(300))).is_err());
     }
 }

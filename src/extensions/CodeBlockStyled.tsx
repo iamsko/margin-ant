@@ -1,3 +1,4 @@
+import { AppSelect } from "../components/AppSelect";
 import { useEffect, useRef, useState } from "react";
 import CodeBlock from "@tiptap/extension-code-block";
 import {
@@ -6,7 +7,7 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from "@tiptap/react";
-import { Check, ChevronDown, Copy, Terminal } from "lucide-react";
+import { Check, Copy, Terminal } from "lucide-react";
 
 export interface CodeLanguageOption {
   value: string;
@@ -114,7 +115,7 @@ function CodeBlockStyledView({ node, updateAttributes }: NodeViewProps) {
             aria-hidden="true"
           />
           <div className="folio-code-select-shell">
-            <select
+            <AppSelect
               className="folio-code-lang-select"
               value={canonicalLang}
               aria-label="Code block language"
@@ -138,13 +139,7 @@ function CodeBlockStyledView({ node, updateAttributes }: NodeViewProps) {
               {isCustomLang ? (
                 <option value={canonicalLang}>{canonicalLang}</option>
               ) : null}
-            </select>
-            <ChevronDown
-              size={12}
-              strokeWidth={1.85}
-              className="folio-code-select-chevron"
-              aria-hidden="true"
-            />
+            </AppSelect>
           </div>
         </div>
 

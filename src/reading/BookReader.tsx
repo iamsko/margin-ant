@@ -496,7 +496,7 @@ function ReaderSession({book,onClose}:{book:Book;onClose:()=>void}) {
       }
       if(e.key==="Escape" && foldout.reference && !panel){e.preventDefault();foldout.close();viewport.current?.focus();return;}
       if(e.key==="Escape" && panel && !node.closest(".reader-password")){e.preventDefault();e.stopPropagation();closePanel();return;}
-      if(node.closest("input,select,textarea"))return;
+      if(node.closest("input,.app-select,textarea"))return;
       if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="s" && !e.shiftKey && !e.altKey){
         e.preventDefault();e.stopPropagation();if(!e.repeat)bookmark(false);return;
       }

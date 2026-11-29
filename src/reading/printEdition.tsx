@@ -1,3 +1,4 @@
+import { AppSelect } from "../components/AppSelect";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Type, X } from "lucide-react";
 import type { Place } from "./locations";
@@ -101,16 +102,16 @@ export function EditionSettings({ settings, onChange }: { settings: EditionPrefe
         <button type="button" data-testid="edition-scroll" aria-pressed={settings.layout === "scroll"} onClick={() => onChange({...settings, layout:"scroll"})}>Scrolling</button>
         <button type="button" data-testid="edition-print" aria-pressed={settings.layout === "print"} onClick={() => onChange({...settings, layout:"print"})}>Printed pages</button>
       </div></fieldset>
-      <label>Typeface<select value={settings.face} onChange={e => onChange({...settings, face:e.target.value as EditionPreferences["face"]})}>
+      <label>Typeface<AppSelect value={settings.face} onChange={e => onChange({...settings, face:e.target.value as EditionPreferences["face"]})}>
         <option value="book">Georgia</option><option value="humanist">Cambria</option><option value="sans">Sans serif</option>
-      </select></label>
+      </AppSelect></label>
       <label>Text size<input aria-label="Text size" type="range" min="13" max="36" value={settings.size} onChange={e => onChange({...settings, size:Number(e.target.value)})}/><output>{settings.size} px</output></label>
-      <label>Margins<select value={settings.margin} onChange={e => onChange({...settings, margin:e.target.value as EditionPreferences["margin"]})}>
+      <label>Margins<AppSelect value={settings.margin} onChange={e => onChange({...settings, margin:e.target.value as EditionPreferences["margin"]})}>
         <option value="compact">Narrow</option><option value="regular">Standard</option><option value="wide">Wide</option>
-      </select></label>
-      <label>Line spacing<select value={settings.leading} onChange={e => onChange({...settings, leading:e.target.value as EditionPreferences["leading"]})}>
+      </AppSelect></label>
+      <label>Line spacing<AppSelect value={settings.leading} onChange={e => onChange({...settings, leading:e.target.value as EditionPreferences["leading"]})}>
         <option value="close">Close</option><option value="standard">Standard</option><option value="open">Open</option>
-      </select></label>
+      </AppSelect></label>
     </div>}
   </div>;
 }

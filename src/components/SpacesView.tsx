@@ -1,4 +1,4 @@
-import { ThemedSelect } from "./ThemedSelect";
+import { AppSelect } from "./AppSelect";
 import { mediaSrc } from "../lib/mediaSrc";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -508,8 +508,7 @@ export function SpacesView(props: SpacesViewProps) {
                       </div>
 
                       <div className="library-sort">
-                        <ThemedSelect label="Sort spaces" testId="spaces-sort" value={sort} onChange={chooseSort}
-                          options={[{ value: "name", label: "Name A–Z" }, { value: "recent", label: "Recent" }]} />
+                        <AppSelect aria-label="Sort spaces" data-testid="spaces-sort" value={sort} onChange={event => chooseSort(event.target.value)}><option value="name">Name A–Z</option><option value="recent">Recent</option></AppSelect>
                       </div>
                     </div>
                   </div>

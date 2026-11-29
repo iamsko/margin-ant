@@ -25,9 +25,9 @@
   background: var(--reader-canvas); color: var(--reader-ink);
 }
 .reader-header { min-height: 61px; padding: 9px clamp(14px, 2.7vw, 38px); border-bottom: 1px solid var(--reader-rule); }
-.book-reader button, .book-reader select { cursor: pointer; font-family: var(--font-sans); }
-.book-reader button:disabled, .book-reader select:disabled { opacity: .5; cursor: default; }
-.book-reader :is(button,select,input):focus-visible { outline: 2px solid var(--reader-accent); outline-offset: 2px; }
+.book-reader button, .book-reader .app-select-trigger { cursor: pointer; font-family: var(--font-sans); }
+.book-reader button:disabled, .book-reader .app-select-trigger:disabled { opacity: .5; cursor: default; }
+.book-reader :is(button,.app-select-trigger,input):focus-visible { outline: 2px solid var(--reader-accent); outline-offset: 2px; }
 .reader-header button, .reader-footer button, .reader-feedback button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 31px; padding: 5px 8px; margin: 0;
@@ -126,7 +126,7 @@
   border-top: 1px solid var(--reader-rule); color: var(--reader-muted); font-size: 12px; font-variant-numeric: tabular-nums;
 }
 .reader-footer button { min-height: 29px; }
-.reader-footer :is(input,select) { min-width: 0; max-width: 120px; padding: 4px 6px; border: 1px solid var(--reader-rule); border-radius: 4px; color: var(--reader-ink); background: var(--reader-paper); font-size: 12px; }
+.reader-footer :is(input,.app-select-trigger) { min-width: 0; max-width: 120px; padding: 4px 6px; border: 1px solid var(--reader-rule); border-radius: 4px; color: var(--reader-ink); background: var(--reader-paper); font-size: 12px; }
 .reader-footer input[type=number] { width: 60px; }
 .reader-footer input[type=range] { max-width: 25vw; accent-color: var(--reader-accent); }
 .reader-zoom { flex-shrink: 0; }

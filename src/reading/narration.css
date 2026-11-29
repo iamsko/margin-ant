@@ -204,7 +204,7 @@
   color: var(--reader-muted);
 }
 
-.narration-settings select {
+.narration-settings .app-select-trigger {
   width: 100%;
   min-width: 0;
   max-width: 100%;
