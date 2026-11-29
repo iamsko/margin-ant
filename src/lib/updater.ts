@@ -6,7 +6,7 @@ import {
 import { openExternalUrl } from "./api";
 import { runUpdate, type InstallResult } from "./updateFlow";
 
-export const APP_VERSION = "0.1.0-beta.3";
+export const APP_VERSION = "0.1.0-beta.4";
 export const DOWNLOAD_PAGE_URL = "https://marginant.com/download";
 const SKIPPED_TAG_KEY = "sko.update.skipped-tag";
 const NOTIFIED_TAG_KEY = "sko.update.notified-tag";
