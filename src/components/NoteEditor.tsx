@@ -70,6 +70,7 @@ import {
   htmlToMarkdown,
   markdownToHtml,
 } from "../lib/markdown";
+import { markdownPasteHtml } from "../lib/markdownPaste";
 import { extractTags, normalizeTag, removeTagMarkers, storedTags } from "../lib/tags";
 import { clearMarkdownHighlight } from "../lib/clearMarkdownHighlight";
 import { InlineTags, richTagRanges } from "../extensions/InlineTags";
@@ -298,7 +299,21 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     );
 
     const editor = useEditor({
+      // TipTap's own paste rules read "5 * 3 * 2" as italics. Markdown is handled in handlePaste.
+      enablePasteRules: ["link"],
       editorProps: {
+        handlePaste(view, event) {
+          const data = event.clipboardData;
+          // Text pasted into a code block stays as it is; pictures are imported by the page.
+          if (!data || view.state.selection.$from.parent.type.spec.code) return false;
+          if (Array.from(data.files).some((file) => file.type.startsWith("image/"))) return false;
+          const html = markdownPasteHtml({
+            text: data.getData("text/plain"),
+            html: data.getData("text/html"),
+            codeEditor: data.getData("vscode-editor-data"),
+          });
+          return html ? view.pasteHTML(html) : false;
+        },
         handleKeyDown(view,event) {
           const {selection}=view.state;
           if((event.key!=="Delete" && event.key!=="Backspace") || !(selection instanceof NodeSelection))return false;

@@ -1,4 +1,4 @@
-import { maskMarkdown } from "./markdownMask";
+import { maskMarkdown } from "./markdownMask.ts";
 
 // Tag paths are case-insensitive. Digits are allowed, but a bare number is not a tag.
 const pathPattern = /^[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_-]*(?:\/[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_-]*)*$/u;

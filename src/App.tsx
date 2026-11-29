@@ -59,6 +59,7 @@ import type {
 import { todayKey } from "./lib/dailyDate";
 import { startReminderScheduler } from "./lib/reminders";
 import { startReleaseUpdateWatcher } from "./lib/updater";
+import { resolveLinkedNote } from "./lib/noteLink";
 import { CommandPalette } from "./components/CommandPalette";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -977,20 +978,25 @@ export default function App() {
 
   const handleOpenWikiNote = useCallback(
     (noteId: string, title: string, inSidebar: boolean) => {
-      if (!inSidebar) {
-        void openNoteByIdAsMain(noteId);
+      const match = resolveLinkedNote(allNotes, noteId, title);
+      if (!match && !noteId) {
+        showError(`There is no note called “${title}” yet.`);
         return;
       }
-      const match = allNotes.find((n) => n.id === noteId);
+      const targetId = match?.id ?? noteId;
+      if (!inSidebar) {
+        void openNoteByIdAsMain(targetId);
+        return;
+      }
       setReferenceTarget({
         kind: "note-link",
-        noteId,
+        noteId: targetId,
         title: match?.title || title,
         spaceName: match?.space_name,
         folderName: match?.folder_name,
       });
     },
-    [allNotes, openNoteByIdAsMain]
+    [allNotes, openNoteByIdAsMain, showError]
   );
 
   // Note handlers

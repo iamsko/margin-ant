@@ -15,7 +15,7 @@
  * - Resizable Images: ![alt](src) + optional <!-- folio-img:{...} --> metadata comment
  */
 
-import { highlightStyle } from "./highlight";
+import { highlightStyle } from "./highlight.ts";
 
 const DEFAULT_HIGHLIGHT_COLOR = "#FEF08A";
 
@@ -37,21 +37,35 @@ function escapeAttr(text: string): string {
   return escapeHtml(text).replace(/"/g, "&quot;");
 }
 
+// Margin Ant has five looks; Obsidian's other callout kinds take the closest one.
+// Anything not listed here, including kinds people invent, is shown as a note.
 function normalizeCalloutVariant(raw: string | null | undefined): CalloutVariantName {
   const upper = (raw || "NOTE").trim().toUpperCase();
   switch (upper) {
     case "TIP":
+    case "HINT":
+    case "SUCCESS":
+    case "CHECK":
+    case "DONE":
       return "tip";
     case "IMPORTANT":
+    case "QUESTION":
+    case "HELP":
+    case "FAQ":
       return "important";
     case "WARNING":
     case "CAUTION":
     case "DANGER":
+    case "ATTENTION":
+    case "FAILURE":
+    case "FAIL":
+    case "MISSING":
+    case "ERROR":
+    case "BUG":
       return "warning";
     case "QUOTE":
+    case "CITE":
       return "quote";
-    case "NOTE":
-    case "INFO":
     default:
       return "note";
   }
@@ -614,8 +628,9 @@ function parseInlineFormatting(raw: string): string {
     /<span\s+[^>]*data-wiki-link[^>]*>[\s\S]*?<\/span>/gi,
     (match) => putStash(match)
   );
+  // "![[...]]" is Obsidian's embedded file. It stays as written: there is no note to link to.
   s = s.replace(
-    /\[\[([^\[\]|]+?)(?:\|([^\[\]]+?))?\]\]/g,
+    /(?<!!)\[\[([^\[\]|]+?)(?:\|([^\[\]]+?))?\]\]/g,
     (_, rawTitle: string, rawId?: string) => {
       const title = rawTitle.trim() || "Untitled";
       const noteId = (rawId || "").trim();
@@ -656,13 +671,14 @@ function parseInlineFormatting(raw: string): string {
   s = escapeHtml(s);
 
   // 7. Apply inline Markdown emphasis, strikethrough, and ==highlights==
-  s = s.replace(/==([^=\n]+?)==/g, (_, inner: string) =>
+  // The signs must touch the words they format, so "a == b" and "2 ** 8" stay as written.
+  s = s.replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, (_, inner: string) =>
     putStash(
       `<mark data-color="${DEFAULT_HIGHLIGHT_COLOR}" style="${highlightStyle(DEFAULT_HIGHLIGHT_COLOR)}">${inner}</mark>`
     )
   );
-  s = s.replace(/\*\*\*([^\n*]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
-  s = s.replace(/\*\*([^\n*]+?)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/\*\*\*(?=[^\s*])([^\n*]*?[^\s*])\*\*\*/g, "<strong><em>$1</em></strong>");
+  s = s.replace(/\*\*(?=[^\s*])([^\n*]*?[^\s*])\*\*/g, "<strong>$1</strong>");
   s = s.replace(/(?<![a-zA-Z0-9])__([^\n_]+?)__(?![a-zA-Z0-9])/g, "<strong>$1</strong>");
   s = s.replace(/(?<!\*)\*([^\s*](?:[^\n*]*?[^\s*])?)\*(?!\*)/g, "<em>$1</em>");
   s = s.replace(
@@ -1016,7 +1032,12 @@ function isBlockBoundary(lines: string[], idx: number): boolean {
   return false;
 }
 
-function parseBlocks(lines: string[]): string {
+export interface MarkdownOptions {
+  /** Show every new line as a new line, as Obsidian does. Used for pasted notes. */
+  keepLineBreaks?: boolean;
+}
+
+function parseBlocks(lines: string[], options: MarkdownOptions = {}): string {
   const out: string[] = [];
   let i = 0;
 
@@ -1109,20 +1130,16 @@ function parseBlocks(lines: string[]): string {
         i += 1;
       }
 
-      const calloutHeader = quoteLines[0]?.match(
-        /^\[!(NOTE|TIP|IMPORTANT|WARNING|QUOTE|INFO|CAUTION|DANGER)\](?:\s+(.*))?$/i
-      );
+      // "+" and "-" after the kind are Obsidian's fold marks.
+      const calloutHeader = quoteLines[0]?.match(/^\[!([A-Za-z][\w-]*)\][+-]?(?:\s+(.*))?$/);
       if (calloutHeader) {
         const variant = normalizeCalloutVariant(calloutHeader[1]);
-        const inlineHeaderTitle = (calloutHeader[2] || "").trim();
-        const bodyLines = quoteLines.slice(1);
-        if (inlineHeaderTitle) {
-          bodyLines.unshift(`**${inlineHeaderTitle}**`);
-        }
-        const innerHtml = parseBlocks(bodyLines) || "<p></p>";
+        const heading = (calloutHeader[2] || "").trim();
+        const headingHtml = heading ? `<p>${parseInlineFormatting(`**${heading}**`)}</p>` : "";
+        const innerHtml = headingHtml + parseBlocks(quoteLines.slice(1), options) || "<p></p>";
         out.push(`<div data-callout="${variant}">${innerHtml}</div>`);
       } else {
-        const innerHtml = parseBlocks(quoteLines) || "<p></p>";
+        const innerHtml = parseBlocks(quoteLines, options) || "<p></p>";
         out.push(`<blockquote>${innerHtml}</blockquote>`);
       }
       continue;
@@ -1147,9 +1164,9 @@ function parseBlocks(lines: string[]): string {
       for (let p = 0; p < paraLines.length; p += 1) {
         const pLine = paraLines[p];
         const isLast = p === paraLines.length - 1;
-        if (!isLast && (/\s{2,}$/.test(pLine) || /\\$/.test(pLine))) {
+        if (!isLast && (options.keepLineBreaks || /\s{2,}$/.test(pLine) || /\\$/.test(pLine))) {
           const cleaned = pLine.replace(/(?:\s{2,}|\\)$/, "");
-          combined += `${cleaned.trimStart()}<br>`;
+          combined += `${cleaned.trim()}<br>`;
         } else {
           combined += (p > 0 && !combined.endsWith("<br>") ? " " : "") + pLine.trim();
         }
@@ -1161,17 +1178,17 @@ function parseBlocks(lines: string[]): string {
   return out.join("");
 }
 
-export function markdownToHtml(md: string): string {
+export function markdownToHtml(md: string, options?: MarkdownOptions): string {
   if (!md || !md.trim()) return "";
   const normalized = md.replace(/\r\n?/g, "\n");
-  return parseBlocks(normalized.split("\n"));
+  return parseBlocks(normalized.split("\n"), options);
 }
 
 /* ============================================================================
    Tag Extraction & Reading Statistics
    ============================================================================ */
 
-export { extractTags } from "./tags";
+export { extractTags } from "./tags.ts";
 
 export function computeReadingStats(text: string): {
   words: number;
