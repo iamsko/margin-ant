@@ -1,0 +1,46 @@
+/* The right-click menu. */
+.popup-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 196px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 5px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-popover);
+}
+
+.popup-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.popup-menu button:hover,
+.popup-menu button:focus-visible {
+  outline: none;
+  background: var(--accent-tint);
+}
+
+.popup-menu button.is-danger {
+  color: var(--danger);
+}
+
+.popup-menu svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}

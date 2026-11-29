@@ -8,6 +8,10 @@ export interface Space {
   cover_url: string | null;
   /** How the cover is moved and zoomed; see lib/coverFrame. */
   cover_frame: string | null;
+  /** Shown as a square twice the size. */
+  big: boolean;
+  /** Spaces with the same stack are shown together as one square. */
+  stack_id: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -194,10 +198,17 @@ export interface ImportedMedia {
   media_url: string;
 }
 
+export interface SpaceStack {
+  id: string;
+  name: string;
+}
+
 /** What the space box saves: a new space has no identifier yet. */
 export interface SpaceDraft {
   id?: string;
   name: string;
   coverPath: string | null;
   coverFrame: string | null;
+  /** Keep the replaced file, so the change can be undone. */
+  keepReplaced?: boolean;
 }

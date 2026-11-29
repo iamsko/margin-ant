@@ -24,6 +24,12 @@ import {
   listSpaces,
   saveSpace,
   reorderSpaces,
+  setSpaceBig,
+  listStacks,
+  stackSpaces,
+  unstackSpace,
+  dissolveStack,
+  renameStack,
   listTrash,
   moveFolder,
   moveNote,
@@ -49,6 +55,8 @@ import type {
   SearchResult,
   Space,
   SpaceDraft,
+  SpaceStack,
+  ImportedMedia,
   ThemeMode,
   TrashItem,
   UpdateNotePayload,
@@ -72,6 +80,8 @@ import { NoteTabsBar } from "./components/NoteTabsBar";
 import { NotesListPane } from "./components/NotesListPane";
 import { PaneResizer } from "./components/PaneResizer";
 import { SpaceDialog } from "./components/SpaceDialog";
+import { zoomBetween } from "./lib/spaceZoom";
+import { flushSync } from "react-dom";
 import { SpaceSidebar } from "./components/SpaceSidebar";
 import { SpacesView } from "./components/SpacesView";
 import { TextPromptModal } from "./components/TextPromptModal";
@@ -235,6 +245,11 @@ export default function App() {
     useState<ReferenceTarget | null>(null);
 
   // Modals
+  const [stacks, setStacks] = useState<SpaceStack[]>([]);
+  // Stacks change only together with their spaces, so they are read again whenever those change.
+  useEffect(() => {
+    listStacks().then(setStacks).catch(() => {});
+  }, [spaces]);
   // The new space / edit space box. A null space means a new one.
   const [spaceDialog, setSpaceDialog] = useState<{ space: Space | null } | null>(null);
   const [promptState, setPromptState] = useState<PromptState>(null);
@@ -748,7 +763,12 @@ export default function App() {
     await refreshGlobalCaches();
     setReferenceTarget(null);
     setFocusMode(false);
-    setViewMode("spaces");
+    // The notes shrink back into the square of the space they came from.
+    await zoomBetween(
+      document.querySelector<HTMLElement>(".app-shell"),
+      () => flushSync(() => setViewMode("spaces")),
+      () => document.querySelector<HTMLElement>(`[data-space-id="${activeSpaceId}"] .space-tile-art`),
+    );
   };
 
   // Daily journal page (private, hidden from folders and search)
@@ -803,6 +823,35 @@ export default function App() {
     reorderSpaces(ids).catch((err) => {
       setSpaces(before);
       showError(typeof err === "string" ? err : "The new order could not be saved.");
+    });
+  };
+
+  // Stacking changes the order too, so the spaces are read again.
+  const rearrangeSpaces = async (change: Promise<void>) => {
+    try {
+      await change;
+      setSpaces(await listSpaces());
+    } catch (err) {
+      showError(typeof err === "string" ? err : "The spaces could not be rearranged.");
+    }
+  };
+
+  const replaceSpace = (saved: Space) => setSpaces((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+
+  const handleSetSpaceBig = (space: Space, big: boolean) => {
+    setSpaceBig(space.id, big)
+      .then(replaceSpace)
+      .catch(() => showError("The size could not be saved."));
+  };
+
+  // A cover dropped or pasted onto a square is saved at once, with a way back.
+  const handleQuickCover = async (space: Space, cover: ImportedMedia) => {
+    const draft = { id: space.id, name: space.name };
+    replaceSpace(await saveSpace({ ...draft, coverPath: cover.media_path, coverFrame: null, keepReplaced: true }));
+    showActionToast(`New cover for ${space.name}`, "Undo", () => {
+      saveSpace({ ...draft, coverPath: space.cover_path, coverFrame: space.cover_frame })
+        .then(replaceSpace)
+        .catch(() => showError("The earlier cover could not be put back."));
     });
   };
 
@@ -1496,7 +1545,15 @@ export default function App() {
           activeSpaceId={activeSpaceId}
           theme={theme}
           onSetTheme={setTheme}
-          onOpenSpace={(id) => void handleSelectSpace(id)}
+          stacks={stacks}
+          onOpenSpace={handleSelectSpace}
+          onStackSpaces={(onto, moving) => void rearrangeSpaces(stackSpaces(onto, moving))}
+          onUnstackSpace={(id) => void rearrangeSpaces(unstackSpace(id))}
+          onDissolveStack={(id) => void rearrangeSpaces(dissolveStack(id))}
+          onRenameStack={(id, name) => void rearrangeSpaces(renameStack(id, name))}
+          onSetSpaceBig={handleSetSpaceBig}
+          onQuickCover={handleQuickCover}
+          onError={showError}
           onBackToNotes={() => setViewMode("workspace")}
           onOpenCreateSpace={() => setSpaceDialog({ space: null })}
           onEditSpace={(space) => setSpaceDialog({ space })}

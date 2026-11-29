@@ -13,6 +13,7 @@ import "../styles/settings.css";
 import "../styles/updater.css";
 import { applyGlassSolid, applyGlassWindow, canBlur, glassBlur, glassSolid, saveGlassBlur } from "../lib/glass";
 import { setCoversPaused, useCoversPaused } from "../lib/coverMotion";
+import { setZoomOff, useZoomOff } from "../lib/spaceZoom";
 
 export type RoomMod = "reading" | "diary" | "second-brain";
 const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
@@ -29,6 +30,7 @@ export function SettingsPage(props: Props) {
   const [solid,setSolid] = useState(glassSolid);
   const [blur,setBlur] = useState(glassBlur);
   const coversPaused = useCoversPaused();
+  const zoomOff = useZoomOff();
   useEffect(() => { heading.current?.focus(); }, []);
   return <div className="folio-settings">
     <header className="library-bar"><div className="library-bar-inner"><button className="library-back" onClick={props.onBack}><ArrowLeft size={15}/> Back to {props.roomName}</button></div></header>
@@ -70,6 +72,11 @@ export function SettingsPage(props: Props) {
             <span><strong>Play moving covers</strong><small>GIF and video covers on your spaces move.</small></span>
             <input type="checkbox" role="switch" checked={!coversPaused} data-testid="covers-motion"
               onChange={(e) => setCoversPaused(!e.target.checked)} />
+          </label>
+          <label className="fs-glass">
+            <span><strong>Animate opening a space</strong><small>Its square grows into your notes.</small></span>
+            <input type="checkbox" role="switch" checked={!zoomOff} data-testid="space-zoom"
+              onChange={(e) => setZoomOff(!e.target.checked)} />
           </label>
           {props.theme === "glass" && (canBlur() ? <label className="fs-glass">
             <span><strong>Blur what is behind</strong><small>Softens whatever sits behind the window.</small></span>

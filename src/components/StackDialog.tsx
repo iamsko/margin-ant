@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import type { Space } from "../types";
+import { ModalDialog } from "./ModalDialog";
+import { SpaceArt } from "./SpaceArt";
+
+interface Props {
+  name: string;
+  spaces: Space[];
+  playing: boolean;
+  onRename: (name: string) => void;
+  onOpen: (space: Space, art: HTMLElement | null) => void;
+  onMenu: (space: Space, event: MouseEvent<HTMLElement>) => void;
+  /** A space was dragged out of the box. */
+  onTakeOut: (space: Space) => void;
+  onClose: () => void;
+}
+
+/** The spaces inside a stack. Dragging one outside the box takes it out of the stack. */
+export function StackDialog({ name, spaces, playing, onRename, onOpen, onMenu, onTakeOut, onClose }: Props) {
+  const [draft, setDraft] = useState(name);
+  const body = useRef<HTMLDivElement>(null);
+  const held = useRef<{ id: string; x: number; y: number; moved: boolean; element: HTMLElement } | null>(null);
+  const dragged = useRef(false);
+  const [outside, setOutside] = useState(false);
+
+  useEffect(() => { setDraft(name); }, [name]);
+
+  const rename = () => {
+    const next = draft.trim();
+    if (next && next !== name) onRename(next);
+    else setDraft(name);
+  };
+
+  const isOutside = (x: number, y: number) => {
+    const box = body.current?.closest("dialog")?.getBoundingClientRect();
+    return !!box && (x < box.left || x > box.right || y < box.top || y > box.bottom);
+  };
+  const down = (event: PointerEvent<HTMLButtonElement>, space: Space) => {
+    if (event.button !== 0) return;
+    dragged.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    held.current = { id: space.id, x: event.clientX, y: event.clientY, moved: false, element: event.currentTarget };
+  };
+  const move = (event: PointerEvent<HTMLButtonElement>) => {
+    const now = held.current;
+    if (!now) return;
+    const dx = event.clientX - now.x;
+    const dy = event.clientY - now.y;
+    if (!now.moved && Math.hypot(dx, dy) < 6) return;
+    now.moved = true;
+    dragged.current = true;
+    now.element.style.transform = `translate(${dx}px, ${dy}px)`;
+    setOutside(isOutside(event.clientX, event.clientY));
+  };
+  const up = (event: PointerEvent<HTMLButtonElement>, space: Space) => {
+    const now = held.current;
+    held.current = null;
+    if (!now) return;
+    now.element.style.transform = "";
+    setOutside(false);
+    if (now.moved && event.type === "pointerup" && isOutside(event.clientX, event.clientY)) onTakeOut(space);
+  };
+
+  return (
+    <ModalDialog open title={`${spaces.length} spaces, stacked`} onClose={onClose} testId="stack-dialog">
+      <div ref={body} className="stack-body">
+        <input
+          className="stack-name"
+          type="text"
+          value={draft}
+          maxLength={60}
+          aria-label="Stack name"
+          data-testid="stack-name"
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={rename}
+          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+        />
+        <div className="stack-grid">
+          {spaces.map((space) => (
+            <button
+              key={space.id}
+              type="button"
+              className="space-tile-open stack-member"
+              data-testid={`stack-member-${space.id}`}
+              title={`${space.name}. Drag outside the box to take it out.`}
+              aria-haspopup="menu"
+              onPointerDown={(event) => down(event, space)}
+              onPointerMove={move}
+              onPointerUp={(event) => up(event, space)}
+              onPointerCancel={(event) => up(event, space)}
+              onClick={(event) => {
+                if (!dragged.current) onOpen(space, event.currentTarget.querySelector<HTMLElement>(".space-tile-art"));
+                dragged.current = false;
+              }}
+              onContextMenu={(event) => onMenu(space, event)}
+            >
+              <span className="space-tile-art" aria-hidden="true"><SpaceArt space={space} playing={playing} /></span>
+              <strong dir="auto">{space.name}</strong>
+            </button>
+          ))}
+        </div>
+        <p className="stack-hint" data-outside={outside}>
+          {outside ? "Let go to take it out of the stack" : "Drag a space outside this box to take it out"}
+        </p>
+      </div>
+    </ModalDialog>
+  );
+}

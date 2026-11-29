@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { discardCover, pickCoverFile, stageCoverAddress, stageCoverData, stageCoverFile } from "../lib/api";
+import { discardCover, pickCoverFile, stageCoverFile } from "../lib/api";
 import { clipboardCover, DEFAULT_FRAME, parseFrame, serializeFrame, type CoverFrame } from "../lib/coverFrame";
 import type { ImportedMedia, Space, SpaceDraft } from "../types";
 import { CoverEditor } from "./CoverEditor";
 import { ModalDialog } from "./ModalDialog";
-import { fileToBase64 } from "./timeUtils";
+import { reason, stagePasted } from "./coverStaging";
 import "../styles/space-dialog.css";
-
-const MAX_BYTES = 100 * 1024 * 1024;
-const reason = (error: unknown) => (typeof error === "string" ? error : error instanceof Error ? error.message : "That did not work. Please try again.");
 
 interface Props {
   /** The space being changed, or null for a new one. */
@@ -84,18 +81,7 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
     // Ordinary text, including a link, still pastes into the name.
     if (!found || (typing && !data.files.length && found.kind === "address" && !data.getData("text/html"))) return;
     event.preventDefault();
-    if (found.kind === "unsupported") {
-      setError(`“${found.name}” cannot be a cover. Use a picture, a GIF, or an MP4 or WebM clip.`);
-    } else if (found.kind === "address") {
-      void add(() => stageCoverAddress(found.address));
-    } else if (found.file.size > MAX_BYTES) {
-      setError("That file is larger than 100 MB. Choose a shorter clip or a smaller picture.");
-    } else {
-      const file = found.file;
-      // A screenshot arrives without a useful name, so take the ending from its type.
-      const fileName = /\.[a-z0-9]+$/i.test(file.name) ? file.name : `pasted.${file.type.split("/")[1]}`;
-      void add(async () => stageCoverData(fileName, await fileToBase64(file)));
-    }
+    void add(() => stagePasted(found));
   };
 
   // Files dropped on the window arrive through the app, not through the page.

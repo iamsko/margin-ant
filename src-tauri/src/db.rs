@@ -8,6 +8,12 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpaceStack {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Space {
     pub id: String,
     pub name: String,
@@ -15,6 +21,10 @@ pub struct Space {
     pub cover_url: Option<String>,
     /// Where the cover sits in its frame, as the app saved it (JSON).
     pub cover_frame: Option<String>,
+    /// Shown as a square twice the size.
+    pub big: bool,
+    /// Spaces with the same stack are shown together as one square.
+    pub stack_id: Option<String>,
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
@@ -226,6 +236,8 @@ fn map_space_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Space> {
         cover_path,
         cover_url,
         cover_frame: row.get(6)?,
+        big: row.get(7)?,
+        stack_id: row.get(8)?,
         sort_order: row.get(3)?,
         created_at: row.get(4)?,
         updated_at: row.get(5)?,
@@ -476,6 +488,10 @@ impl Database {
 
         // How a space's cover is moved and zoomed.
         ensure_column(conn, "spaces", "cover_frame", "cover_frame TEXT")?;
+        ensure_column(conn, "spaces", "big", "big INTEGER NOT NULL DEFAULT 0")?;
+        ensure_column(conn, "spaces", "stack_id", "stack_id TEXT")?;
+        conn.execute_batch("CREATE TABLE IF NOT EXISTS space_stacks (id TEXT PRIMARY KEY, name TEXT NOT NULL);")
+            .map_err(|e| format!("Failed to initialize stacks: {}", e))?;
 
         // Day planner blocks live next to each day's journal page.
         ensure_column(
@@ -744,7 +760,7 @@ impl Database {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame
+                "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame, big, stack_id
                  FROM spaces
                  ORDER BY sort_order ASC, created_at ASC",
             )
@@ -759,7 +775,7 @@ impl Database {
     pub fn get_space(&self, id: &str) -> Result<Space, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.query_row(
-            "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame FROM spaces WHERE id = ?1",
+            "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame, big, stack_id FROM spaces WHERE id = ?1",
             params![id],
             map_space_row,
         )
@@ -797,6 +813,8 @@ impl Database {
             cover_url: cover_path.as_deref().map(media_url),
             cover_path,
             cover_frame: None,
+            big: false,
+            stack_id: None,
             sort_order,
             created_at: now.clone(),
             updated_at: now,
@@ -860,6 +878,108 @@ impl Database {
         transaction.commit().map_err(|e| e.to_string())
     }
 
+    pub fn set_space_big(&self, id: &str, big: bool) -> Result<Space, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let changed = conn
+            .execute("UPDATE spaces SET big = ?1 WHERE id = ?2", params![big, id])
+            .map_err(|e| e.to_string())?;
+        if changed == 0 {
+            return Err(format!("Space not found: {}", id));
+        }
+        drop(conn);
+        self.get_space(id)
+    }
+
+    pub fn list_stacks(&self) -> Result<Vec<SpaceStack>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare("SELECT id, name FROM space_stacks").map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| Ok(SpaceStack { id: row.get(0)?, name: row.get(1)? }))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Puts one space into the other's stack, making the stack if there is none yet.
+    pub fn stack_spaces(&self, onto: &str, moving: &str) -> Result<(), String> {
+        if onto == moving {
+            return Err("A space cannot be stacked on itself.".to_string());
+        }
+        let target = self.get_space(onto)?;
+        self.get_space(moving)?;
+        let stack = target.stack_id.unwrap_or_else(|| Uuid::new_v4().to_string());
+        self.change_shelf(|conn, order| {
+            conn.execute("INSERT OR IGNORE INTO space_stacks (id, name) VALUES (?1, 'Stack')", params![stack])?;
+            conn.execute("UPDATE spaces SET stack_id = ?1 WHERE id IN (?2, ?3)", params![stack, onto, moving])?;
+            // The newcomer goes to the end of the stack, where the stack already sits.
+            order.retain(|(id, _)| id != moving);
+            let last = order.iter().rposition(|(id, in_stack)| id == onto || in_stack.as_deref() == Some(stack.as_str()));
+            order.insert(last.map_or(order.len(), |at| at + 1), (moving.to_string(), Some(stack.clone())));
+            Ok(())
+        })
+    }
+
+    /// Takes a space out of its stack and sets it down just after the stack.
+    pub fn unstack_space(&self, id: &str) -> Result<(), String> {
+        let Some(stack) = self.get_space(id)?.stack_id else { return Ok(()) };
+        self.change_shelf(|conn, order| {
+            conn.execute("UPDATE spaces SET stack_id = NULL WHERE id = ?1", params![id])?;
+            order.retain(|(other, _)| other != id);
+            let last = order.iter().rposition(|(_, in_stack)| in_stack.as_deref() == Some(stack.as_str()));
+            order.insert(last.map_or(order.len(), |at| at + 1), (id.to_string(), None));
+            Ok(())
+        })
+    }
+
+    /// Ends a stack and leaves its spaces side by side.
+    pub fn dissolve_stack(&self, stack: &str) -> Result<(), String> {
+        self.change_shelf(|conn, _| {
+            conn.execute("UPDATE spaces SET stack_id = NULL WHERE stack_id = ?1", params![stack])?;
+            Ok(())
+        })
+    }
+
+    pub fn rename_stack(&self, id: &str, name: &str) -> Result<(), String> {
+        let name: String = name.trim().chars().take(60).collect();
+        if name.is_empty() {
+            return Err("A stack needs a name.".to_string());
+        }
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let changed = conn
+            .execute("UPDATE space_stacks SET name = ?1 WHERE id = ?2", params![name, id])
+            .map_err(|e| e.to_string())?;
+        if changed == 0 {
+            return Err("That stack no longer exists.".to_string());
+        }
+        Ok(())
+    }
+
+    // Changes stacks and order in one step. A stack with fewer than two spaces is removed.
+    fn change_shelf(
+        &self,
+        change: impl FnOnce(&Connection, &mut Vec<(String, Option<String>)>) -> rusqlite::Result<()>,
+    ) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let run = |conn: &mut Connection| -> rusqlite::Result<()> {
+            let transaction = conn.transaction()?;
+            let mut order: Vec<(String, Option<String>)> = {
+                let mut stmt = transaction.prepare("SELECT id, stack_id FROM spaces ORDER BY sort_order ASC, created_at ASC")?;
+                let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            change(&transaction, &mut order)?;
+            for (place, (id, _)) in order.iter().enumerate() {
+                transaction.execute("UPDATE spaces SET sort_order = ?1 WHERE id = ?2", params![place as i64, id])?;
+            }
+            transaction.execute_batch(
+                "UPDATE spaces SET stack_id = NULL WHERE stack_id IN
+                     (SELECT stack_id FROM spaces WHERE stack_id IS NOT NULL GROUP BY stack_id HAVING COUNT(*) < 2);
+                 DELETE FROM space_stacks WHERE id NOT IN (SELECT stack_id FROM spaces WHERE stack_id IS NOT NULL);",
+            )?;
+            transaction.commit()
+        };
+        run(&mut conn).map_err(|e| format!("The spaces could not be rearranged: {}", e))
+    }
+
     /// Every file that is some space's cover.
     pub fn covers_in_use(&self) -> Result<Vec<String>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
@@ -888,6 +1008,10 @@ impl Database {
         if deleted == 0 {
             return Err(format!("Space not found: {}", id));
         }
+        drop(conn);
+        // A stack left with one space ends.
+        self.change_shelf(|_, _| Ok(()))?;
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
 
         let _ = conn.execute(
             "UPDATE app_state
@@ -2456,6 +2580,73 @@ mod tests {
             assert!(db.reorder_spaces(&wrong).is_err());
         }
         assert_eq!(ids(&db), now);
+    }
+
+    // Space names in order, with each stacked one marked by a plus.
+    fn shelf(db: &Database) -> String {
+        db.list_spaces().unwrap().iter().map(|s| format!("{}{}", s.name, if s.stack_id.is_some() { "+" } else { "" })).collect::<Vec<_>>().join(" ")
+    }
+
+    fn four(db: &Database) -> Vec<String> {
+        for name in ["East", "West", "North"] {
+            db.create_space(name, None).unwrap();
+        }
+        db.list_spaces().unwrap().into_iter().map(|s| s.id).collect()
+    }
+
+    #[test]
+    fn dragging_one_space_onto_another_stacks_them_beside_each_other() {
+        let db = Database::open_in_memory().unwrap();
+        let id = four(&db);
+        db.stack_spaces(&id[1], &id[3]).unwrap();
+        assert_eq!(shelf(&db), "Personal East+ North+ West");
+        db.stack_spaces(&id[1], &id[0]).unwrap();
+        assert_eq!(shelf(&db), "East+ North+ Personal+ West");
+        let stacks = db.list_stacks().unwrap();
+        assert_eq!((stacks.len(), stacks[0].name.as_str()), (1, "Stack"));
+        db.rename_stack(&stacks[0].id, "  Trips ").unwrap();
+        assert_eq!(db.list_stacks().unwrap()[0].name, "Trips");
+        assert!(db.rename_stack(&stacks[0].id, "   ").is_err());
+        assert!(db.rename_stack("missing", "X").is_err());
+        assert!(db.stack_spaces(&id[1], &id[1]).is_err());
+        assert!(db.stack_spaces(&id[1], "missing").is_err());
+    }
+
+    #[test]
+    fn a_stack_ends_when_only_one_space_would_be_left_in_it() {
+        let db = Database::open_in_memory().unwrap();
+        let id = four(&db);
+        db.stack_spaces(&id[1], &id[3]).unwrap();
+        db.stack_spaces(&id[1], &id[0]).unwrap();
+        // Taken out, a space sits just after the stack.
+        db.unstack_space(&id[3]).unwrap();
+        assert_eq!(shelf(&db), "East+ Personal+ North West");
+        db.unstack_space(&id[0]).unwrap();
+        assert_eq!(shelf(&db), "East Personal North West");
+        assert!(db.list_stacks().unwrap().is_empty());
+        // Moving between stacks, deleting and unstacking all tidy up the same way.
+        db.stack_spaces(&id[0], &id[1]).unwrap();
+        db.stack_spaces(&id[2], &id[3]).unwrap();
+        db.stack_spaces(&id[2], &id[1]).unwrap();
+        assert_eq!(db.list_stacks().unwrap().len(), 1);
+        db.delete_space(&id[3]).unwrap();
+        assert_eq!(db.list_stacks().unwrap().len(), 1);
+        db.dissolve_stack(&db.list_stacks().unwrap()[0].id).unwrap();
+        assert!(db.list_stacks().unwrap().is_empty() && !shelf(&db).contains('+'));
+        db.stack_spaces(&id[0], &id[1]).unwrap();
+        db.delete_space(&id[1]).unwrap();
+        assert!(db.list_stacks().unwrap().is_empty() && !shelf(&db).contains('+'));
+    }
+
+    #[test]
+    fn a_favourite_space_can_be_made_big_and_small_again() {
+        let db = Database::open_in_memory().unwrap();
+        let space = db.create_space("East", None).unwrap();
+        assert!(!space.big);
+        assert!(db.set_space_big(&space.id, true).unwrap().big);
+        assert!(db.get_space(&space.id).unwrap().big);
+        assert!(!db.set_space_big(&space.id, false).unwrap().big);
+        assert!(db.set_space_big("missing", true).is_err());
     }
 
     #[test]

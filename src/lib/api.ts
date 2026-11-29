@@ -17,6 +17,7 @@ import type {
   SetAppStateInput,
   Space,
   SpaceDraft,
+  SpaceStack,
   TrashItem,
   UpdateNotePayload,
   VaultInfo,
@@ -30,11 +31,17 @@ export async function listSpaces(): Promise<Space[]> {
 }
 
 /** Creates a space, or saves changes to one. */
-export async function saveSpace({ id, name, coverPath, coverFrame }: SpaceDraft): Promise<Space> {
-  return invoke<Space>("save_space", { id: id ?? null, name, coverPath, coverFrame });
+export async function saveSpace({ id, name, coverPath, coverFrame, keepReplaced }: SpaceDraft): Promise<Space> {
+  return invoke<Space>("save_space", { id: id ?? null, name, coverPath, coverFrame, keepReplaced: keepReplaced ?? false });
 }
 
 export const reorderSpaces = (ids: string[]) => invoke<void>("reorder_spaces", { ids });
+export const setSpaceBig = (id: string, big: boolean) => invoke<Space>("set_space_big", { id, big });
+export const listStacks = () => invoke<SpaceStack[]>("list_stacks");
+export const stackSpaces = (onto: string, moving: string) => invoke<void>("stack_spaces", { onto, moving });
+export const unstackSpace = (id: string) => invoke<void>("unstack_space", { id });
+export const dissolveStack = (id: string) => invoke<void>("dissolve_stack", { id });
+export const renameStack = (id: string, name: string) => invoke<void>("rename_stack", { id, name });
 
 // A chosen cover is copied in at once so it can be shown, and thrown away if it is not saved.
 export const stageCoverFile = (sourcePath: string) => invoke<ImportedMedia>("stage_cover_file", { sourcePath });

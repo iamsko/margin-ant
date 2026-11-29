@@ -1,7 +1,7 @@
 use crate::covers;
 use crate::db::{
     AppState, BacklinkItem, DailyEntry, Database, Folder, HabitStatus, Note, NoteSummary,
-    NoteRevisionSummary, TrashItem, RoutineWindow, SearchResult, Space, VaultInfo,
+    NoteRevisionSummary, TrashItem, RoutineWindow, SearchResult, Space, SpaceStack, VaultInfo,
 };
 use crate::links::{self, LinkMetadata, LinkPreview};
 use crate::media::{self, ImportedMedia};
@@ -43,6 +43,8 @@ pub fn save_space(
     name: String,
     cover_path: Option<String>,
     cover_frame: Option<String>,
+    // Keeps the replaced file, so a quick change can be undone.
+    keep_replaced: Option<bool>,
 ) -> Result<Space, String> {
     let current = match &id {
         Some(id) => ctx.db.get_space(id)?.cover_path,
@@ -55,7 +57,7 @@ pub fn save_space(
     }
     let changing = id.is_some();
     let (space, replaced) = ctx.db.save_space(id.as_deref(), &name, cover_path, cover_frame)?;
-    if let Some(old) = replaced {
+    if let Some(old) = replaced.filter(|_| keep_replaced != Some(true)) {
         if !ctx.db.covers_in_use()?.contains(&old) {
             media::delete_media_file(&ctx.media_dir, &old);
         }
@@ -69,6 +71,36 @@ pub fn save_space(
 #[tauri::command]
 pub fn reorder_spaces(ctx: State<'_, AppContext>, ids: Vec<String>) -> Result<(), String> {
     ctx.db.reorder_spaces(&ids)
+}
+
+#[tauri::command]
+pub fn set_space_big(ctx: State<'_, AppContext>, id: String, big: bool) -> Result<Space, String> {
+    ctx.db.set_space_big(&id, big)
+}
+
+#[tauri::command]
+pub fn list_stacks(ctx: State<'_, AppContext>) -> Result<Vec<SpaceStack>, String> {
+    ctx.db.list_stacks()
+}
+
+#[tauri::command]
+pub fn stack_spaces(ctx: State<'_, AppContext>, onto: String, moving: String) -> Result<(), String> {
+    ctx.db.stack_spaces(&onto, &moving)
+}
+
+#[tauri::command]
+pub fn unstack_space(ctx: State<'_, AppContext>, id: String) -> Result<(), String> {
+    ctx.db.unstack_space(&id)
+}
+
+#[tauri::command]
+pub fn dissolve_stack(ctx: State<'_, AppContext>, id: String) -> Result<(), String> {
+    ctx.db.dissolve_stack(&id)
+}
+
+#[tauri::command]
+pub fn rename_stack(ctx: State<'_, AppContext>, id: String, name: String) -> Result<(), String> {
+    ctx.db.rename_stack(&id, &name)
 }
 
 #[tauri::command]

@@ -1,14 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { arrowTarget, columnsIn, moveTo, slotAt, type Slot } from "../lib/spaceOrder";
+import { arrowTarget, columnsIn, moveTo, type Slot } from "../lib/spaceOrder";
+import { dropZone } from "../lib/spaceGroups";
 
-const ITEM = "[data-reorder-space]";
+const ITEM = "[data-drag-key]";
 /** A finger must rest this long, so that swiping still scrolls. A mouse lifts as soon as it moves. */
 const HOLD_MS = 250;
 const SLOP = 6;
 const EDGE = 72;
+/** How long the pointer rests before the squares react, so passing over them moves nothing. */
+const MOVE_WAIT = 160;
+const MERGE_WAIT = 320;
+
+type Intent = { type: "move"; key: string; after: boolean } | { type: "merge"; key: string } | { type: "end" };
 
 interface Drag {
-  id: string;
+  key: string;
   pointerId: number;
   touch: boolean;
   startX: number;
@@ -18,25 +24,34 @@ interface Drag {
   /** Where inside the square it was picked up. */
   grabX: number;
   grabY: number;
-  slots: Slot[];
   order: string[];
   lifted: boolean;
   timer: number;
   frame: number;
+  wait: number;
+  pending: string;
+  merge: string | null;
 }
 
 interface Options {
-  ids: string[];
+  keys: string[];
   /** Must update the order shown before it returns, so the squares do not jump back. */
-  onReorder: (ids: string[]) => void;
+  onReorder: (keys: string[]) => void;
+  /** Dropping one square onto the middle of another. */
+  onMerge: (onto: string, moving: string) => void;
+  canMerge: (onto: string, moving: string) => boolean;
   enabled: boolean;
-  name: (id: string) => string;
+  name: (key: string) => string;
 }
 
-/** Holding a square and dragging it rearranges the grid. Alt and an arrow key do the same. */
-export function useGridReorder(options: Options) {
+/**
+ * Holding a square and dragging it rearranges the grid; resting on the middle of another square
+ * puts the two together. Alt and an arrow key move a square too.
+ */
+export function useGridDrag(options: Options) {
   const [grid, gridRef] = useState<HTMLDivElement | null>(null);
   const [preview, setPreview] = useState<string[] | null>(null);
+  const [mergeKey, setMergeKey] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const latest = useRef(options);
   latest.current = options;
@@ -44,17 +59,18 @@ export function useGridReorder(options: Options) {
   const focusNext = useRef<string | null>(null);
   const places = useRef(new Map<string, { x: number; y: number }>());
 
-  const item = (id: string) => grid?.querySelector<HTMLElement>(`[data-reorder-space="${CSS.escape(id)}"]`) ?? null;
+  const item = (key: string) => grid?.querySelector<HTMLElement>(`[data-drag-key="${CSS.escape(key)}"]`) ?? null;
+  const slot = (element: HTMLElement): Slot => ({ x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight });
 
   /** Keeps the lifted square under the pointer, wherever its place in the grid is now. */
   function follow() {
     const held = drag.current;
-    const element = held && item(held.id);
+    const element = held && item(held.key);
     if (!held || !element || !grid) return;
     const box = grid.getBoundingClientRect();
     const x = held.x - box.left - held.grabX - element.offsetLeft;
     const y = held.y - box.top - held.grabY - element.offsetTop;
-    element.style.transform = `translate(${x}px, ${y}px) scale(1.04)`;
+    element.style.transform = `translate(${x}px, ${y}px) scale(${held.merge ? 0.86 : 1.04})`;
   }
 
   // After each rearrangement the other squares glide from where they were.
@@ -62,16 +78,16 @@ export function useGridReorder(options: Options) {
     if (!grid) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (const element of grid.querySelectorAll<HTMLElement>(ITEM)) {
-      const id = element.dataset.reorderSpace!;
+      const key = element.dataset.dragKey!;
       const now = { x: element.offsetLeft, y: element.offsetTop };
-      const before = places.current.get(id);
-      if (before && !calm && drag.current?.id !== id && (before.x !== now.x || before.y !== now.y)) {
+      const before = places.current.get(key);
+      if (before && !calm && drag.current?.key !== key && (before.x !== now.x || before.y !== now.y)) {
         element.animate(
           [{ transform: `translate(${before.x - now.x}px, ${before.y - now.y}px)` }, { transform: "none" }],
           { duration: 220, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
         );
       }
-      places.current.set(id, now);
+      places.current.set(key, now);
     }
     if (drag.current?.lifted) follow();
     if (focusNext.current) {
@@ -85,23 +101,65 @@ export function useGridReorder(options: Options) {
     const listeners = new AbortController();
     const { signal } = listeners;
     let swallowClick = false;
-    const slotsNow = () => Array.from(grid.querySelectorAll<HTMLElement>(ITEM), (element) => ({
-      x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight,
-    }));
-    const announce = (id: string, order: string[]) =>
-      setAnnouncement(`${latest.current.name(id)} moved to position ${order.indexOf(id) + 1} of ${order.length}.`);
+    const items = () => Array.from(grid.querySelectorAll<HTMLElement>(ITEM));
+    const announce = (key: string, order: string[]) =>
+      setAnnouncement(`${latest.current.name(key)} moved to position ${order.indexOf(key) + 1} of ${order.length}.`);
+
+    function setMerge(key: string | null) {
+      const held = drag.current;
+      if (!held || held.merge === key) return;
+      held.merge = key;
+      setMergeKey(key);
+      follow();
+    }
+
+    /** What the pointer is asking for where it is now. */
+    function intent(): Intent | null {
+      const held = drag.current!;
+      const box = grid!.getBoundingClientRect();
+      const point = { x: held.x - box.left, y: held.y - box.top };
+      const others = items().filter((element) => element.dataset.dragKey !== held.key);
+      for (const element of others) {
+        const zone = dropZone(point, slot(element));
+        if (!zone) continue;
+        const key = element.dataset.dragKey!;
+        if (zone === "onto" && latest.current.canMerge(key, held.key)) return { type: "merge", key };
+        const after = zone === "after" || (zone === "onto" && point.x > element.offsetLeft + element.offsetWidth / 2);
+        return { type: "move", key, after };
+      }
+      const all = items();
+      const last = all[all.length - 1];
+      if (!last || last.dataset.dragKey === held.key) return null;
+      const end = slot(last);
+      return point.y > end.y + end.height || (point.y >= end.y && point.x > end.x + end.width) ? { type: "end" } : null;
+    }
+
+    function act(wanted: Intent) {
+      const held = drag.current;
+      if (!held?.lifted) return;
+      if (wanted.type === "merge") {
+        setMerge(wanted.key);
+        return;
+      }
+      const without = held.order.filter((key) => key !== held.key);
+      const at = wanted.type === "end" ? without.length : without.indexOf(wanted.key) + (wanted.after ? 1 : 0);
+      const next = moveTo(held.order, held.key, at);
+      if (next.join() !== held.order.join()) {
+        held.order = next;
+        setPreview(next);
+      }
+    }
 
     function aim() {
       const held = drag.current;
-      if (!held?.lifted || !grid) return;
-      const box = grid.getBoundingClientRect();
-      const target = slotAt({ x: held.x - box.left, y: held.y - box.top }, held.slots);
-      if (target !== null) {
-        const next = moveTo(held.order, held.id, target);
-        if (next !== held.order) {
-          held.order = next;
-          setPreview(next);
-        }
+      if (!held?.lifted) return;
+      const wanted = intent();
+      const signature = wanted ? `${wanted.type} ${"key" in wanted ? wanted.key : ""} ${"after" in wanted ? wanted.after : ""}` : "";
+      if (held.merge && !(wanted?.type === "merge" && wanted.key === held.merge)) setMerge(null);
+      if (signature !== held.pending) {
+        held.pending = signature;
+        window.clearTimeout(held.wait);
+        if (wanted) held.wait = window.setTimeout(() => act(wanted), wanted.type === "merge" ? MERGE_WAIT : MOVE_WAIT);
       }
       follow();
     }
@@ -124,11 +182,10 @@ export function useGridReorder(options: Options) {
 
     function lift() {
       const held = drag.current;
-      const element = held && item(held.id);
+      const element = held && item(held.key);
       if (!held || !element) return;
       window.clearTimeout(held.timer);
       held.lifted = true;
-      held.slots = slotsNow();
       swallowClick = true;
       element.dataset.lifted = "";
       grid!.dataset.dragging = "";
@@ -140,40 +197,42 @@ export function useGridReorder(options: Options) {
     function release(keep: boolean) {
       const held = drag.current;
       if (!held) return;
+      const merge = held.merge;
       drag.current = null;
       window.clearTimeout(held.timer);
+      window.clearTimeout(held.wait);
       window.cancelAnimationFrame(held.frame);
       if (!held.lifted) return;
       delete grid!.dataset.dragging;
-      const element = item(held.id);
+      const element = item(held.key);
       if (element) {
         const from = element.style.transform;
         element.style.transform = "";
         delete element.dataset.lifted;
-        if (keep) element.animate([{ transform: from }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+        if (keep && !merge) element.animate([{ transform: from }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
       }
-      if (keep && held.order.join() !== latest.current.ids.join()) {
+      if (keep && merge) latest.current.onMerge(merge, held.key);
+      else if (keep && held.order.join() !== latest.current.keys.join()) {
         latest.current.onReorder(held.order);
-        announce(held.id, held.order);
+        announce(held.key, held.order);
       }
+      setMergeKey(null);
       setPreview(null);
     }
 
     grid.addEventListener("pointerdown", (event) => {
       swallowClick = false;
       release(false);
-      const target = event.target as Element;
-      const element = target.closest<HTMLElement>(ITEM);
-      const { enabled, ids } = latest.current;
-      if (event.button !== 0 || !event.isPrimary || !enabled || ids.length < 2) return;
-      if (!element || target.closest(".space-tile-actions")) return;
+      const element = (event.target as Element).closest<HTMLElement>(ITEM);
+      const { enabled, keys } = latest.current;
+      if (event.button !== 0 || !event.isPrimary || !enabled || keys.length < 2 || !element) return;
       const box = grid.getBoundingClientRect();
       const touch = event.pointerType === "touch";
       drag.current = {
-        id: element.dataset.reorderSpace!, pointerId: event.pointerId, touch,
+        key: element.dataset.dragKey!, pointerId: event.pointerId, touch,
         startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
         grabX: event.clientX - box.left - element.offsetLeft, grabY: event.clientY - box.top - element.offsetTop,
-        slots: [], order: ids, lifted: false, frame: 0,
+        order: keys, lifted: false, frame: 0, wait: 0, pending: "", merge: null,
         timer: touch ? window.setTimeout(lift, HOLD_MS) : 0,
       };
     }, { signal });
@@ -209,22 +268,22 @@ export function useGridReorder(options: Options) {
     grid.addEventListener("keydown", (event) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !event.key.startsWith("Arrow")) return;
       const element = (event.target as Element).closest(".space-tile-open")?.closest<HTMLElement>(ITEM);
-      const { enabled, ids, onReorder } = latest.current;
+      const { enabled, keys, onReorder } = latest.current;
       if (!element || !enabled) return;
       // The same keys move through note history elsewhere in the app.
       event.preventDefault();
       event.stopPropagation();
-      const id = element.dataset.reorderSpace!;
-      const to = arrowTarget(ids.indexOf(id), event.key, columnsIn(slotsNow()), ids.length);
+      const key = element.dataset.dragKey!;
+      const to = arrowTarget(keys.indexOf(key), event.key, columnsIn(items().map(slot)), keys.length);
       if (to === null || event.repeat) return;
-      const next = moveTo(ids, id, to);
-      focusNext.current = id;
+      const next = moveTo(keys, key, to);
+      focusNext.current = key;
       onReorder(next);
-      announce(id, next);
+      announce(key, next);
     }, { signal });
 
     return () => { release(false); listeners.abort(); };
   }, [grid]);
 
-  return { gridRef, order: preview ?? options.ids, announcement };
+  return { gridRef, grid, order: preview ?? options.keys, mergeKey, announcement };
 }

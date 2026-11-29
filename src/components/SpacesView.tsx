@@ -1,12 +1,9 @@
-import { CoverMedia } from "./CoverMedia";
-import { parseFrame } from "../lib/coverFrame";
-import { spaceInitial, spaceTone } from "../lib/spaceTile";
 import { useCoversPaused } from "../lib/coverMotion";
-import { useGridReorder } from "./useGridReorder";
+import { SpacesGrid, type SpaceActions } from "./SpacesGrid";
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowLeft, MoreHorizontal, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react";
-import type { Folder, Space, ThemeMode } from "../types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Plus, Search, Settings, X } from "lucide-react";
+import type { Folder, Space, SpaceStack, ThemeMode } from "../types";
 import { DiaryRoom } from "../diary/DiaryRoom";
 import { ReadingRoom } from "../reading/ReadingRoom";
 import { SecondBrainRoom } from "../second-brain/SecondBrainRoom";
@@ -15,91 +12,25 @@ import "../styles/spaces.css";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SettingsPage, type RoomMod } from "./SettingsPage";
 
-interface SpacesViewProps {
+interface SpacesViewProps extends SpaceActions {
   spaces: Space[];
+  stacks: SpaceStack[];
   allFolders: Folder[];
   activeSpaceId: string | null;
   theme: ThemeMode;
   onSetTheme: (theme: ThemeMode) => void;
-  onOpenSpace: (spaceId: string) => void;
   onBackToNotes: () => void;
-  onOpenCreateSpace: () => void;
-  onEditSpace: (space: Space) => void;
-  /** Must update the order of the spaces before it returns. */
-  onReorderSpaces: (ids: string[]) => void;
-  onExportSpaceZip: (space: Space) => void;
-  onRequestDeleteSpace: (space: Space) => void;
   onOpenVaultFolder: () => void;
   onBackupVault: () => void;
   onRestoreVault: () => void;
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const fold = (value: string) => value.normalize("NFC").toLocaleLowerCase();
 /** The search box appears once there are more squares than a glance can take in. */
 const SEARCH_FROM = 9;
 
-function ActionMenu({ label, trigger, children }: {
-  label: string;
-  trigger: ReactNode;
-  children: (run: (action: () => void) => void) => ReactNode;
-}) {
-  const details = useRef<HTMLDetailsElement>(null);
-  const summary = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState(false);
-  function run(action: () => void) {
-    if (details.current) details.current.open = false;
-    summary.current?.focus();
-    action();
-  }
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: PointerEvent) => {
-      if (details.current && !details.current.contains(event.target as Node)) details.current.open = false;
-    };
-    document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [open]);
-
-  return (
-    <details
-      ref={details}
-      className="library-menu"
-      onToggle={event => setOpen(event.currentTarget.open)}
-      onBlur={event => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-          event.currentTarget.open = false;
-        }
-      }}
-      onKeyDown={event => {
-        if (event.key !== "Escape" || !event.currentTarget.open) return;
-        event.preventDefault();
-        event.stopPropagation();
-        run(() => {});
-      }}
-    >
-      <summary ref={summary} aria-label={label} title={label}>{trigger}</summary>
-      <div className="library-menu-items">{children(run)}</div>
-    </details>
-  );
-}
-
-function catalog(spaces: Space[], folders: Folder[]) {
-  const entries = spaces.map(space => ({ space, folders: [] as Folder[], noteCount: 0 }));
-  const byId = new Map(entries.map(entry => [entry.space.id, entry]));
-  for (const folder of folders) {
-    const entry = byId.get(folder.space_id);
-    if (entry) {
-      entry.folders.push(folder);
-      entry.noteCount += folder.note_count;
-    }
-  }
-  for (const entry of entries) entry.folders.sort((a, b) => collator.compare(a.name, b.name));
-  return entries;
-}
-
 export function SpacesView(props: SpacesViewProps) {
-  const { spaces, allFolders, activeSpaceId, onOpenSpace } = props;
+  const { spaces, allFolders, activeSpaceId } = props;
   const coversPaused = useCoversPaused();
   const [brainEnabled, setBrainEnabled] = useState<boolean | null>(null);
   const [extraRooms, setExtraRooms] = useState(() => {
@@ -215,57 +146,14 @@ export function SpacesView(props: SpacesViewProps) {
     return () => window.removeEventListener("keydown", focusSearch, true);
   }, [room, settingsOpen]);
 
-  const entries = useMemo(() => catalog(spaces, allFolders), [spaces, allFolders]);
   const searchable = spaces.length >= SEARCH_FROM;
   const query = searchable ? fold(search.trim()) : "";
-  const reorder = useGridReorder({
-    ids: spaces.map(space => space.id),
-    onReorder: props.onReorderSpaces,
-    // A filtered grid has gaps in it, so it cannot be rearranged.
-    enabled: !query,
-    name: id => spaces.find(space => space.id === id)?.name ?? "Space",
-  });
-  const byId = new Map(entries.map(entry => [entry.space.id, entry]));
-  const matching = query
-    ? entries.filter(
-        ({ space, folders }) =>
-          fold(space.name).includes(query) || folders.some(folder => fold(folder.name).includes(query))
+  const matches = query
+    ? spaces.filter(space =>
+        fold(space.name).includes(query) ||
+        allFolders.some(folder => folder.space_id === space.id && fold(folder.name).includes(query))
       )
-    : reorder.order.flatMap(id => byId.get(id) ?? []);
-
-  function management(space: Space) {
-    return (
-      <ActionMenu label={`Manage ${space.name}`} trigger={<MoreHorizontal size={16} aria-hidden="true" />}>
-        {run => (
-          <>
-            <button
-              type="button"
-              data-testid={`space-card-edit-${space.id}`}
-              onClick={() => run(() => props.onEditSpace(space))}
-            >
-              <Pencil /> Edit name and cover
-            </button>
-            <button
-              type="button"
-              data-testid={`space-card-export-${space.id}`}
-              onClick={() => run(() => props.onExportSpaceZip(space))}
-            >
-              <ArrowDownToLine /> Export space
-            </button>
-            <div className="library-menu-divider" role="separator" />
-            <button
-              type="button"
-              className="is-danger"
-              data-testid={`space-card-delete-${space.id}`}
-              onClick={() => run(() => props.onRequestDeleteSpace(space))}
-            >
-              <Trash2 /> Delete space
-            </button>
-          </>
-        )}
-      </ActionMenu>
-    );
-  }
+    : null;
 
   if (room === "diary") {
     return <DiaryRoom rooms={rooms} onNavigate={selectRoom} onExit={() => selectRoom("spaces")} />;
@@ -367,76 +255,13 @@ export function SpacesView(props: SpacesViewProps) {
                 aria-hidden={room !== "spaces"}
               >
                 <section aria-label="Your spaces">
-                  <p className="visually-hidden" id="space-move-help">
-                    Drag a space, or press Alt and an arrow key, to move it.
-                  </p>
-                  <p className="visually-hidden" role="status" data-testid="spaces-announcement">
-                    {reorder.announcement}
-                  </p>
-                  {matching.length > 0 ? (
-                    <div className="space-grid" ref={reorder.gridRef}>
-                      {matching.map(({ space, folders, noteCount: count }) => {
-                        const isCurrent = space.id === activeSpaceId;
-                        // A search that found a folder says which one.
-                        const found = query
-                          ? folders.map(folder => folder.name).filter(name => fold(name).includes(query))
-                          : [];
-                        const holds = `${count} ${count === 1 ? "note" : "notes"}`;
-
-                        return (
-                          <article
-                            key={space.id}
-                            className="space-tile"
-                            data-current={isCurrent}
-                            data-testid={`space-card-${space.id}`}
-                            data-reorder-space={space.id}
-                          >
-                            <button
-                              type="button"
-                              className="space-tile-open"
-                              onClick={() => onOpenSpace(space.id)}
-                              data-testid={`space-card-open-${space.id}`}
-                              aria-label={`Open ${space.name}, ${folders.length} ${
-                                folders.length === 1 ? "folder" : "folders"
-                              }, ${holds}${isCurrent ? ", open now" : ""}`}
-                              aria-describedby="space-move-help"
-                              title={`${space.name} · ${holds}`}
-                            >
-                              <span className="space-tile-art" aria-hidden="true">
-                                {space.cover_url ? (
-                                  <span className="library-cover-frame" data-testid={`space-card-cover-${space.id}`}>
-                                    <CoverMedia url={space.cover_url} frame={parseFrame(space.cover_frame)} playing={!coversPaused} />
-                                  </span>
-                                ) : (
-                                  <span className="space-tile-initial" data-tone={spaceTone(space.id)} dir="auto">
-                                    {spaceInitial(space.name)}
-                                  </span>
-                                )}
-                              </span>
-                              <strong dir="auto">{space.name}</strong>
-                              {found.length > 0 && (
-                                <span className="space-tile-found" dir="auto">{found.slice(0, 3).join(" · ")}</span>
-                              )}
-                            </button>
-
-                            <div className="space-tile-actions">
-                              {management(space)}
-                            </div>
-                          </article>
-                        );
-                      })}
-                      {!query && (
-                        <button
-                          type="button"
-                          className="space-tile-new"
-                          onClick={props.onOpenCreateSpace}
-                          data-testid="space-tile-new"
-                        >
-                          <Plus size={26} aria-hidden="true" />
-                          <span>New space</span>
-                        </button>
-                      )}
-                    </div>
+                  {spaces.length > 0 && (matches === null || matches.length > 0) ? (
+                    <SpacesGrid
+                      {...props}
+                      folders={allFolders}
+                      matches={matches}
+                      playing={!coversPaused}
+                    />
                   ) : query ? (
                     <div className="library-empty" data-testid="spaces-no-matches">
                       <div className="library-empty-body">
@@ -474,7 +299,6 @@ export function SpacesView(props: SpacesViewProps) {
                     </div>
                   )}
                 </section>
-
               </div>
             )}
 
