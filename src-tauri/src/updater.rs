@@ -1,4 +1,4 @@
-use crate::links;
+use crate::{links, mcp_server::McpServerHandle};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -7,9 +7,10 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
     process::Command,
+    sync::{Mutex, PoisonError},
     time::Duration,
 };
-use tauri::{ipc::Channel, AppHandle};
+use tauri::{ipc::Channel, AppHandle, State};
 
 // The code and builds are private, so the app asks the website what is new.
 const RELEASES_API: &str = "https://marginant.com/api/releases";
@@ -79,9 +80,78 @@ pub struct UpdateProgress {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallUpdateResult {
-    pub restarted: bool,
+    /// The new version is in place; the app has to restart into it.
+    pub ready_to_restart: bool,
     pub saved_path: Option<String>,
     pub message: String,
+}
+
+/// A new version that is in place and waits for the app to restart into it.
+struct PendingRestart {
+    program: PathBuf,
+    /// The earlier file, put back if the new one cannot start.
+    backup: Option<PathBuf>,
+}
+
+static PENDING_RESTART: Mutex<Option<PendingRestart>> = Mutex::new(None);
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn ready_to_restart(program: PathBuf, backup: Option<PathBuf>) -> InstallUpdateResult {
+    *PENDING_RESTART.lock().unwrap_or_else(PoisonError::into_inner) = Some(PendingRestart { program, backup });
+    InstallUpdateResult {
+        ready_to_restart: true,
+        saved_path: None,
+        message: "Update installed. Restarting Margin Ant…".into(),
+    }
+}
+
+fn start_new_version(pending: &PendingRestart) -> Result<(), String> {
+    if Command::new(&pending.program).spawn().is_ok() {
+        return Ok(());
+    }
+    if let Some(backup) = pending.backup.as_ref().filter(|backup| backup.is_file()) {
+        if fs::remove_file(&pending.program).is_ok() {
+            let _ = fs::rename(backup, &pending.program);
+        }
+    }
+    Err("The new version could not start, so the earlier one was kept.".into())
+}
+
+/// Whether this copy was installed from a Linux package, which puts programs under /usr.
+#[cfg(any(test, target_os = "linux"))]
+fn installed_by_package(program: &Path) -> bool {
+    program.starts_with("/usr")
+}
+
+/// Installs a downloaded package. The system shows its own password window.
+#[cfg(target_os = "linux")]
+fn install_package(installer: &Path, package: &Path) -> bool {
+    Command::new(installer)
+        .args(["/usr/bin/apt-get", "install", "-y"])
+        .arg(package)
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Closes the app and starts the version that was just installed.
+#[tauri::command]
+pub fn restart_after_update(app: AppHandle, mcp: State<'_, McpServerHandle>) -> Result<(), String> {
+    let pending = PENDING_RESTART
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .ok_or("No update is waiting to start.")?;
+    // Free the AI connection's port first, so the new version takes the same one.
+    let listening = mcp.status().is_ok_and(|status| status.running);
+    let _ = mcp.stop_listener();
+    if let Err(error) = start_new_version(&pending) {
+        if listening {
+            let _ = mcp.set_enabled(true);
+        }
+        return Err(error);
+    }
+    app.exit(0);
+    Ok(())
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -709,7 +779,6 @@ pub async fn check_for_updates() -> Result<ReleaseUpdateCheck, String> {
 
 #[tauri::command]
 pub async fn install_release_update(
-    app: AppHandle,
     download_url: String,
     asset_name: Option<String>,
     expected_size: Option<u64>,
@@ -718,7 +787,6 @@ pub async fn install_release_update(
 ) -> Result<InstallUpdateResult, String> {
     let kind = validate_download_url(&download_url)?;
     let expected_hash_clean = Some(required_checksum(expected_sha256.as_deref())?);
-    let app_for_exit = app.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "windows")]
@@ -750,24 +818,7 @@ pub async fn install_release_update(
                     let _ = fs::remove_file(&old_backup);
                     if fs::rename(&current_exe, &old_backup).is_ok() {
                         match fs::rename(&staged_adjacent, &current_exe) {
-                            Ok(()) => {
-                                let spawned = Command::new(&current_exe).spawn();
-                                if spawned.is_ok() {
-                                    std::thread::spawn(move || {
-                                        std::thread::sleep(Duration::from_millis(260));
-                                        app_for_exit.exit(0);
-                                    });
-                                    return Ok(InstallUpdateResult {
-                                        restarted: true,
-                                        saved_path: None,
-                                        message: "Update installed. Restarting Margin Ant…".into(),
-                                    });
-                                } else {
-                                    // Restore previous binary if spawning unexpectedly failed
-                                    let _ = fs::remove_file(&current_exe);
-                                    let _ = fs::rename(&old_backup, &current_exe);
-                                }
-                            }
+                            Ok(()) => return Ok(ready_to_restart(current_exe, Some(old_backup))),
                             Err(_) => {
                                 let _ = fs::rename(&old_backup, &current_exe);
                             }
@@ -799,7 +850,7 @@ pub async fn install_release_update(
                 .spawn();
 
             return Ok(InstallUpdateResult {
-                restarted: false,
+                ready_to_restart: false,
                 saved_path: Some(saved_dest.to_string_lossy().into_owned()),
                 message: format!("Saved {} to Downloads.", safe_filename),
             });
@@ -808,6 +859,8 @@ pub async fn install_release_update(
         #[cfg(target_os = "linux")]
         {
             use std::os::unix::fs::PermissionsExt;
+            // Read now: once a package replaces the program, the system no longer reports its path.
+            let packaged_program = std::env::current_exe().ok().filter(|program| installed_by_package(program));
 
             if kind == AssetKind::AppImage {
                 if let Some(appimage_os) = std::env::var_os("APPIMAGE") {
@@ -853,20 +906,8 @@ pub async fn install_release_update(
                                 let had_backup = fs::hard_link(&appimage_path, &old_backup).is_ok();
 
                                 if fs::rename(&staged_adjacent, &appimage_path).is_ok() {
-                                    if Command::new(&appimage_path).spawn().is_ok() {
-                                        let _ = fs::remove_file(&old_backup);
-                                        std::thread::spawn(move || {
-                                            std::thread::sleep(Duration::from_millis(260));
-                                            app_for_exit.exit(0);
-                                        });
-                                        return Ok(InstallUpdateResult {
-                                            restarted: true,
-                                            saved_path: None,
-                                            message: "Update installed. Restarting Margin Ant…".into(),
-                                        });
-                                    } else if had_backup {
-                                        let _ = fs::rename(&old_backup, &appimage_path);
-                                    }
+                                    let backup = had_backup.then_some(old_backup);
+                                    return Ok(ready_to_restart(appimage_path.clone(), backup));
                                 } else if had_backup {
                                     let _ = fs::remove_file(&old_backup);
                                 }
@@ -897,19 +938,31 @@ pub async fn install_release_update(
                 let _ = fs::set_permissions(&saved_dest, fs::Permissions::from_mode(0o755));
             }
 
+            let mut message = format!("Saved {} to Downloads.", safe_filename);
+            if let (AssetKind::Deb, Some(program)) = (kind, packaged_program) {
+                let _ = progress.send(UpdateProgress {
+                    stage: "Waiting for your password…".into(),
+                    received: expected_size.unwrap_or(0),
+                    total: expected_size.unwrap_or(0),
+                });
+                if install_package(Path::new("/usr/bin/pkexec"), &saved_dest) {
+                    return Ok(ready_to_restart(program, None));
+                }
+                message.push_str(" It was not installed.");
+            }
+
             let _ = Command::new("xdg-open").arg(&downloads).spawn();
 
             return Ok(InstallUpdateResult {
-                restarted: false,
+                ready_to_restart: false,
                 saved_path: Some(saved_dest.to_string_lossy().into_owned()),
-                message: format!("Saved {} to Downloads.", safe_filename),
+                message,
             });
         }
 
         #[cfg(not(any(target_os = "windows", target_os = "linux")))]
         {
             let _ = (
-                &app_for_exit,
                 &download_url,
                 &asset_name,
                 expected_size,
@@ -1113,6 +1166,58 @@ mod tests {
         let linux = releases_from_website(&body, &["appimage"]).unwrap();
         assert_eq!(linux[0].tag_name, "v0.1.9");
         assert!(releases_from_website(&body, &["deb"]).unwrap().is_empty());
+    }
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("margin-ant-update-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_new_version_that_cannot_start_is_replaced_by_the_earlier_one() {
+        let dir = scratch_dir("restore");
+        let program = dir.join("Margin-Ant.exe");
+        let backup = dir.join("Margin-Ant.exe.old");
+        fs::write(&program, b"not a program").unwrap();
+        fs::write(&backup, b"the earlier version").unwrap();
+
+        let pending = PendingRestart { program: program.clone(), backup: Some(backup.clone()) };
+        assert!(start_new_version(&pending).is_err());
+        assert_eq!(fs::read(&program).unwrap(), b"the earlier version");
+        assert!(!backup.exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_an_app_installed_from_a_package_is_updated_through_the_package_system() {
+        assert!(installed_by_package(Path::new("/usr/bin/folio-notes")));
+        assert!(!installed_by_package(Path::new("/home/a/margin/target/release/folio-notes")));
+        assert!(!installed_by_package(Path::new("/tmp/.mount_Margin/usr/bin/folio-notes")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linux_package_is_installed_with_the_systems_password_prompt() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch_dir("package");
+        let asked = dir.join("asked");
+        // Stands in for pkexec: writes down what it was asked to run, then answers as told.
+        let stand_in = |name: &str, answer: i32| {
+            let path = dir.join(name);
+            fs::write(&path, format!("#!/bin/sh\necho \"$@\" > '{}'\nexit {answer}\n", asked.display())).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        let package = dir.join("Margin-Ant-Linux-x64.deb");
+
+        assert!(install_package(&stand_in("agrees", 0), &package));
+        assert_eq!(fs::read_to_string(&asked).unwrap().trim(), format!("/usr/bin/apt-get install -y {}", package.display()));
+        // 126 is pkexec's answer when the password window is closed.
+        assert!(!install_package(&stand_in("refuses", 126), &package));
+        assert!(!install_package(&dir.join("missing"), &package));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

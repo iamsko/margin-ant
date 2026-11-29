@@ -29,6 +29,8 @@
     }
   },
   "bundle": {
+    "publisher": "Margin Ant",
+    "copyright": "© 2026 Margin Ant",
     "linux": {
       "deb": { "conflicts": ["sko"], "replaces": ["sko"] }
     },

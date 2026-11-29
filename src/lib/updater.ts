@@ -4,6 +4,7 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 import { openExternalUrl } from "./api";
+import { runUpdate, type InstallResult } from "./updateFlow";
 
 export const APP_VERSION = "0.1.0-beta.3";
 export const DOWNLOAD_PAGE_URL = "https://marginant.com/download";
@@ -31,12 +32,6 @@ export interface UpdateProgress {
   stage: string;
   received: number;
   total: number;
-}
-
-interface InstallUpdateResult {
-  restarted: boolean;
-  savedPath: string | null;
-  message: string;
 }
 
 export type UpdateStatus =
@@ -233,37 +228,35 @@ export async function installAvailableUpdate(
     error: "",
     statusMessage: "",
     progress: {
-      stage: "Connecting to GitHub Releases…",
+      stage: "Connecting to marginant.com…",
       received: 0,
       total: info.assetSize ?? 0,
     },
   });
 
   try {
-    if (onBeforeRestart) {
-      await onBeforeRestart();
-    }
-
     const channel = new Channel<UpdateProgress>();
     channel.onmessage = (progress) => {
       patchState({ progress });
     };
 
-    const result = await invoke<InstallUpdateResult>("install_release_update", {
-      downloadUrl: info.downloadUrl,
-      assetName: info.assetName ?? null,
-      expectedSize: info.assetSize ?? null,
-      expectedSha256: info.assetSha256 ?? null,
-      progress: channel,
+    const result = await runUpdate({
+      save: onBeforeRestart,
+      install: () =>
+        invoke<InstallResult>("install_release_update", {
+          downloadUrl: info.downloadUrl,
+          assetName: info.assetName ?? null,
+          expectedSize: info.assetSize ?? null,
+          expectedSha256: info.assetSha256 ?? null,
+          progress: channel,
+        }),
+      restart: async ({ message }) => {
+        patchState({ status: "restarting", progress: null, statusMessage: message });
+        await invoke("restart_after_update");
+      },
     });
 
-    if (result.restarted) {
-      patchState({
-        status: "restarting",
-        progress: null,
-        statusMessage: result.message,
-      });
-    } else {
+    if (!result.readyToRestart) {
       patchState({
         status: "saved-to-downloads",
         progress: null,

@@ -291,6 +291,7 @@ pub fn run() {
             mcp_server::ping_mcp_server,
             updater::check_for_updates,
             updater::install_release_update,
+            updater::restart_after_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Margin Ant");
