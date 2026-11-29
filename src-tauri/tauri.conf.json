@@ -32,7 +32,11 @@
     "publisher": "Margin Ant",
     "copyright": "© 2026 Margin Ant",
     "linux": {
-      "deb": { "conflicts": ["sko"], "replaces": ["sko"] }
+      "deb": {
+        "conflicts": ["sko"],
+        "replaces": ["sko"],
+        "recommends": ["gstreamer1.0-plugins-good", "gstreamer1.0-libav"]
+      }
     },
     "active": true,
     "targets": "all",

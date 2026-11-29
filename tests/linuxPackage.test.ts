@@ -11,6 +11,10 @@ test("the new Linux package replaces the old one", () => {
   assert.deepEqual(config.bundle.linux?.deb?.conflicts, ["sko"]);
 });
 
+test("the Linux package asks for what plays video covers", () => {
+  assert.deepEqual(config.bundle.linux?.deb?.recommends, ["gstreamer1.0-plugins-good", "gstreamer1.0-libav"]);
+});
+
 test("the app keeps its identity, so people keep their notes", () => {
   assert.equal(config.identifier, "com.folionotes.app");
 });

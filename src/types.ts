@@ -6,6 +6,8 @@ export interface Space {
   name: string;
   cover_path: string | null;
   cover_url: string | null;
+  /** How the cover is moved and zoomed; see lib/coverFrame. */
+  cover_frame: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -190,4 +192,12 @@ export interface SetAppStateInput {
 export interface ImportedMedia {
   media_path: string;
   media_url: string;
+}
+
+/** What the space box saves: a new space has no identifier yet. */
+export interface SpaceDraft {
+  id?: string;
+  name: string;
+  coverPath: string | null;
+  coverFrame: string | null;
 }

@@ -1,4 +1,5 @@
 mod commands;
+mod covers;
 mod db;
 mod diary;
 mod epub_metadata;
@@ -119,6 +120,10 @@ pub fn run() {
                 .map_err(|e| format!("Failed to create vault dir: {}", e))?;
 
             let database = Database::open(&db_path)?;
+            // Covers that were chosen but never saved, for example because the app closed.
+            if let Ok(in_use) = database.covers_in_use() {
+                covers::remove_unused(&media_dir, &in_use);
+            }
             if let Err(err) = reading::recover_removals(&database, &media_dir) {
                 eprintln!("Could not finish a pending book removal: {err}");
             }
@@ -202,10 +207,11 @@ pub fn run() {
             reading::delete_book_mark,
             reading::delete_book,
             commands::list_spaces,
-            commands::create_space,
-            commands::rename_space,
-            commands::set_space_cover,
-            commands::clear_space_cover,
+            commands::save_space,
+            covers::stage_cover_file,
+            covers::stage_cover_data,
+            covers::stage_cover_address,
+            covers::discard_cover,
             commands::delete_space,
             commands::list_folders,
             commands::list_all_folders,

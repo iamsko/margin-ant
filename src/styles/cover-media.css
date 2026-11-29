@@ -1,0 +1,30 @@
+/* A cover fills whatever frame holds it. The frame sets the size; both frames are square. */
+.cover-media {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.cover-media > img,
+.cover-media > video,
+.cover-media > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cover-media.is-broken {
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+}
+
+.cover-media.is-broken > svg {
+  width: 34%;
+  max-width: 28px;
+  height: auto;
+}

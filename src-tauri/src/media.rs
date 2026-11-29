@@ -28,6 +28,8 @@ pub fn content_type_for_ext(ext: &str) -> &'static str {
         "bmp" => "image/bmp",
         "svg" => "image/svg+xml",
         "ico" => "image/x-icon",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
         _ => "application/octet-stream",
     }
 }
@@ -57,7 +59,7 @@ pub fn import_image_from_path(
     }
 
     // A file chosen from disk must be a picture the app can show.
-    if src.extension().and_then(|e| e.to_str()).is_none_or(|e| content_type_for_ext(e) == "application/octet-stream") {
+    if src.extension().and_then(|e| e.to_str()).is_none_or(|e| !content_type_for_ext(e).starts_with("image/")) {
         return Err("That file is not a supported picture. Use PNG, JPG, GIF, WebP, BMP, AVIF or SVG.".to_string());
     }
 
@@ -156,6 +158,17 @@ mod tests {
         fs::write(&source, b"jpeg bytes").unwrap();
         let imported = import_image_from_path(&dir.join("media"), source.to_str().unwrap()).unwrap();
         assert!(imported.media_path.ends_with(".jpeg"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clips_are_served_as_video_but_are_not_note_pictures() {
+        assert_eq!(content_type_for_ext("MP4"), "video/mp4");
+        assert_eq!(content_type_for_ext("webm"), "video/webm");
+        let dir = folder("clip");
+        let source = dir.join("walk.mp4");
+        fs::write(&source, b"clip").unwrap();
+        assert!(import_image_from_path(&dir.join("media"), source.to_str().unwrap()).is_err());
         let _ = fs::remove_dir_all(dir);
     }
 

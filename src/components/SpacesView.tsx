@@ -1,10 +1,13 @@
 import { AppSelect } from "./AppSelect";
-import { mediaSrc } from "../lib/mediaSrc";
+import { CoverMedia } from "./CoverMedia";
+import { coverMoves, parseFrame } from "../lib/coverFrame";
+import { spaceInitial, spaceTone } from "../lib/spaceTile";
+import { setCoversPaused, useCoversPaused } from "../lib/coverMotion";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Archive, ArrowDownToLine, ArrowLeft, ArrowUpRight, ChevronDown, Database,
-  FolderOpen, ImageOff, ImagePlus, MoreHorizontal, Pencil, Plus,
+  FolderOpen, MoreHorizontal, Pause, Pencil, Play, Plus,
   RotateCcw, Search, Settings, Trash2, X,
 } from "lucide-react";
 import type { Folder, NoteSummary, Space, ThemeMode } from "../types";
@@ -30,9 +33,7 @@ interface SpacesViewProps {
   onCreateNote: () => void;
   onBackToNotes: () => void;
   onOpenCreateSpace: () => void;
-  onOpenRenameSpace: (space: Space) => void;
-  onPickSpaceCover: (space: Space) => void;
-  onClearSpaceCover: (space: Space) => void;
+  onEditSpace: (space: Space) => void;
   onExportSpaceZip: (space: Space) => void;
   onRequestDeleteSpace: (space: Space) => void;
   onOpenVaultFolder: () => void;
@@ -138,6 +139,8 @@ function catalog(spaces: Space[], folders: Folder[], notes: NoteSummary[]) {
 
 export function SpacesView(props: SpacesViewProps) {
   const { spaces, allFolders, notes, activeSpaceId, onOpenSpace, onOpenNote } = props;
+  const coversPaused = useCoversPaused();
+  const anyCoverMoves = spaces.some(space => space.cover_url !== null && coverMoves(space.cover_url));
   const [brainEnabled, setBrainEnabled] = useState<boolean | null>(null);
   const [extraRooms, setExtraRooms] = useState(() => {
     try {
@@ -291,27 +294,11 @@ export function SpacesView(props: SpacesViewProps) {
           <>
             <button
               type="button"
-              data-testid={`space-card-rename-${space.id}`}
-              onClick={() => run(() => props.onOpenRenameSpace(space))}
+              data-testid={`space-card-edit-${space.id}`}
+              onClick={() => run(() => props.onEditSpace(space))}
             >
-              <Pencil /> Rename
+              <Pencil /> Edit name and cover
             </button>
-            <button
-              type="button"
-              data-testid={`space-card-set-cover-${space.id}`}
-              onClick={() => run(() => props.onPickSpaceCover(space))}
-            >
-              <ImagePlus /> {space.cover_url ? "Change cover" : "Add cover"}
-            </button>
-            {space.cover_url && (
-              <button
-                type="button"
-                data-testid={`space-card-clear-cover-${space.id}`}
-                onClick={() => run(() => props.onClearSpaceCover(space))}
-              >
-                <ImageOff /> Remove cover
-              </button>
-            )}
             <button
               type="button"
               data-testid={`space-card-export-${space.id}`}
@@ -507,6 +494,18 @@ export function SpacesView(props: SpacesViewProps) {
                         )}
                       </div>
 
+                      {anyCoverMoves && (
+                        <button
+                          type="button"
+                          className="library-motion"
+                          data-testid="covers-motion"
+                          onClick={() => setCoversPaused(!coversPaused)}
+                        >
+                          {coversPaused ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}
+                          {coversPaused ? "Play covers" : "Pause covers"}
+                        </button>
+                      )}
+
                       <div className="library-sort">
                         <AppSelect aria-label="Sort spaces" data-testid="spaces-sort" value={sort} onChange={event => chooseSort(event.target.value)}><option value="name">Name A–Z</option><option value="recent">Recent</option></AppSelect>
                       </div>
@@ -514,112 +513,81 @@ export function SpacesView(props: SpacesViewProps) {
                   </div>
 
                   {matching.length > 0 ? (
-                    <div className="library-rows">
-                      {matching.map(({ space, folders, noteCount: count, latest }, index) => {
+                    <div className="space-grid">
+                      {matching.map(({ space, folders, noteCount: count, latest }) => {
                         const isCurrent = space.id === activeSpaceId;
-                        const folderNames = folders.map(folder => folder.name);
-                        const matchingFolders = query
-                          ? folderNames.filter(name => fold(name).includes(query))
+                        // A search that found a folder says which one.
+                        const found = query
+                          ? folders.map(folder => folder.name).filter(name => fold(name).includes(query))
                           : [];
-                        const shown = matchingFolders.length ? matchingFolders : folderNames;
-                        const description = shown.length
-                          ? shown.slice(0, 3).join(" · ") +
-                            (shown.length > 3 ? ` · +${shown.length - 3}` : "")
-                          : "No folders yet";
                         const relativeTime = latest ? formatRelativeTime(latest.updated_at) : "";
 
                         return (
                           <article
                             key={space.id}
-                            className="library-row"
+                            className="space-tile"
                             data-current={isCurrent}
                             data-testid={`space-card-${space.id}`}
                           >
                             <button
                               type="button"
-                              className="library-open"
+                              className="space-tile-open"
                               onClick={() => onOpenSpace(space.id)}
                               data-testid={`space-card-open-${space.id}`}
                               aria-label={`Open ${space.name}, ${folders.length} ${
                                 folders.length === 1 ? "folder" : "folders"
                               }, ${count} ${count === 1 ? "note" : "notes"}`}
                             >
-                              <span className="library-folio-index" aria-hidden="true">
-                                {formatFolioIndex(index)}
-                              </span>
-
-                              <span className="library-space-identity">
-                                {space.cover_url && (
-                                  <span className="library-cover-frame" aria-hidden="true">
-                                    <img
-                                      src={mediaSrc(space.cover_url)}
-                                      alt=""
-                                      data-testid={`space-card-cover-${space.id}`}
-                                    />
+                              <span className="space-tile-art" aria-hidden="true">
+                                {space.cover_url ? (
+                                  <span className="library-cover-frame" data-testid={`space-card-cover-${space.id}`}>
+                                    <CoverMedia url={space.cover_url} frame={parseFrame(space.cover_frame)} playing={!coversPaused} />
+                                  </span>
+                                ) : (
+                                  <span className="space-tile-initial" data-tone={spaceTone(space.id)} dir="auto">
+                                    {spaceInitial(space.name)}
                                   </span>
                                 )}
-
-                                <span className="library-space-main">
-                                  <span className="library-space-heading">
-                                    <strong dir="auto">{space.name}</strong>
-                                    {isCurrent && (
-                                      <span className="library-active-badge">
-                                        <span className="library-active-dot" aria-hidden="true" />
-                                        Active
-                                      </span>
-                                    )}
-                                  </span>
-                                  <span
-                                    className="library-space-folders"
-                                    dir="auto"
-                                    title={folderNames.join(" · ")}
-                                  >
-                                    {description}
-                                  </span>
-                                </span>
+                                {isCurrent && <span className="space-tile-badge">Active</span>}
                               </span>
-
-                              <span className="library-space-stats">
-                                <span className="library-count">
-                                  <b>{number.format(count)}</b> {count === 1 ? "note" : "notes"}
-                                </span>
-                                <span
-                                  className="library-edit-time"
-                                  title={
-                                    latest
-                                      ? new Date(latest.updated_at).toLocaleString()
-                                      : "No edited notes"
-                                  }
-                                >
-                                  {relativeTime || "Unedited"}
-                                </span>
+                              <strong dir="auto" title={space.name}>{space.name}</strong>
+                              <span
+                                className="space-tile-meta"
+                                title={latest ? new Date(latest.updated_at).toLocaleString() : "No edited notes"}
+                              >
+                                {number.format(count)} {count === 1 ? "note" : "notes"} · {relativeTime || "Unedited"}
                               </span>
+                              {found.length > 0 && (
+                                <span className="space-tile-found" dir="auto">{found.slice(0, 3).join(" · ")}</span>
+                              )}
                             </button>
 
-                            <div className="library-row-actions">
+                            <div className="space-tile-actions">
                               <button
                                 type="button"
-                                className="library-quick-action"
-                                aria-label={`Rename ${space.name}`}
-                                title={`Rename ${space.name}`}
-                                onClick={() => props.onOpenRenameSpace(space)}
+                                className="space-tile-action"
+                                aria-label={`Edit ${space.name}`}
+                                title={`Edit name and cover of ${space.name}`}
+                                onClick={() => props.onEditSpace(space)}
                               >
                                 <Pencil size={14} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="library-quick-action is-danger"
-                                aria-label={`Delete ${space.name}`}
-                                title={`Delete ${space.name}`}
-                                onClick={() => props.onRequestDeleteSpace(space)}
-                              >
-                                <Trash2 size={14} aria-hidden="true" />
                               </button>
                               {management(space)}
                             </div>
                           </article>
                         );
                       })}
+                      {!query && (
+                        <button
+                          type="button"
+                          className="space-tile-new"
+                          onClick={props.onOpenCreateSpace}
+                          data-testid="space-tile-new"
+                        >
+                          <Plus size={26} aria-hidden="true" />
+                          <span>New space</span>
+                        </button>
+                      )}
                     </div>
                   ) : query ? (
                     <div className="library-empty" data-testid="spaces-no-matches">

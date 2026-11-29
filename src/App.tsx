@@ -1,5 +1,4 @@
 import { applyGlassSolid, applyGlassWindow } from "./lib/glass";
-import { confirmRemoval } from "./components/HoldDelete";
 import { GraphEditor } from "./graphs/SpaceGraphs";
 import { createGraph, getGraph, type GraphRecord, type GraphSummary } from "./graphs/graphApi";
 import { PaneCreateMenu } from "./components/PaneCreateMenu";
@@ -7,10 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./styles/safety.css";
 import {
   backupVaultZip,
-  clearSpaceCover,
   createFolder,
   createNote,
-  createSpace,
   deleteFolder,
   deleteNote,
   deleteSpace,
@@ -25,21 +22,19 @@ import {
   listNoteRevisions,
   listNotes,
   listSpaces,
+  saveSpace,
   listTrash,
   moveFolder,
   moveNote,
   moveNoteBefore,
   openVaultFolder,
-  pickImageFile,
   purgeNote,
   renameFolder,
-  renameSpace,
   restoreNote,
   restoreNoteRevision,
   restoreVaultZip,
   searchNotes,
   setAppState,
-  setSpaceCover,
   togglePinNote,
   updateNote,
 } from "./lib/api";
@@ -52,6 +47,7 @@ import type {
   OpenTab,
   SearchResult,
   Space,
+  SpaceDraft,
   ThemeMode,
   TrashItem,
   UpdateNotePayload,
@@ -74,7 +70,7 @@ import { NoteEditor, type NoteEditorHandle } from "./components/NoteEditor";
 import { NoteTabsBar } from "./components/NoteTabsBar";
 import { NotesListPane } from "./components/NotesListPane";
 import { PaneResizer } from "./components/PaneResizer";
-import { SpaceCreateModal } from "./components/SpaceCreateModal";
+import { SpaceDialog } from "./components/SpaceDialog";
 import { SpaceSidebar } from "./components/SpaceSidebar";
 import { SpacesView } from "./components/SpacesView";
 import { TextPromptModal } from "./components/TextPromptModal";
@@ -82,7 +78,6 @@ import { TagBrowser } from "./components/TagBrowser";
 import { TrashModal } from "./components/TrashModal";
 
 type PromptState =
-  | { kind: "rename-space"; space: Space }
   | { kind: "create-folder" }
   | { kind: "rename-folder"; folder: Folder }
   | { kind: "rename-note"; note: NoteSummary }
@@ -239,7 +234,8 @@ export default function App() {
     useState<ReferenceTarget | null>(null);
 
   // Modals
-  const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
+  // The new space / edit space box. A null space means a new one.
+  const [spaceDialog, setSpaceDialog] = useState<{ space: Space | null } | null>(null);
   const [promptState, setPromptState] = useState<PromptState>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState>(null);
   const [moveNoteTarget, setMoveNoteTarget] = useState<{
@@ -722,7 +718,7 @@ export default function App() {
       } else if (
         key === "n" &&
         (viewMode === "workspace" || viewMode === "spaces") &&
-        !createSpaceOpen &&
+        !spaceDialog &&
         !promptState &&
         !confirmState &&
         !commandPaletteOpen
@@ -738,7 +734,7 @@ export default function App() {
     refreshGlobalCaches,
     viewMode,
     focusMode,
-    createSpaceOpen,
+    spaceDialog,
     promptState,
     confirmState,
     commandPaletteOpen,
@@ -778,60 +774,24 @@ export default function App() {
     }
   };
 
-  const handleCreateSpace = async (
-    name: string,
-    coverSourcePath: string | null
-  ) => {
-    setCreateSpaceOpen(false);
+  const handleSaveSpace = async (draft: SpaceDraft) => {
+    await editorRef.current?.flushSave();
+    const saved = await saveSpace(draft);
+    if (draft.id) {
+      setSpaces((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+      showToast("Space saved");
+      void refreshGlobalCaches();
+      return;
+    }
+    // The space exists now, so a failure to open it must not make the box save it twice.
     try {
-      await editorRef.current?.flushSave();
-      const created = await createSpace(name, coverSourcePath);
-      const updatedSpaces = await listSpaces();
-      setSpaces(updatedSpaces);
-      setActiveSpaceId(created.id);
-      await loadSpaceContents(created.id);
+      setSpaces(await listSpaces());
+      setActiveSpaceId(saved.id);
+      await loadSpaceContents(saved.id);
       setViewMode("workspace");
       void refreshGlobalCaches();
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Failed to create Space");
-    }
-  };
-
-  const handleRenameSpace = async (space: Space, newName: string) => {
-    setPromptState(null);
-    try {
-      const updated = await renameSpace(space.id, newName);
-      setSpaces((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-      void refreshGlobalCaches();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Failed to rename Space");
-    }
-  };
-
-  const handlePickSpaceCover = async (space: Space) => {
-    try {
-      const path = await pickImageFile();
-      if (!path) return;
-      const updated = await setSpaceCover(space.id, path);
-      setSpaces((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-      showToast("Cover updated");
-    } catch (err) {
-      showError(
-        typeof err === "string" ? err : err instanceof Error ? err.message : "Failed to update Space cover"
-      );
-    }
-  };
-
-  const handleClearSpaceCover = async (space: Space) => {
-    try {
-      if(!await confirmRemoval("Remove cover from "+space.name+"?"))return;
-      const updated = await clearSpaceCover(space.id);
-      setSpaces((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-      showToast("Cover removed");
-    } catch (err) {
-      showError(
-        err instanceof Error ? err.message : "Failed to remove Space cover"
-      );
+      showError(err instanceof Error ? err.message : "Failed to open the new space");
     }
   };
 
@@ -1535,12 +1495,8 @@ export default function App() {
           onSetTheme={setTheme}
           onOpenSpace={(id) => void handleSelectSpace(id)}
           onBackToNotes={() => setViewMode("workspace")}
-          onOpenCreateSpace={() => setCreateSpaceOpen(true)}
-          onOpenRenameSpace={(space) =>
-            setPromptState({ kind: "rename-space", space })
-          }
-          onPickSpaceCover={(space) => void handlePickSpaceCover(space)}
-          onClearSpaceCover={(space) => void handleClearSpaceCover(space)}
+          onOpenCreateSpace={() => setSpaceDialog({ space: null })}
+          onEditSpace={(space) => setSpaceDialog({ space })}
           onExportSpaceZip={(space) => void handleExportSpaceZip(space)}
           onRequestDeleteSpace={(space) =>
             setConfirmState({ kind: "delete-space", space })
@@ -1572,7 +1528,7 @@ export default function App() {
               onOpenDaily={() => void handleOpenDaily(todayKey(), "overview")}
               onSelectSpace={(id) => void handleSelectSpace(id)}
               onOpenSpacesView={() => void handleOpenSpacesView()}
-              onOpenCreateSpace={() => setCreateSpaceOpen(true)}
+              onOpenCreateSpace={() => setSpaceDialog({ space: null })}
               onSelectFolder={(id) => void handleSelectFolder(id)}
               onOpenCreateFolder={() => setPromptState({ kind: "create-folder" })}
               onOpenRenameFolder={(folder) =>
@@ -1787,18 +1743,14 @@ export default function App() {
       />
 
       {/* Modals */}
-      <SpaceCreateModal
-        open={createSpaceOpen}
-        onSubmit={(name, coverPath) => void handleCreateSpace(name, coverPath)}
-        onClose={() => setCreateSpaceOpen(false)}
-      />
+      {spaceDialog ? (
+        <SpaceDialog space={spaceDialog.space} onSave={handleSaveSpace} onClose={() => setSpaceDialog(null)} />
+      ) : null}
 
       <TextPromptModal
         open={promptState !== null}
         title={
-          promptState?.kind === "rename-space"
-            ? "Rename Space"
-            : promptState?.kind === "create-folder"
+          promptState?.kind === "create-folder"
               ? "New Folder"
               : promptState?.kind === "rename-folder"
                 ? "Rename Folder"
@@ -1807,17 +1759,13 @@ export default function App() {
                   : ""
         }
         label={
-          promptState?.kind === "rename-space"
-            ? "Space Name"
-            : promptState?.kind === "create-folder" ||
-                promptState?.kind === "rename-folder"
-              ? "Folder Name"
-              : "Note Title"
+          promptState?.kind === "create-folder" ||
+          promptState?.kind === "rename-folder"
+            ? "Folder Name"
+            : "Note Title"
         }
         initialValue={
-          promptState?.kind === "rename-space"
-            ? promptState.space.name
-            : promptState?.kind === "rename-folder"
+          promptState?.kind === "rename-folder"
               ? promptState.folder.name
               : promptState?.kind === "rename-note"
                 ? promptState.note.title
@@ -1833,9 +1781,7 @@ export default function App() {
         }
         onSubmit={(val) => {
           if (!promptState) return;
-          if (promptState.kind === "rename-space") {
-            void handleRenameSpace(promptState.space, val);
-          } else if (promptState.kind === "create-folder") {
+          if (promptState.kind === "create-folder") {
             void handleCreateFolder(val);
           } else if (promptState.kind === "rename-folder") {
             void handleRenameFolder(promptState.folder, val);

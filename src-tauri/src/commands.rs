@@ -1,3 +1,4 @@
+use crate::covers;
 use crate::db::{
     AppState, BacklinkItem, DailyEntry, Database, Folder, HabitStatus, Note, NoteSummary,
     NoteRevisionSummary, TrashItem, RoutineWindow, SearchResult, Space, VaultInfo,
@@ -34,52 +35,33 @@ pub fn list_spaces(ctx: State<'_, AppContext>) -> Result<Vec<Space>, String> {
     ctx.db.list_spaces()
 }
 
+/// Creates a space, or saves changes to one. A new cover must have been staged first.
 #[tauri::command]
-pub fn create_space(
+pub fn save_space(
     ctx: State<'_, AppContext>,
+    id: Option<String>,
     name: String,
-    cover_source_path: Option<String>,
+    cover_path: Option<String>,
+    cover_frame: Option<String>,
 ) -> Result<Space, String> {
-    let cover_path = match cover_source_path {
-        Some(path) if !path.trim().is_empty() => {
-            let imported = media::import_image_from_path(&ctx.media_dir, &path)?;
-            Some(imported.media_path)
-        }
-        _ => None,
+    let current = match &id {
+        Some(id) => ctx.db.get_space(id)?.cover_path,
+        None => None,
     };
-    ctx.db.create_space(&name, cover_path)
-}
-
-#[tauri::command]
-pub fn rename_space(
-    ctx: State<'_, AppContext>,
-    id: String,
-    name: String,
-) -> Result<Space, String> {
-    let space = ctx.db.rename_space(&id, &name)?;
-    mirror_all_best_effort(&ctx);
-    Ok(space)
-}
-
-#[tauri::command]
-pub fn set_space_cover(
-    ctx: State<'_, AppContext>,
-    id: String,
-    source_path: String,
-) -> Result<Space, String> {
-    let imported = media::import_image_from_path(&ctx.media_dir, &source_path)?;
-    let (space, old_cover) = ctx.db.set_space_cover(&id, imported.media_path)?;
-    if let Some(old) = old_cover {
-        media::delete_media_file(&ctx.media_dir, &old);
+    if let Some(cover) = &cover_path {
+        if current.as_ref() != Some(cover) && !covers::is_stored_cover(&ctx.media_dir, cover) {
+            return Err("That cover is no longer available. Add it again.".into());
+        }
     }
-    Ok(space)
-}
-
-#[tauri::command]
-pub fn clear_space_cover(ctx: State<'_, AppContext>, id: String) -> Result<Space, String> {
-    let (space, old_cover) = ctx.db.clear_space_cover(&id)?;
-    if let Some(old) = old_cover {
-        media::delete_media_file(&ctx.media_dir, &old);
+    let changing = id.is_some();
+    let (space, replaced) = ctx.db.save_space(id.as_deref(), &name, cover_path, cover_frame)?;
+    if let Some(old) = replaced {
+        if !ctx.db.covers_in_use()?.contains(&old) {
+            media::delete_media_file(&ctx.media_dir, &old);
+        }
+    }
+    if changing {
+        mirror_all_best_effort(&ctx);
     }
     Ok(space)
 }

@@ -16,10 +16,12 @@ import type {
   SearchResult,
   SetAppStateInput,
   Space,
+  SpaceDraft,
   TrashItem,
   UpdateNotePayload,
   VaultInfo,
 } from "../types";
+import { COVER_IMAGE_TYPES, COVER_VIDEO_TYPES } from "./coverFrame";
 
 // Spaces
 
@@ -27,29 +29,24 @@ export async function listSpaces(): Promise<Space[]> {
   return invoke<Space[]>("list_spaces");
 }
 
-export async function createSpace(
-  name: string,
-  coverSourcePath?: string | null
-): Promise<Space> {
-  return invoke<Space>("create_space", {
-    name,
-    coverSourcePath: coverSourcePath ?? null,
+/** Creates a space, or saves changes to one. */
+export async function saveSpace({ id, name, coverPath, coverFrame }: SpaceDraft): Promise<Space> {
+  return invoke<Space>("save_space", { id: id ?? null, name, coverPath, coverFrame });
+}
+
+// A chosen cover is copied in at once so it can be shown, and thrown away if it is not saved.
+export const stageCoverFile = (sourcePath: string) => invoke<ImportedMedia>("stage_cover_file", { sourcePath });
+export const stageCoverData = (fileName: string, base64Data: string) => invoke<ImportedMedia>("stage_cover_data", { fileName, base64Data });
+export const stageCoverAddress = (address: string) => invoke<ImportedMedia>("stage_cover_address", { address });
+export const discardCover = (mediaPath: string) => invoke<void>("discard_cover", { mediaPath });
+
+export async function pickCoverFile(): Promise<string | null> {
+  const selected = await open({
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Pictures and video clips", extensions: [...COVER_IMAGE_TYPES, ...COVER_VIDEO_TYPES] }],
   });
-}
-
-export async function renameSpace(id: string, name: string): Promise<Space> {
-  return invoke<Space>("rename_space", { id, name });
-}
-
-export async function setSpaceCover(
-  id: string,
-  sourcePath: string
-): Promise<Space> {
-  return invoke<Space>("set_space_cover", { id, sourcePath });
-}
-
-export async function clearSpaceCover(id: string): Promise<Space> {
-  return invoke<Space>("clear_space_cover", { id });
+  return typeof selected === "string" ? selected : null;
 }
 
 export async function deleteSpace(id: string): Promise<void> {

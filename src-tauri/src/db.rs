@@ -13,6 +13,8 @@ pub struct Space {
     pub name: String,
     pub cover_path: Option<String>,
     pub cover_url: Option<String>,
+    /// Where the cover sits in its frame, as the app saved it (JSON).
+    pub cover_frame: Option<String>,
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
@@ -223,6 +225,7 @@ fn map_space_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Space> {
         name: row.get(1)?,
         cover_path,
         cover_url,
+        cover_frame: row.get(6)?,
         sort_order: row.get(3)?,
         created_at: row.get(4)?,
         updated_at: row.get(5)?,
@@ -470,6 +473,9 @@ impl Database {
             ",
         )
         .map_err(|e| format!("Failed to initialize schema: {}", e))?;
+
+        // How a space's cover is moved and zoomed.
+        ensure_column(conn, "spaces", "cover_frame", "cover_frame TEXT")?;
 
         // Day planner blocks live next to each day's journal page.
         ensure_column(
@@ -738,7 +744,7 @@ impl Database {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, name, cover_path, sort_order, created_at, updated_at
+                "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame
                  FROM spaces
                  ORDER BY sort_order ASC, created_at ASC",
             )
@@ -753,7 +759,7 @@ impl Database {
     pub fn get_space(&self, id: &str) -> Result<Space, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.query_row(
-            "SELECT id, name, cover_path, sort_order, created_at, updated_at FROM spaces WHERE id = ?1",
+            "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame FROM spaces WHERE id = ?1",
             params![id],
             map_space_row,
         )
@@ -790,76 +796,56 @@ impl Database {
             name: trimmed.to_string(),
             cover_url: cover_path.as_deref().map(media_url),
             cover_path,
+            cover_frame: None,
             sort_order,
             created_at: now.clone(),
             updated_at: now,
         })
     }
 
-    pub fn rename_space(&self, id: &str, name: &str) -> Result<Space, String> {
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
+    /// Creates a space, or changes one. Returns the cover file it no longer uses.
+    pub fn save_space(
+        &self,
+        id: Option<&str>,
+        name: &str,
+        cover_path: Option<String>,
+        cover_frame: Option<String>,
+    ) -> Result<(Space, Option<String>), String> {
+        let name = name.trim();
+        if name.is_empty() {
             return Err("Space name cannot be empty".to_string());
         }
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let now = now_iso();
-        let updated = conn
-            .execute(
-                "UPDATE spaces SET name = ?1, updated_at = ?2 WHERE id = ?3",
-                params![trimmed, now, id],
-            )
-            .map_err(|e| e.to_string())?;
-        if updated == 0 {
-            return Err(format!("Space not found: {}", id));
+        // Without a cover there is nothing to frame.
+        let cover_frame = cover_frame.filter(|_| cover_path.is_some());
+        if let Some(frame) = &cover_frame {
+            let is_object = serde_json::from_str::<serde_json::Value>(frame).is_ok_and(|value| value.is_object());
+            if frame.len() > 200 || !is_object {
+                return Err("The cover's position could not be saved.".to_string());
+            }
         }
+        let (id, replaced) = match id {
+            Some(id) => (id.to_string(), self.get_space(id)?.cover_path),
+            None => (self.create_space(name, None)?.id, None),
+        };
+        let replaced = replaced.filter(|old| Some(old) != cover_path.as_ref());
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE spaces SET name = ?1, cover_path = ?2, cover_frame = ?3, updated_at = ?4 WHERE id = ?5",
+            params![name, cover_path, cover_frame, now_iso(), id],
+        )
+        .map_err(|e| format!("Failed to save space: {}", e))?;
         drop(conn);
-        self.get_space(id)
+        Ok((self.get_space(&id)?, replaced))
     }
 
-    pub fn set_space_cover(
-        &self,
-        id: &str,
-        new_cover_path: String,
-    ) -> Result<(Space, Option<String>), String> {
+    /// Every file that is some space's cover.
+    pub fn covers_in_use(&self) -> Result<Vec<String>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let old_cover: Option<String> = conn
-            .query_row(
-                "SELECT cover_path FROM spaces WHERE id = ?1",
-                params![id],
-                |row| row.get(0),
-            )
-            .map_err(|e| format!("Space not found: {}", e))?;
-
-        let now = now_iso();
-        conn.execute(
-            "UPDATE spaces SET cover_path = ?1, updated_at = ?2 WHERE id = ?3",
-            params![new_cover_path, now, id],
-        )
-        .map_err(|e| e.to_string())?;
-        drop(conn);
-        let space = self.get_space(id)?;
-        Ok((space, old_cover))
-    }
-
-    pub fn clear_space_cover(&self, id: &str) -> Result<(Space, Option<String>), String> {
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let old_cover: Option<String> = conn
-            .query_row(
-                "SELECT cover_path FROM spaces WHERE id = ?1",
-                params![id],
-                |row| row.get(0),
-            )
-            .map_err(|e| format!("Space not found: {}", e))?;
-
-        let now = now_iso();
-        conn.execute(
-            "UPDATE spaces SET cover_path = NULL, updated_at = ?1 WHERE id = ?2",
-            params![now, id],
-        )
-        .map_err(|e| e.to_string())?;
-        drop(conn);
-        let space = self.get_space(id)?;
-        Ok((space, old_cover))
+        let mut stmt = conn
+            .prepare("SELECT cover_path FROM spaces WHERE cover_path IS NOT NULL")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |row| row.get(0)).map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
     pub fn delete_space(&self, id: &str) -> Result<Option<String>, String> {
@@ -2407,6 +2393,29 @@ mod tests {
     }
 
     #[test]
+    fn a_space_keeps_its_cover_and_framing_until_they_are_changed() {
+        let db = Database::open_in_memory().unwrap();
+        let frame = Some(r#"{"x":10,"y":50,"zoom":2,"fit":"fill"}"#.to_string());
+        let (space, replaced) = db.save_space(None, "  Trips ", Some("cover-a.gif".into()), frame.clone()).unwrap();
+        assert_eq!((space.name.as_str(), replaced), ("Trips", None));
+        assert_eq!(space.cover_frame, frame);
+        // The same cover with new framing replaces no file.
+        let (space, replaced) = db.save_space(Some(&space.id), "Journeys", Some("cover-a.gif".into()), None).unwrap();
+        assert_eq!((space.name.as_str(), replaced, space.cover_frame.clone()), ("Journeys", None, None));
+        let (space, replaced) = db.save_space(Some(&space.id), "Journeys", Some("cover-b.mp4".into()), frame.clone()).unwrap();
+        assert_eq!(replaced.as_deref(), Some("cover-a.gif"));
+        assert_eq!(db.get_space(&space.id).unwrap().cover_frame, frame);
+        assert_eq!(db.covers_in_use().unwrap(), vec!["cover-b.mp4".to_string()]);
+        // Without a cover there is nothing to frame.
+        let (space, replaced) = db.save_space(Some(&space.id), "Journeys", None, frame).unwrap();
+        assert_eq!(replaced.as_deref(), Some("cover-b.mp4"));
+        assert!(space.cover_url.is_none() && space.cover_frame.is_none());
+        assert!(db.save_space(Some("missing"), "X", None, None).is_err());
+        assert!(db.save_space(None, "   ", None, None).is_err());
+        assert!(db.save_space(None, "Big", Some("cover-c.png".into()), Some("x".repeat(500))).is_err());
+    }
+
+    #[test]
     fn crud_spaces_folders_and_notes() {
         let db = Database::open_in_memory().unwrap();
 
@@ -2417,10 +2426,8 @@ mod tests {
             Some("http://folio-media.localhost/cover1.png")
         );
 
-        let work = db.rename_space(&work.id, "Studio").unwrap();
+        let (work, old_cover) = db.save_space(Some(&work.id), "Studio", None, None).unwrap();
         assert_eq!(work.name, "Studio");
-
-        let (work, old_cover) = db.clear_space_cover(&work.id).unwrap();
         assert_eq!(old_cover.as_deref(), Some("cover1.png"));
         assert!(work.cover_path.is_none());
         assert!(work.cover_url.is_none());
