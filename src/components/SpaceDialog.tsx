@@ -3,9 +3,11 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { discardCover, pickCoverFile, stageCoverFile } from "../lib/api";
 import { clipboardCover, DEFAULT_FRAME, parseFrame, serializeFrame, type CoverFrame } from "../lib/coverFrame";
+import { readPainting, type Painting } from "../lib/paintings";
 import type { ImportedMedia, Space, SpaceDraft } from "../types";
 import { CoverEditor } from "./CoverEditor";
 import { ModalDialog } from "./ModalDialog";
+import { PaintingShelf } from "./PaintingShelf";
 import { reason, stagePasted } from "./coverStaging";
 import "../styles/space-dialog.css";
 
@@ -27,6 +29,7 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [dropping, setDropping] = useState(false);
+  const [painting, setPainting] = useState<string | null>(null);
   // Covers copied in while this box is open. Whatever is not saved is thrown away.
   const staged = useRef(new Set<string>());
   const request = useRef(0);
@@ -46,7 +49,11 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
     return () => { open.current = false; };
   }, []);
 
-  const add = useCallback(async (copy: () => Promise<ImportedMedia | null>) => {
+  const add = useCallback(async (
+    copy: () => Promise<ImportedMedia | null>,
+    startFrame: CoverFrame = DEFAULT_FRAME,
+    fromPainting: string | null = null,
+  ) => {
     const mine = ++request.current;
     setError("");
     setBusy(true);
@@ -61,7 +68,8 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
       staged.current.add(media.media_path);
       discardAllBut(media.media_path);
       setCover({ path: media.media_path, url: media.media_url });
-      setFrame(DEFAULT_FRAME);
+      setFrame(startFrame);
+      setPainting(fromPainting);
     } catch (problem) {
       if (open.current && mine === request.current) setError(reason(problem));
     } finally {
@@ -73,6 +81,12 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
     const path = await pickCoverFile();
     return path ? stageCoverFile(path) : null;
   });
+
+  const choosePainting = (picked: Painting) => void add(
+    async () => stagePasted({ kind: "file", file: await readPainting(picked) }),
+    picked.frame,
+    picked.id,
+  );
 
   const paste = (event: ClipboardEvent<HTMLDivElement>) => {
     const data = event.clipboardData;
@@ -151,9 +165,10 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
           busy={busy}
           dropping={dropping}
           onChoose={choose}
-          onRemove={() => { discardAllBut(null); setCover(null); setFrame(DEFAULT_FRAME); setError(""); }}
+          onRemove={() => { discardAllBut(null); setCover(null); setFrame(DEFAULT_FRAME); setPainting(null); setError(""); }}
         />
         {error ? <p className="cover-note" role="alert" data-testid="space-error">{error}</p> : null}
+        <PaintingShelf chosen={painting} onChoose={choosePainting} />
         <form id="space-form" onSubmit={save}>
           <input
             className="space-name"

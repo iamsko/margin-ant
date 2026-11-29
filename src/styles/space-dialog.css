@@ -19,7 +19,7 @@ dialog.folio-dialog:has(.space-editor) {
 .cover-stage {
   position: relative;
   align-self: center;
-  width: min(100%, 340px, calc(100dvh - 304px));
+  width: min(100%, 340px, calc(100dvh - 364px));
   aspect-ratio: 1 / 1;
   flex-shrink: 0;
   overflow: hidden;
@@ -241,6 +241,50 @@ dialog.folio-dialog:has(.space-editor) {
   color: var(--danger);
   font-size: 13px;
   line-height: 1.45;
+}
+
+/* Ten paintings in one row, each already a square cover. */
+.painting-shelf {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.painting-shelf button {
+  aspect-ratio: 1 / 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-list);
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out);
+}
+
+.painting-shelf img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.painting-shelf button:hover {
+  transform: translateY(-2px);
+}
+
+.painting-shelf button:active {
+  transform: scale(0.94);
+}
+
+.painting-shelf button:focus-visible,
+.painting-shelf button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .painting-shelf button { transition: none; }
 }
 
 /* The name is set in the same face the list uses for it. */
