@@ -26,7 +26,7 @@ async function onClose(event: CloseRequestedEvent) {
   try {
     if (await flushEditors()) return;
     const choice = await message("Your latest changes could not be saved. You can keep editing and try saving again.", {
-      title: "Close sko?", kind: "warning",
+      title: "Close Margin Ant?", kind: "warning",
       buttons: { yes: "Retry save", no: "Close without saving", cancel: "Keep editing" },
     });
     if (choice === "Close without saving") return;

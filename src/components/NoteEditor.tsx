@@ -17,11 +17,9 @@ import {
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
-import Highlight from "@tiptap/extension-highlight";
 import Typography from "@tiptap/extension-typography";
 import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
-import TaskItem from "@tiptap/extension-task-item";
 import Link from "@tiptap/extension-link";
 import Table from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
@@ -41,7 +39,6 @@ import {
   Heading1,
   Heading2,
   Heading3,
-  Highlighter,
   History,
   ImagePlus,
   Info,
@@ -81,6 +78,11 @@ import { CalloutBlock } from "../extensions/CalloutBlock";
 import { CodeBlockStyled } from "../extensions/CodeBlockStyled";
 import { LinkCard } from "../extensions/LinkCard";
 import { ResizableImage } from "../extensions/ResizableImage";
+import { ReadableHighlight } from "../extensions/ReadableHighlight";
+import { ChecklistItem } from "../extensions/ChecklistItem";
+import { HighlighterIcon } from "./HighlighterIcon";
+import { DEFAULT_HIGHLIGHT, HIGHLIGHT_SWATCHES } from "../lib/highlight";
+import { isOwnTitle, savedTitle } from "../lib/noteTitle";
 import { createSlashCommandExtension } from "../extensions/SlashCommand";
 import { createWikiLinkExtension } from "../extensions/WikiLink";
 import type {
@@ -123,13 +125,7 @@ interface NoteEditorProps {
 
 type SaveStatus = "saved" | "saving" | "dirty" | "error";
 
-const HIGHLIGHT_SWATCHES = [
-  { name: "Warm Yellow", color: "#FEF08A" },
-  { name: "Sage", color: "#DCFCE7" },
-  { name: "Sky", color: "#DBEAFE" },
-  { name: "Blush", color: "#FCE7F3" },
-  { name: "Peach", color: "#FFEDD5" },
-] as const;
+const HIGHLIGHT_KEY = "folio.highlight-colour";
 
 function parseInitialContent(note: Note): Record<string, unknown> | string {
   if (note.content_json) {
@@ -206,6 +202,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     const [backlinks, setBacklinks] = useState<BacklinkItem[]>([]);
     const [backlinksExpanded, setBacklinksExpanded] = useState(true);
     const [toolbarTick, setToolbarTick] = useState(0);
+    const [highlightColour, setHighlightColour] = useState(() => localStorage.getItem(HIGHLIGHT_KEY) || DEFAULT_HIGHLIGHT);
 
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const mdTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -247,7 +244,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
         CodeBlockStyled,
         InlineTags,
         Underline,
-        Highlight.configure({
+        ReadableHighlight.configure({
           multicolor: true,
         }),
         Typography,
@@ -255,7 +252,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           placeholder: "Start writing, or type / for blocks and [[ to link notes…",
         }),
         TaskList,
-        TaskItem.configure({
+        ChecklistItem.configure({
           nested: true,
         }),
         Link.configure({
@@ -360,7 +357,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       const tags = [...new Set([...manualTagsRef.current, ...extractTags(md)])];
 
       const payload: UpdateNotePayload = {
-        title: titleRef.current.trim() || "Untitled Note",
+        title: savedTitle(titleRef.current),
         content_json: JSON.stringify(editor.getJSON()),
         content_html: html,
         content_text: text,
@@ -463,7 +460,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     // Sync external title rename for the same note
     useEffect(() => {
       if (!note) return;
-      if (!isDirtyRef.current && note.title !== titleRef.current) {
+      if (!isDirtyRef.current && !isOwnTitle(note.title, titleRef.current)) {
         setTitle(note.title);
         titleRef.current = note.title;
       }
@@ -523,6 +520,18 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       return () => window.removeEventListener("beforeunload", handleBeforeUnload);
     }, [performSave]);
 
+    const applyHighlight = (colour: string) => {
+      if (!editor) return;
+      setHighlightColour(colour);
+      localStorage.setItem(HIGHLIGHT_KEY, colour);
+      if (highlightInSource()) {
+        if (colour === DEFAULT_HIGHLIGHT) insertMarkdownSnippet("==", "==", "highlighted");
+        else insertMarkdownSnippet(`<mark data-color="${colour}">`, "</mark>", "highlighted");
+      } else {
+        editor.chain().focus().setHighlight({ color: colour }).run();
+      }
+    };
+
     const openLinkModal = useCallback(() => {
       if (!editor) return;
       const previousUrl =
@@ -540,7 +549,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
         const imported = await importImageFromPath(path);
         editor.chain().focus().setImage({ src: imported.media_url }).run();
       } catch (err) {
-        if (fileInputRef.current) {
+        // The app answers with text when it refuses a file; only a missing file dialog needs the fallback.
+        if (typeof err === "string") {
+          onError(err);
+        } else if (fileInputRef.current) {
           fileInputRef.current.click();
         } else {
           onError(err instanceof Error ? err.message : "Failed to insert image");
@@ -1134,7 +1146,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                     onClick={() => setHighlightMenuOpen((prev) => !prev)}
                     data-testid="toolbar-highlight"
                   >
-                    <Highlighter size={15} />
+                    <HighlighterIcon colour={(editor.getAttributes("highlight").color as string | undefined) || highlightColour} />
                   </button>
 
                   {highlightMenuOpen ? (
@@ -1153,21 +1165,21 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                           aria-label={`Highlight ${swatch.name}`}
                           onMouseDown={keepFocusOnMouseDown}
                           onClick={() => {
-                            if (highlightInSource()) {
-                              if (swatch === HIGHLIGHT_SWATCHES[0]) insertMarkdownSnippet("==", "==", "highlighted");
-                              else insertMarkdownSnippet(`<mark data-color="${swatch.color}">`, "</mark>", "highlighted");
-                            } else {
-                              editor
-                                .chain()
-                                .focus()
-                                .setHighlight({ color: swatch.color })
-                                .run();
-                            }
+                            applyHighlight(swatch.color);
                             setHighlightMenuOpen(false);
                           }}
                           data-testid={`highlight-swatch-${swatch.name.toLowerCase().replace(/\s+/g, "-")}`}
                         />
                       ))}
+                      <label className="highlight-custom" title="Pick any colour">
+                        <input
+                          type="color"
+                          value={/^#[0-9a-f]{6}$/i.test(highlightColour) ? highlightColour : DEFAULT_HIGHLIGHT}
+                          onChange={(e) => applyHighlight(e.target.value)}
+                          data-testid="highlight-custom-colour"
+                        />
+                        <span>Any colour</span>
+                      </label>
                       <button
                         type="button"
                         className="highlight-clear-btn"
@@ -1434,6 +1446,51 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                   data-testid="table-delete-col"
                 >
                   -Col
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().addRowBefore().run()}
+                  data-testid="table-row-above"
+                >
+                  Row above
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().addColumnBefore().run()}
+                  data-testid="table-col-left"
+                >
+                  Column left
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().toggleHeaderRow().run()}
+                  data-testid="table-header-row"
+                >
+                  Header row
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().toggleHeaderColumn().run()}
+                  data-testid="table-header-col"
+                >
+                  Header column
+                </button>
+                <button
+                  type="button"
+                  className="table-ctrl-btn"
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={() => editor.chain().focus().mergeOrSplit().run()}
+                  data-testid="table-merge"
+                >
+                  Merge or split
                 </button>
                 <button
                   type="button"

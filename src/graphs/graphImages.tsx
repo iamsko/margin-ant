@@ -1,3 +1,4 @@
+import { mediaSrc } from "../lib/mediaSrc";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -22,7 +23,7 @@ async function loadImage(source: File | string): Promise<CanvasImage> {
       : `data:${source.type || "image/png"};base64,${bytes}`;
   }
   const img = new Image();
-  img.src = src;
+  img.src = mediaSrc(src);
   await img.decode();
   const scale = Math.min(1, 360/img.naturalWidth, 280/img.naturalHeight);
   return {src,text,width:Math.max(1,Math.round(img.naturalWidth*scale)),height:Math.max(1,Math.round(img.naturalHeight*scale))};

@@ -11,6 +11,7 @@ import {
 } from "../lib/updater";
 import "../styles/settings.css";
 import "../styles/updater.css";
+import { applyGlassSolid, glassSolid } from "../lib/glass";
 
 export type RoomMod = "reading" | "diary" | "second-brain";
 const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
@@ -24,6 +25,7 @@ export function SettingsPage(props: Props) {
   const [section,setSection] = useState<typeof sections[number]["name"]>("Mods");
   const update = useSyncExternalStore(subscribeUpdateStore, getUpdateSnapshot);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [solid,setSolid] = useState(glassSolid);
   useEffect(() => { heading.current?.focus(); }, []);
   return <div className="folio-settings">
     <header className="library-bar"><div className="library-bar-inner"><button className="library-back" onClick={props.onBack}><ArrowLeft size={15}/> Back to {props.roomName}</button></div></header>
@@ -61,21 +63,26 @@ export function SettingsPage(props: Props) {
               <input type="radio" name="folio-theme" aria-label={name+" theme"} checked={props.theme===id} onChange={()=>props.onSetTheme(id)}/>
             </label>)}
           </fieldset>
+          {props.theme === "glass" && <label className="fs-glass">
+            <span><strong>How solid</strong><small>Slide right to hide more of what is behind the window.</small></span>
+            <input type="range" min={0} max={90} step={5} value={solid} data-testid="glass-solid"
+              onChange={(e) => { const next = Number(e.target.value); setSolid(next); applyGlassSolid(next); }} />
+          </label>}
         </>:section==="Vault"?<>
           <p className="fs-intro">Manage the local files and backups for your workspace.</p>
           <div className="fs-vault">{[{title:"Open vault folder",text:"View your workspace files in Explorer.",Icon:FolderOpen,action:props.onOpenVaultFolder},{title:"Back up vault",text:"Export a backup to a location you choose.",Icon:Archive,action:props.onBackupVault},{title:"Restore backup",text:"Choose a backup to restore your workspace.",Icon:RotateCcw,action:props.onRestoreVault}].map(({title,text,Icon,action})=><button key={title} onClick={action}><Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span></button>)}</div>
         </>:<>
-          <p className="fs-intro">sko checks GitHub Releases for new published versions and notifies you when an update is ready.</p>
+          <p className="fs-intro">Margin Ant checks marginant.com for new versions and tells you when one is ready.</p>
           <div className="fs-updates-card">
             <div className="fs-updates-row">
               <div className="fs-updates-version">
-                <strong>sko {update.info?.currentVersion || APP_VERSION}</strong>
+                <strong>Margin Ant {update.info?.currentVersion || APP_VERSION}</strong>
                 <small>
                   {update.status === "checking"
-                    ? "Checking GitHub Releases…"
+                    ? "Checking marginant.com…"
                     : update.statusMessage
                       ? update.statusMessage
-                      : "Release channel · github.com/iamsko/sko/releases"}
+                      : "Updates come from marginant.com"}
                 </small>
               </div>
               <div className="fs-updates-buttons">
@@ -94,7 +101,7 @@ export function SettingsPage(props: Props) {
                   className="fs-update-btn-secondary"
                   onClick={() => void openReleasesPage(update.info?.releaseUrl)}
                 >
-                  <span>GitHub Releases</span>
+                  <span>Download page</span>
                   <ExternalLink size={13} />
                 </button>
               </div>
@@ -102,7 +109,7 @@ export function SettingsPage(props: Props) {
 
             {update.info?.updateAvailable && (
               <div className="fs-updates-available" role="status">
-                <h3>Update available: sko {update.info.latestVersion || update.info.tagName}</h3>
+                <h3>Update available: Margin Ant {update.info.latestVersion || update.info.tagName}</h3>
                 {update.info.releaseNotes && <p>{update.info.releaseNotes}</p>}
                 {update.progress && (
                   <progress

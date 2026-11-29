@@ -314,7 +314,7 @@ export async function pickImageFile(): Promise<string | null> {
     filters: [
       {
         name: "Images",
-        extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp"],
+        extensions: ["png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif"],
       },
     ],
   });

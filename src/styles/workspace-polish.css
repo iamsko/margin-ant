@@ -877,7 +877,7 @@ html[data-theme="dark"] .space-card-active-pill {
 .link-preview-note-body mark,
 .ref-note-html mark {
   border-radius: 3px;
-  padding: 0.04em 0.14em;
+  padding: 0.04em 0;
 }
 
 html[data-theme="dark"] .link-preview-note-body mark,

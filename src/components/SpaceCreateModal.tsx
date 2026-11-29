@@ -117,6 +117,7 @@ export function SpaceCreateModal({
               Choose Image
             </button>
           </div>
+          <span className="cover-picker-types">PNG, JPG, GIF, WebP, BMP or AVIF.</span>
         </div>
       </form>
     </ModalDialog>

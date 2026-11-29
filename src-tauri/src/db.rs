@@ -600,7 +600,7 @@ impl Database {
                         "content": [
                             {
                                 "type": "text",
-                                "text": "sko is your calm, local-first Markdown workspace for organizing ideas into visual Spaces, structured Folders, and rich Notes."
+                                "text": "Margin Ant is your calm, local-first Markdown workspace for organizing ideas into visual Spaces, structured Folders, and rich Notes."
                             }
                         ]
                     },
@@ -639,11 +639,11 @@ impl Database {
             })
             .to_string();
 
-            let welcome_html = "<p>sko is your calm, local-first Markdown workspace for organizing ideas into visual Spaces, structured Folders, and rich Notes.</p><h2>Quick tips</h2><ul><li><p>Create Spaces with custom cover images to separate areas of your life or work.</p></li><li><p>Switch seamlessly between Rich, Markdown, and Split modes — every note mirrors cleanly to real .md files on disk.</p></li><li><p>Use / slash commands, [[Wiki-Links]], #tags, precision diagrams, callouts, and inline images.</p></li></ul>";
+            let welcome_html = "<p>Margin Ant is your calm, local-first Markdown workspace for organizing ideas into visual Spaces, structured Folders, and rich Notes.</p><h2>Quick tips</h2><ul><li><p>Create Spaces with custom cover images to separate areas of your life or work.</p></li><li><p>Switch seamlessly between Rich, Markdown, and Split modes — every note mirrors cleanly to real .md files on disk.</p></li><li><p>Use / slash commands, [[Wiki-Links]], #tags, precision diagrams, callouts, and inline images.</p></li></ul>";
 
-            let welcome_md = "sko is your calm, local-first Markdown workspace for organizing ideas into visual Spaces, structured Folders, and rich Notes.\n\n## Quick tips\n\n- Create Spaces with custom cover images to separate areas of your life or work.\n- Switch seamlessly between Rich, Markdown, and Split modes — every note mirrors cleanly to real .md files on disk.\n- Use / slash commands, [[Wiki-Links]], #tags, precision diagrams, callouts, and inline images.";
+            let welcome_md = "Margin Ant is your calm, local-first Markdown workspace for organizing ideas into visual Spaces, structured Folders, and rich Notes.\n\n## Quick tips\n\n- Create Spaces with custom cover images to separate areas of your life or work.\n- Switch seamlessly between Rich, Markdown, and Split modes — every note mirrors cleanly to real .md files on disk.\n- Use / slash commands, [[Wiki-Links]], #tags, precision diagrams, callouts, and inline images.";
 
-            let welcome_text = "sko is your calm, local-first Markdown workspace for organizing ideas into visual Spaces, structured Folders, and rich Notes. Quick tips: Create Spaces with custom cover images to separate areas of your life or work. Switch seamlessly between Rich, Markdown, and Split modes — every note mirrors cleanly to real .md files on disk. Use / slash commands, [[Wiki-Links]], #tags, precision diagrams, callouts, and inline images.";
+            let welcome_text = "Margin Ant is your calm, local-first Markdown workspace for organizing ideas into visual Spaces, structured Folders, and rich Notes. Quick tips: Create Spaces with custom cover images to separate areas of your life or work. Switch seamlessly between Rich, Markdown, and Split modes — every note mirrors cleanly to real .md files on disk. Use / slash commands, [[Wiki-Links]], #tags, precision diagrams, callouts, and inline images.";
 
             conn.execute(
                 "INSERT INTO spaces (id, name, cover_path, sort_order, created_at, updated_at) VALUES (?1, ?2, NULL, 0, ?3, ?3)",
@@ -664,7 +664,7 @@ impl Database {
                     note_id,
                     folder_id,
                     space_id,
-                    "Welcome to sko",
+                    "Welcome to Margin Ant",
                     welcome_json,
                     welcome_html,
                     welcome_text,
@@ -2351,7 +2351,7 @@ mod tests {
 
         let notes = db.list_notes(&folders[0].id).unwrap();
         assert_eq!(notes.len(), 1);
-        assert_eq!(notes[0].title, "Welcome to sko");
+        assert_eq!(notes[0].title, "Welcome to Margin Ant");
         assert_eq!(notes[0].space_name, "Personal");
         assert_eq!(notes[0].folder_name, "General");
 

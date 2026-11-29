@@ -122,6 +122,8 @@ export interface McpServerStatus {
   port: number;
   http_base_url: string;
   stdio_script_path: string;
+  /** Private key agents send with every request. */
+  access_key?: string;
   total_requests: number;
   last_request_at: string | null;
   last_client_name: string | null;

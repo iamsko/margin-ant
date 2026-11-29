@@ -30,6 +30,8 @@ pub struct McpServerStatus {
     pub port: u16,
     pub http_base_url: String,
     pub stdio_script_path: String,
+    /// Needed by every AI agent that connects. Stays on this computer.
+    pub access_key: String,
     pub total_requests: u64,
     pub last_request_at: Option<String>,
     pub last_client_name: Option<String>,
@@ -84,6 +86,47 @@ impl Drop for RunningListener {
 /// Generates the zero-dependency Node.js ESM stdio-to-HTTP MCP bridge script at
 /// `<data_dir>/mcp/folio-brain-mcp.mjs` so stdio-only MCP clients (like Claude Desktop)
 /// connect seamlessly to a single FolioNotes Second Brain.
+/// The private key agents must send. Made once per installation and kept beside the bridge script.
+pub fn load_or_create_access_key(stdio_script_path: &Path) -> Result<String, String> {
+    let file = stdio_script_path.with_file_name("access-key");
+    if let Ok(saved) = fs::read_to_string(&file) {
+        let saved = saved.trim();
+        if saved.len() == 64 && saved.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Ok(saved.to_string());
+        }
+    }
+    // Two random (version 4) identifiers come from the system's secure random source.
+    let key = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("Failed creating MCP folder: {e}"))?;
+    }
+    fs::write(&file, &key).map_err(|e| format!("Failed saving the access key: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&file, fs::Permissions::from_mode(0o600));
+    }
+    Ok(key)
+}
+
+/// Compares in the same time whatever the guess is.
+fn same_key(given: &str, expected: &str) -> bool {
+    given.len() == expected.len()
+        && given.bytes().zip(expected.bytes()).fold(0u8, |wrong, (a, b)| wrong | (a ^ b)) == 0
+}
+
+/// A web page open in a browser must not reach the connection, even by renaming this computer.
+fn from_this_computer(headers: &HashMap<String, String>) -> bool {
+    let local = |host: &str| {
+        let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+        matches!(name, "127.0.0.1" | "localhost")
+    };
+    headers.get("host").is_none_or(|host| local(host))
+        && headers
+            .get("origin")
+            .is_none_or(|origin| origin.strip_prefix("http://").is_some_and(local))
+}
+
 pub fn write_stdio_bridge_script(data_dir: &Path, default_port: u16) -> Result<PathBuf, String> {
     let mcp_dir = data_dir.join("mcp");
     fs::create_dir_all(&mcp_dir)
@@ -95,7 +138,16 @@ pub fn write_stdio_bridge_script(data_dir: &Path, default_port: u16) -> Result<P
 // FolioNotes Second Brain — Zero-Dependency MCP Stdio Bridge
 // Proxies newline-delimited JSON-RPC 2.0 over stdio to FolioNotes' local Streamable HTTP MCP endpoint.
 
+import fs from "node:fs";
 import readline from "node:readline";
+
+// The private key sits beside this file. It is read here so no settings file has to hold it.
+let accessKey = "";
+try {{
+  accessKey = fs.readFileSync(new URL("./access-key", import.meta.url), "utf8").trim();
+}} catch {{
+  // The app answers with an explanation when the key is missing.
+}}
 
 function parseArgs(argv) {{
   let brainId = process.env.FOLIO_BRAIN_ID || "";
@@ -146,6 +198,7 @@ for await (const rawLine of rl) {{
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
         "X-Folio-Brain-Id": brainId,
+        "Authorization": `Bearer ${{accessKey}}`,
       }},
       body: line,
     }});
@@ -325,6 +378,7 @@ impl McpServerHandle {
             port,
             http_base_url: format!("http://127.0.0.1:{}", port),
             stdio_script_path: self.inner.stdio_script_path.to_string_lossy().into_owned(),
+            access_key: load_or_create_access_key(&self.inner.stdio_script_path)?,
             total_requests: cfg.total_requests,
             last_request_at: cfg.last_request_at,
             last_client_name: cfg.last_client_name,
@@ -384,6 +438,7 @@ impl McpServerHandle {
             .timeout(Duration::from_secs(3))
             .build()
             .get(&url)
+            .set("Authorization", &format!("Bearer {}", status.access_key))
             .call();
         let latency_ms = start.elapsed().as_millis() as u64;
 
@@ -562,7 +617,7 @@ fn write_http_response(
     body: &[u8],
 ) -> Result<(), String> {
     let mut header_buf = format!(
-        "HTTP/1.1 {} {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id, Last-Event-Id, X-Folio-Brain-Id\r\nAccess-Control-Expose-Headers: Mcp-Session-Id\r\nConnection: close\r\nContent-Length: {}\r\n",
+        "HTTP/1.1 {} {}\r\nConnection: close\r\nContent-Length: {}\r\n",
         status_code,
         reason,
         body.len()
@@ -663,7 +718,32 @@ fn handle_tcp_connection(mut stream: TcpStream, ctx: &McpSharedContext) -> Resul
         raw_path
     };
 
-    // 1. CORS preflight & Streamable HTTP session DELETE
+    if !from_this_computer(&req.headers) {
+        return write_http_response(&mut stream, 403, "Forbidden", Some("application/json"), &[],
+            b"{\"error\":\"Only programs on this computer may connect.\"}");
+    }
+
+    // Everything except the plain health check needs the private key.
+    if req.method != "OPTIONS" && path != "/health" && path != "/mcp/health" {
+        let key = load_or_create_access_key(&ctx.stdio_script_path)?;
+        let given = req
+            .headers
+            .get("authorization")
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .map(str::to_string)
+            .or_else(|| query_param(query, "key"));
+        if !given.is_some_and(|given| same_key(&given, &key)) {
+            let body = serde_json::to_vec(&jsonrpc_error(
+                Value::Null,
+                -32001,
+                "Missing or wrong access key. Copy the connection settings again from Margin Ant.",
+            ))
+            .unwrap_or_default();
+            return write_http_response(&mut stream, 401, "Unauthorized", Some("application/json"), &[], &body);
+        }
+    }
+
+    // 1. Preflight & Streamable HTTP session DELETE
     if req.method == "OPTIONS" {
         return write_http_response(&mut stream, 204, "No Content", None, &[], &[]);
     }
@@ -1829,6 +1909,55 @@ mod tests {
     }
 
     #[test]
+    fn a_new_installation_has_the_ai_connection_off() {
+        let db = Database::open_in_memory().unwrap();
+        assert!(!db.get_mcp_config().unwrap().enabled);
+    }
+
+    #[test]
+    fn the_access_key_is_made_once_and_kept() {
+        let temp = tempfile::tempdir().unwrap();
+        let script = write_stdio_bridge_script(temp.path(), 38475).unwrap();
+        let first = load_or_create_access_key(&script).unwrap();
+        write_stdio_bridge_script(temp.path(), 38476).unwrap();
+        assert_eq!(load_or_create_access_key(&script).unwrap(), first);
+        assert_eq!(first.len(), 64);
+        assert!(first.bytes().all(|b| b.is_ascii_hexdigit()));
+        let bridge = std::fs::read_to_string(&script).unwrap();
+        assert!(bridge.contains("access-key") && !bridge.contains(&first), "the key is read, not written into the script");
+    }
+
+    #[test]
+    fn the_ai_connection_refuses_requests_without_the_access_key() {
+        let temp = tempfile::tempdir().unwrap();
+        let script = write_stdio_bridge_script(temp.path(), 38475).unwrap();
+        let db = Database::open_in_memory().unwrap();
+        db.set_mcp_enabled_db(true).unwrap();
+        let brain = db.create_second_brain("Locked", "", "#e6c894", true).unwrap();
+        let mcp = McpServerHandle::start_for_test(db, temp.path().join("media"), temp.path().join("vault"), script, 0).unwrap();
+        let status = mcp.status().unwrap();
+        let open = format!("{}/mcp/brain/{}", status.http_base_url, brain.id);
+        let hello = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }).to_string();
+        let code = |request: ureq::Request| match request.set("Content-Type", "application/json").send_string(&hello) {
+            Ok(reply) => {
+                assert!(reply.header("Access-Control-Allow-Origin").is_none(), "web pages must not read answers");
+                reply.status()
+            }
+            Err(ureq::Error::Status(code, _)) => code,
+            Err(error) => panic!("HTTP call failed: {error}"),
+        };
+        let keyed = format!("{open}?key={}", status.access_key);
+
+        assert_eq!(code(ureq::post(&open)), 401);
+        assert_eq!(code(ureq::post(&format!("{open}?key={}", "0".repeat(64)))), 401);
+        assert_eq!(code(ureq::post(&keyed)), 200);
+        assert_eq!(code(ureq::post(&open).set("Authorization", &format!("Bearer {}", status.access_key))), 200);
+        assert_eq!(code(ureq::post(&keyed).set("Origin", "https://evil.example.com")), 403);
+        assert_eq!(code(ureq::post(&keyed).set("Host", "evil.example.com")), 403);
+        assert_eq!(code(ureq::request("GET", &format!("{open}/health"))), 401);
+    }
+
+    #[test]
     fn mcp_streamable_http_end_to_end_and_ai_switch_enforcement() {
         let temp = tempfile::tempdir().unwrap();
         let media_dir = temp.path().join("media");
@@ -1837,6 +1966,7 @@ mod tests {
         assert!(script_path.exists());
 
         let db = Database::open_in_memory().unwrap();
+        db.set_mcp_enabled_db(true).unwrap();
         let brain_a = db
             .create_second_brain("Neuroscience Atlas", "Cortical circuits", "#e6c894", true)
             .unwrap();
@@ -1860,7 +1990,7 @@ mod tests {
             .unwrap();
         let status = mcp.status().unwrap();
         assert!(status.running);
-        let endpoint_a = format!("{}/mcp/brain/{}", status.http_base_url, brain_a.id);
+        let endpoint_a = format!("{}/mcp/brain/{}?key={}", status.http_base_url, brain_a.id, status.access_key);
 
         // 1. Initialize records clientInfo.name and negotiates protocolVersion
         let (code, init_res) = post_jsonrpc(

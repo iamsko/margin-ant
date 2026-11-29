@@ -353,36 +353,6 @@ html[data-theme="glass"] .spaces-library {
   color: var(--library-muted);
 }
 
-.library-sort select {
-  appearance: none;
-  padding: 3px 16px 3px 2px;
-  max-width: 130px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 520;
-  transition: color 160ms var(--library-ease);
-}
-
-.library-sort:hover select {
-  color: var(--library-ink);
-}
-
-.library-sort option {
-  background: var(--library-surface);
-  color: var(--library-ink);
-}
-
-.library-sort svg {
-  position: absolute;
-  pointer-events: none;
-  inset-inline-end: 1px;
-  opacity: 0.72;
-}
-
 /* Folio Index Space Rows */
 .library-rows {
   display: flex;

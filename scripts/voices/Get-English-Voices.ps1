@@ -42,7 +42,7 @@ try {
     }
     else { [IO.File]::Move($archive, $outPath) }
     Write-Host "Ready: $outPath"
-    Write-Host 'In sko, open Read aloud, choose Import voice pack, and select this file.'
+    Write-Host 'In Margin Ant, open Read aloud, choose Import voice pack, and select this file.'
 } finally {
     if ([IO.Path]::GetDirectoryName($stage).TrimEnd('\') -eq $tempRoot.TrimEnd('\') -and [IO.Path]::GetFileName($stage) -ceq "folio-voices-$token") {
         [IO.Directory]::Delete($stage, $true)

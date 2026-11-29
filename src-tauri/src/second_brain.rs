@@ -330,7 +330,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<(), String> {
         );
 
         INSERT OR IGNORE INTO mcp_server_config (id, enabled, port, explicit_port, total_requests, updated_at)
-        VALUES (1, 1, 38475, 0, 0, '2026-01-01T00:00:00Z');
+        VALUES (1, 0, 38475, 0, 0, '2026-01-01T00:00:00Z');
 
         CREATE INDEX IF NOT EXISTS idx_brain_nodes_brain_id ON brain_nodes(brain_id);
         CREATE INDEX IF NOT EXISTS idx_brain_nodes_updated_at ON brain_nodes(brain_id, updated_at DESC);

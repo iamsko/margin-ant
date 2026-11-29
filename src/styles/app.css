@@ -2027,8 +2027,11 @@ dialog.folio-dialog::backdrop {
 
 .folio-prose .ProseMirror mark {
   border-radius: 3px;
-  padding: 0.04em 0.14em;
-  color: inherit;
+  /* No side padding: it opened a gap in the middle of a word. */
+  padding: 0.04em 0;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: #1d1c19;
 }
 
 /* ============================================================================
@@ -3349,3 +3352,82 @@ html[data-theme="glass"] .library-bar{background:rgba(246,251,251,.25);}
 html[data-theme="glass"] .diary-room {background:linear-gradient(160deg,#e7f1f1c7,#687b80a3);}
 html[data-theme="glass"] .gc-canvas {--gc-paper:#e7eff07d;--gc-panel:#f2f7f8e6;--gc-accent:#354e58;--gc-wash:#cad9dc8c;--gc-dot:#85989c;}
 html[data-theme="glass"] .sb-room {--sb-void:#11191dd1;--sb-surface:#202b30db;--sb-surface-elevated:#2c383ee8;--sb-surface-subtle:#172024c9;}
+
+/* Highlights saved by earlier versions asked for the theme's text colour, which dark themes hide. */
+html[data-theme="dark"] mark[style*="color: inherit"] {
+  color: #1d1c19 !important;
+}
+
+.highlight-popover {
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 232px;
+}
+
+.highlight-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.highlight-custom input {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+/* Headings inside a checklist keep the tick box level with the words. */
+.folio-prose .ProseMirror ul[data-type="taskList"] li > div > :is(h1, h2, h3) {
+  margin: 0;
+}
+
+.folio-prose .ProseMirror ul[data-type="taskList"] li:has(> div > h1) > label {
+  margin-top: 0.55em;
+}
+
+.folio-prose .ProseMirror ul[data-type="taskList"] li:has(> div > h2) > label {
+  margin-top: 0.3em;
+}
+
+.cover-picker-types {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+/*
+ * Dragging a text selection into the margins must stop at the text. WebKit (Linux) otherwise
+ * jumps to the first selectable spot, which selects the note from its start.
+ */
+.editor-scroll,
+.sidebar-pane,
+.editor-toolbar {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.editor-scroll :is(input, textarea, .ProseMirror, .ProseMirror *) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Glass: how solid the window is. */
+html[data-theme="glass"] body {
+  background: rgba(236, 243, 244, var(--glass-solid, 0));
+}
+
+/* Table settings wrap onto a second line instead of squeezing their words. */
+.table-controls-bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.table-ctrl-btn {
+  white-space: nowrap;
+}

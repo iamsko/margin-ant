@@ -1,3 +1,4 @@
+import { mediaSrc } from "../lib/mediaSrc";
 import { LibraryRoomSwitch, type LibraryRoom } from "../components/LibraryRoomSwitch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Plus, Type, ImagePlus, MousePointer2, BookOpen, ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
@@ -16,7 +17,7 @@ function MiniSpread({document}:{document?:DiaryDocument}){
     const page=document?.pages[side];
     return <span className="diary-mini-leaf" key={side}>
       {page?.text&&<span className="diary-mini-writing">{page.text.slice(0,90)}</span>}
-      {page?.images.map(image=><img key={image.id} src={image.src} alt="" draggable={false}
+      {page?.images.map(image=><img key={image.id} src={mediaSrc(image.src)} alt="" draggable={false}
         style={{left:image.x/6+"%",top:image.y/8+"%",width:image.width/6+"%",height:image.height/8+"%"}}/>)}
       {!!page?.strokes.length&&<svg viewBox="0 0 600 800" preserveAspectRatio="none">{page.strokes.map(line=>
         <polyline key={line.id} fill="none" stroke={line.color} strokeWidth={Math.max(7,line.width)} points={line.points.map(p=>p.x+","+p.y).join(" ")}/>)}</svg>}
@@ -155,7 +156,7 @@ export function DiaryRoom({onExit,onNavigate,rooms=["spaces","diary"]}:{onExit:(
           aria-label={"Show "+image.label+" on page "+(2*index+side+1)} onClick={async()=>{
             if(!await jump(index))return;
             setTool("select");selectSide(side);
-          }}><img alt="" src={image.src}/></button>)}</nav>}
+          }}><img alt="" src={mediaSrc(image.src)}/></button>)}</nav>}
     </footer>
     {wheel&&<PenWheel point={wheel} width={penWidth} color={color} onColor={setColor} onWidth={setPenWidth} onTool={setTool} onPhoto={()=>photoFile.current?.click()} onClose={closeWheel}/>}
     {!!book.error&&<div className="diary-save-error" role="alert">{book.error}

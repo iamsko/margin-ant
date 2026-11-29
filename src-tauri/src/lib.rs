@@ -281,5 +281,5 @@ pub fn run() {
             updater::install_release_update,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running sko");
+        .expect("error while running Margin Ant");
 }

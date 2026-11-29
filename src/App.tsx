@@ -1,3 +1,4 @@
+import { applyGlassSolid } from "./lib/glass";
 import { confirmRemoval } from "./components/HoldDelete";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { GraphEditor } from "./graphs/SpaceGraphs";
@@ -314,6 +315,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     if (isTauri()) void invoke("set_glass_opacity", { enabled: theme === "glass" }).catch(console.warn);
+    applyGlassSolid();
   }, [theme]);
 
   // Track the window width so panes never squeeze the editor out of view.
@@ -490,7 +492,7 @@ export default function App() {
           showError(
             err instanceof Error
               ? err.message
-              : "Failed to initialize sko"
+              : "Failed to initialize Margin Ant"
           );
           setLoading(false);
         }
@@ -815,7 +817,7 @@ export default function App() {
       showToast("Cover updated");
     } catch (err) {
       showError(
-        err instanceof Error ? err.message : "Failed to update Space cover"
+        typeof err === "string" ? err : err instanceof Error ? err.message : "Failed to update Space cover"
       );
     }
   };
@@ -1502,7 +1504,7 @@ export default function App() {
   );
 
   if (loading) {
-    return <div className="app-loading">Loading sko…</div>;
+    return <div className="app-loading">Loading Margin Ant…</div>;
   }
 
   return (

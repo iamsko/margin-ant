@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import "../styles/library-room-switch.css";
+import { roomStep } from "../lib/roomPull";
 
 export type LibraryRoom = "spaces" | "reading" | "second-brain" | "diary";
 export const ROOM_PREFERENCE = "folio.library.room";
@@ -18,8 +19,10 @@ interface Props {
   room: LibraryRoom;
   rooms: readonly LibraryRoom[];
   onSelect: (room: LibraryRoom, direction: number) => void;
+  /** Opens the place where more rooms are turned on. */
+  onAddRooms?: () => void;
 }
-export function LibraryRoomSwitch({room,rooms,onSelect}:Props) {
+export function LibraryRoomSwitch({room,rooms,onSelect,onAddRooms}:Props) {
   const neighbor = (step:number) => rooms[(rooms.indexOf(room) + step + rooms.length) % rooms.length];
   const start = useRef<{id:number;x:number}|null>(null);
   const [distance,setDistance] = useState(0);
@@ -42,14 +45,15 @@ export function LibraryRoomSwitch({room,rooms,onSelect}:Props) {
     const dx=e.clientX-start.current.x;
     start.current=null;
     setDistance(0);
-    if(!cancel && rooms.length>1 && Math.abs(dx)>=28) {
-      suppressClick.current=true;
+    // A drag that stopped short is neither a switch nor a click.
+    if(!cancel && Math.abs(dx)>8) suppressClick.current=true;
+    const step=roomStep(dx);
+    if(!cancel && rooms.length>1 && step) {
       setOpen(false);
-      const step=dx<0?1:-1;
       onSelect(neighbor(step),step);
     }
   }
-  const preview = Math.abs(distance) >= 28 ? neighbor(distance < 0 ? 1 : -1) : room;
+  const preview = rooms.length>1 && roomStep(distance) ? neighbor(roomStep(distance)) : room;
   return <nav ref={nav} onBlur={e=>{if(e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node))setOpen(false);}} data-title-room={preview} className="folio-dial" aria-label="Room navigation" onKeyDown={e=>{
     if(open){
       if(e.key==="Escape"){
@@ -69,8 +73,8 @@ export function LibraryRoomSwitch({room,rooms,onSelect}:Props) {
     }
     if(e.key==="Escape"){start.current=null;setDistance(0);}
   }}>
-    <button className="dial-name" type="button" data-testid="library-room-switch" ref={trigger} aria-expanded={open} aria-controls={menuId} title="Choose a room, or drag to switch" aria-label={names[room]+". Choose a room"}
-      style={{"--pull":Math.max(-13,Math.min(13,distance/4))+"px"} as CSSProperties}
+    <button className="dial-name" type="button" data-testid="library-room-switch" ref={trigger} aria-expanded={open} aria-controls={menuId} title="Choose a room" aria-label={names[room]+". Choose a room"}
+      style={{"--pull":Math.max(-13,Math.min(13,distance/7))+"px"} as CSSProperties}
       onClick={e=>{
         if(e.detail && suppressClick.current){suppressClick.current=false;return;}
         setOpen(value=>!value);
@@ -89,6 +93,8 @@ export function LibraryRoomSwitch({room,rooms,onSelect}:Props) {
         }}>
         {names[item]}{item===room&&<Check size={15} aria-hidden="true"/>}
       </button>)}
+      {onAddRooms && <button type="button" className="room-add" data-testid="library-room-add"
+        onClick={()=>{setOpen(false);onAddRooms();}}>Add more rooms…</button>}
     </div>
   </nav>;
 }

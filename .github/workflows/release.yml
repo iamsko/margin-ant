@@ -1,0 +1,118 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 builds the app for Windows and Linux and publishes one
+# release holding all three files. marginant.com reads the newest release by itself.
+# Starting it by hand only builds, as a test.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: npx tauri build --no-bundle
+      - name: Name the download
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          for exe in src-tauri/target/release/folio-notes.exe "src-tauri/target/release/Margin Ant.exe"; do
+            if [ -f "$exe" ]; then cp "$exe" out/Margin-Ant-Windows-x64.exe; break; fi
+          done
+          head -c 2 out/Margin-Ant-Windows-x64.exe | grep -q MZ
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system packages
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils libfuse2 \
+            espeak-ng tesseract-ocr libasound2-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - run: npx tauri build --bundles deb,appimage
+        env:
+          NO_STRIP: true
+          APPIMAGE_EXTRACT_AND_RUN: 1
+      - name: Name the downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          appimages=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          debs=(src-tauri/target/release/bundle/deb/*.deb)
+          [ "${#appimages[@]}" -gt 0 ] && [ "${#debs[@]}" -gt 0 ]
+          mkdir -p out
+          cp "${appimages[0]}" out/Margin-Ant-Linux-x64.AppImage
+          chmod +x out/Margin-Ant-Linux-x64.AppImage
+          cp "${debs[0]}" out/Margin-Ant-Linux-x64.deb
+          file -b out/Margin-Ant-Linux-x64.AppImage | grep -q ELF
+          head -c 7 out/Margin-Ant-Linux-x64.deb | grep -q '!<arch>'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: [windows, linux]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must match the app's version
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(ls out | wc -l)" -eq 3
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          # The files are uploaded while the release is still a draft, so it appears complete.
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Margin Ant ${GITHUB_REF_NAME#v}" --generate-notes "${flags[@]}"

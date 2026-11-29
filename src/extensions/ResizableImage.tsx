@@ -1,3 +1,4 @@
+import { mediaSrc } from "../lib/mediaSrc";
 import { confirmRemoval } from "../components/HoldDelete";
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
@@ -334,7 +335,7 @@ function ResizableImageView({
         <div className="folio-image-frame" onClick={selectThisNode}>
           <img
             ref={imgRef}
-            src={src}
+            src={mediaSrc(src)}
             alt={alt}
             style={imgStyle}
             draggable={false}

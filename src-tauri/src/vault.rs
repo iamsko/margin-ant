@@ -480,7 +480,7 @@ pub fn extract_backup_zip(
             [], |r| r.get(0),
         ).map_err(|e| e.to_string())?;
         if integrity != "ok" || !has_notes {
-            return Err("This archive does not contain a valid sko database.".to_string());
+            return Err("This archive does not contain a valid Margin Ant database.".to_string());
         }
         book_catalog(&validation)?
     };

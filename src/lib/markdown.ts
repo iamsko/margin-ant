@@ -15,6 +15,8 @@
  * - Resizable Images: ![alt](src) + optional <!-- folio-img:{...} --> metadata comment
  */
 
+import { highlightStyle } from "./highlight";
+
 const DEFAULT_HIGHLIGHT_COLOR = "#FEF08A";
 
 type CalloutVariantName = "note" | "tip" | "important" | "warning" | "quote";
@@ -239,6 +241,12 @@ function serializeListItem(li: Element, prefix: string, childIndent: string): st
       if (cTag === "P") {
         const pText = serializeInlineChildren(childEl).trim();
         if (pText) textParts.push(pText);
+        return;
+      }
+      const heading = /^H([1-6])$/.exec(cTag);
+      if (heading) {
+        const text = serializeInlineChildren(childEl).trim();
+        textParts.push(`${"#".repeat(Number(heading[1]))} ${text}`);
         return;
       }
 
@@ -639,7 +647,7 @@ function parseInlineFormatting(raw: string): string {
     (_, colorAttr: string | undefined, inner: string) => {
       const color = (colorAttr || DEFAULT_HIGHLIGHT_COLOR).trim();
       return putStash(
-        `<mark data-color="${escapeAttr(color)}" style="background-color: ${escapeAttr(color)}; color: inherit">${parseInlineFormatting(inner)}</mark>`
+        `<mark data-color="${escapeAttr(color)}" style="${escapeAttr(highlightStyle(color))}">${parseInlineFormatting(inner)}</mark>`
       );
     }
   );
@@ -650,7 +658,7 @@ function parseInlineFormatting(raw: string): string {
   // 7. Apply inline Markdown emphasis, strikethrough, and ==highlights==
   s = s.replace(/==([^=\n]+?)==/g, (_, inner: string) =>
     putStash(
-      `<mark data-color="${DEFAULT_HIGHLIGHT_COLOR}" style="background-color: ${DEFAULT_HIGHLIGHT_COLOR}; color: inherit">${inner}</mark>`
+      `<mark data-color="${DEFAULT_HIGHLIGHT_COLOR}" style="${highlightStyle(DEFAULT_HIGHLIGHT_COLOR)}">${inner}</mark>`
     )
   );
   s = s.replace(/\*\*\*([^\n*]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
@@ -880,7 +888,10 @@ function parseListBlock(
     }
 
     // Same level item
-    const itemTextHtml = `<p>${parseInlineFormatting(parsed.text)}</p>`;
+    const itemHeading = listKind === "task" ? /^(#{1,6})\s+(.+)$/.exec(parsed.text) : null;
+    const itemTextHtml = itemHeading
+      ? `<h${itemHeading[1].length}>${parseInlineFormatting(itemHeading[2])}</h${itemHeading[1].length}>`
+      : `<p>${parseInlineFormatting(parsed.text)}</p>`;
     i += 1;
 
     // Collect nested lists under this item

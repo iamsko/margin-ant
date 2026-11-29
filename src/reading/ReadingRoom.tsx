@@ -1,5 +1,6 @@
+import { ThemedSelect } from "../components/ThemedSelect";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, BookPlus, ChevronDown, LibraryBig, Pencil, Search, Star, Upload, X } from "lucide-react";
+import { ArrowRight, BookOpen, BookPlus, LibraryBig, Pencil, Search, Star, Upload, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { BookDetailsDialog } from "./BookDetailsDialog";
@@ -274,11 +275,9 @@ export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
             placeholder="Find a book or author" onChange={e => setFilter(e.target.value)} />
           {filter && <button type="button" aria-label="Clear book search" onClick={() => { setFilter(""); searchInput.current?.focus(); }}><X size={14} /></button>}
         </div>
-        <label className="library-sort"><span className="visually-hidden">Sort books</span>
-          <select value={sort} onChange={e => setSort(e.target.value)}><option value="added">Recently added</option>
-            <option value="opened">Recently opened</option><option value="rating">Highest rated</option>
-            <option value="title">Title A-Z</option><option value="author">Author A-Z</option></select>
-          <ChevronDown size={13} /></label>
+        <div className="library-sort"><ThemedSelect label="Sort books" testId="reading-sort" value={sort} onChange={setSort}
+          options={[{ value: "added", label: "Recently added" }, { value: "opened", label: "Recently opened" },
+            { value: "rating", label: "Highest rated" }, { value: "title", label: "Title A-Z" }, { value: "author", label: "Author A-Z" }]} /></div>
       </div>
       {visible.length ? <ul className="shelf-grid">{visible.map(book => <li key={book.id} className="shelf-row" data-testid={"reading-book-" + book.id}>
         <button type="button" className="shelf-book" disabled={!!openingId} data-testid={"reading-open-" + book.id} data-shelf-open={book.id}

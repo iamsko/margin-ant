@@ -11,9 +11,10 @@ use std::{
 };
 use tauri::{ipc::Channel, AppHandle};
 
-const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/iamsko/sko/releases?per_page=15";
-const GITHUB_RELEASES_HTML: &str = "https://github.com/iamsko/sko/releases";
-const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/iamsko/sko/releases/download/";
+// The code and builds are private, so the app asks the website what is new.
+const RELEASES_API: &str = "https://marginant.com/api/releases";
+const DOWNLOAD_PAGE: &str = "https://marginant.com/download";
+const DOWNLOAD_PREFIX: &str = "https://marginant.com/get/";
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_ASSET_BYTES: u64 = 300 * 1024 * 1024;
 const MIN_ASSET_BYTES: u64 = 4096;
@@ -42,9 +43,9 @@ impl AssetKind {
 
     fn default_filename(self) -> &'static str {
         match self {
-            Self::Exe => "sko-Windows-x64.exe",
-            Self::AppImage => "sko-Linux-x64.AppImage",
-            Self::Deb => "sko-Linux-x64.deb",
+            Self::Exe => "Margin-Ant-Windows-x64.exe",
+            Self::AppImage => "Margin-Ant-Linux-x64.AppImage",
+            Self::Deb => "Margin-Ant-Linux-x64.deb",
         }
     }
 }
@@ -243,12 +244,12 @@ fn parse_sha256_digest(digest: Option<&str>) -> Option<String> {
 pub(crate) fn pick_windows_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
     assets
         .iter()
-        .find(|a| a.name.eq_ignore_ascii_case("sko-Windows-x64.exe"))
+        .find(|a| a.name.eq_ignore_ascii_case("Margin-Ant-Windows-x64.exe"))
         .or_else(|| {
             assets.iter().find(|a| {
                 let lower = a.name.to_ascii_lowercase();
                 lower.ends_with(".exe")
-                    && (lower.contains("win") || lower.contains("x64") || lower.contains("sko"))
+                    && (lower.contains("win") || lower.contains("x64") || lower.contains("margin"))
             })
         })
         .or_else(|| {
@@ -265,7 +266,7 @@ pub(crate) fn pick_linux_asset(
     let exact_appimage = || {
         assets
             .iter()
-            .find(|a| a.name.eq_ignore_ascii_case("sko-Linux-x64.AppImage"))
+            .find(|a| a.name.eq_ignore_ascii_case("Margin-Ant-Linux-x64.AppImage"))
     };
     let any_appimage = || {
         assets
@@ -277,7 +278,7 @@ pub(crate) fn pick_linux_asset(
                         || lower.contains("amd64")
                         || lower.contains("x86_64")
                         || lower.contains("linux")
-                        || lower.contains("sko"))
+                        || lower.contains("margin"))
             })
             .or_else(|| {
                 assets
@@ -288,7 +289,7 @@ pub(crate) fn pick_linux_asset(
     let exact_deb = || {
         assets
             .iter()
-            .find(|a| a.name.eq_ignore_ascii_case("sko-Linux-x64.deb"))
+            .find(|a| a.name.eq_ignore_ascii_case("Margin-Ant-Linux-x64.deb"))
     };
     let any_deb = || {
         assets
@@ -300,7 +301,7 @@ pub(crate) fn pick_linux_asset(
                         || lower.contains("amd64")
                         || lower.contains("x86_64")
                         || lower.contains("linux")
-                        || lower.contains("sko"))
+                        || lower.contains("margin"))
             })
             .or_else(|| {
                 assets
@@ -332,6 +333,69 @@ pub(crate) fn pick_platform_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset
     }
 }
 
+/// Turns the website's answer into releases that hold only this system's files.
+/// An entry without a checksum is skipped, so it can never be installed unverified.
+pub(crate) fn releases_from_website(body: &str, platforms: &[&str]) -> Result<Vec<GitHubRelease>, String> {
+    #[derive(Deserialize)]
+    struct Entry {
+        available: bool,
+        version: Option<String>,
+        size: Option<u64>,
+        sha256: Option<String>,
+    }
+    let list: std::collections::HashMap<String, Entry> = serde_json::from_str(body)
+        .map_err(|_| "marginant.com sent an answer the app could not read.".to_string())?;
+    let mut releases: Vec<GitHubRelease> = Vec::new();
+    for &platform in platforms {
+        let Some(entry) = list.get(platform).filter(|entry| entry.available) else { continue };
+        let (Some(version), Some(size), Some(hash), Ok(kind)) = (
+            entry.version.as_deref(),
+            entry.size,
+            parse_sha256_digest(entry.sha256.as_deref()),
+            validate_download_url(&format!("{DOWNLOAD_PREFIX}{platform}")),
+        ) else {
+            continue;
+        };
+        let tag = format!("v{version}");
+        let asset = GitHubAsset {
+            name: kind.default_filename().to_owned(),
+            browser_download_url: format!("{DOWNLOAD_PREFIX}{platform}"),
+            size,
+            digest: Some(format!("sha256:{hash}")),
+        };
+        match releases.iter_mut().find(|release| release.tag_name == tag) {
+            Some(release) => release.assets.push(asset),
+            None => releases.push(GitHubRelease {
+                tag_name: tag,
+                name: None,
+                body: None,
+                html_url: DOWNLOAD_PAGE.to_owned(),
+                draft: false,
+                prerelease: version.contains('-'),
+                published_at: None,
+                assets: vec![asset],
+            }),
+        }
+    }
+    Ok(releases)
+}
+
+/// The website's names for the downloads this installation can use.
+fn this_systems_platforms() -> &'static [&'static str] {
+    if cfg!(target_os = "windows") {
+        &["windows"]
+    } else if cfg!(target_os = "linux") {
+        if std::env::var_os("APPIMAGE").is_some() { &["appimage"] } else { &["deb"] }
+    } else {
+        &[]
+    }
+}
+
+pub(crate) fn required_checksum(value: Option<&str>) -> Result<String, String> {
+    parse_sha256_digest(value)
+        .ok_or_else(|| "The update has no checksum, so it was not installed. Download it from marginant.com.".to_string())
+}
+
 pub(crate) fn evaluate_releases(
     releases: &[GitHubRelease],
     current_version_str: &str,
@@ -353,7 +417,7 @@ pub(crate) fn evaluate_releases(
             tag_name: None,
             release_name: None,
             release_notes: None,
-            release_url: GITHUB_RELEASES_HTML.to_owned(),
+            release_url: DOWNLOAD_PAGE.to_owned(),
             download_url: None,
             asset_name: None,
             asset_size: None,
@@ -417,15 +481,13 @@ pub fn cleanup_old_executable() {
 }
 
 pub(crate) fn validate_download_url(url: &str) -> Result<AssetKind, String> {
-    let trimmed = url.trim();
-    if !trimmed.starts_with(ALLOWED_DOWNLOAD_PREFIX)
-        || trimmed.len() <= ALLOWED_DOWNLOAD_PREFIX.len()
-        || trimmed.contains(['?', '#', ' ', '\t', '\r', '\n'])
-    {
-        return Err("Update download URL must come from official iamsko/sko GitHub Releases.".into());
+    // Exactly the three download addresses. Nothing else is ever fetched or run.
+    match url.strip_prefix(DOWNLOAD_PREFIX) {
+        Some("windows") => Ok(AssetKind::Exe),
+        Some("appimage") => Ok(AssetKind::AppImage),
+        Some("deb") => Ok(AssetKind::Deb),
+        _ => Err("Update downloads must come from marginant.com.".into()),
     }
-    AssetKind::from_name_or_url(trimmed)
-        .ok_or_else(|| "Update download URL must come from official iamsko/sko GitHub Releases.".into())
 }
 
 pub(crate) fn validate_asset_header(
@@ -502,7 +564,7 @@ fn download_verified_asset(
     progress: &Channel<UpdateProgress>,
 ) -> Result<(), String> {
     let _ = progress.send(UpdateProgress {
-        stage: "Connecting to GitHub Releases…".into(),
+        stage: "Connecting to marginant.com…".into(),
         received: 0,
         total: expected_size.unwrap_or(0),
     });
@@ -510,14 +572,15 @@ fn download_verified_asset(
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(20))
         .timeout_read(Duration::from_secs(180))
+        .https_only(true)
         .build();
 
     let response = agent
         .get(url)
         .set("Accept-Encoding", "identity")
-        .set("User-Agent", &format!("sko/{CURRENT_VERSION}"))
+        .set("User-Agent", &format!("margin-ant/{CURRENT_VERSION}"))
         .call()
-        .map_err(|_| "Could not download the update from GitHub Releases. Check your internet connection and try again.".to_string())?;
+        .map_err(|_| "Could not download the update from marginant.com. Check your internet connection and try again.".to_string())?;
 
     let content_length = response
         .header("Content-Length")
@@ -623,21 +686,20 @@ pub async fn check_for_updates() -> Result<ReleaseUpdateCheck, String> {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(12))
             .timeout_read(Duration::from_secs(15))
+            .https_only(true)
             .build();
 
         let response = agent
-            .get(GITHUB_RELEASES_API)
-            .set("Accept", "application/vnd.github+json")
-            .set("X-GitHub-Api-Version", "2022-11-28")
-            .set("User-Agent", &format!("sko/{CURRENT_VERSION}"))
+            .get(RELEASES_API)
+            .set("Accept", "application/json")
+            .set("User-Agent", &format!("margin-ant/{CURRENT_VERSION}"))
             .call()
-            .map_err(|_| "Could not reach GitHub Releases right now.".to_string())?;
+            .map_err(|_| "Could not reach marginant.com right now.".to_string())?;
 
         let body = response
             .into_string()
-            .map_err(|_| "Could not read GitHub Releases response.".to_string())?;
-        let releases: Vec<GitHubRelease> = serde_json::from_str(&body)
-            .map_err(|_| "Unexpected response format from GitHub Releases.".to_string())?;
+            .map_err(|_| "Could not read the answer from marginant.com.".to_string())?;
+        let releases = releases_from_website(&body, this_systems_platforms())?;
 
         evaluate_releases(&releases, CURRENT_VERSION)
     })
@@ -655,7 +717,7 @@ pub async fn install_release_update(
     progress: Channel<UpdateProgress>,
 ) -> Result<InstallUpdateResult, String> {
     let kind = validate_download_url(&download_url)?;
-    let expected_hash_clean = parse_sha256_digest(expected_sha256.as_deref());
+    let expected_hash_clean = Some(required_checksum(expected_sha256.as_deref())?);
     let app_for_exit = app.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -698,7 +760,7 @@ pub async fn install_release_update(
                                     return Ok(InstallUpdateResult {
                                         restarted: true,
                                         saved_path: None,
-                                        message: "Update installed. Restarting sko…".into(),
+                                        message: "Update installed. Restarting Margin Ant…".into(),
                                     });
                                 } else {
                                     // Restore previous binary if spawning unexpectedly failed
@@ -717,8 +779,8 @@ pub async fn install_release_update(
 
             // Fallback when running from a write-protected folder (e.g., Program Files): save into Downloads.
             let downloads = user_downloads_dir().ok_or_else(|| {
-                let _ = links::open_external_url(GITHUB_RELEASES_HTML);
-                "Opened GitHub Releases in your browser to download the update.".to_string()
+                let _ = links::open_external_url(DOWNLOAD_PAGE);
+                "Opened marginant.com in your browser to download the update.".to_string()
             })?;
             let safe_filename = sanitize_download_filename(asset_name.as_deref(), kind);
             let saved_dest = downloads.join(safe_filename);
@@ -800,7 +862,7 @@ pub async fn install_release_update(
                                         return Ok(InstallUpdateResult {
                                             restarted: true,
                                             saved_path: None,
-                                            message: "Update installed. Restarting sko…".into(),
+                                            message: "Update installed. Restarting Margin Ant…".into(),
                                         });
                                     } else if had_backup {
                                         let _ = fs::rename(&old_backup, &appimage_path);
@@ -816,8 +878,8 @@ pub async fn install_release_update(
             }
 
             let downloads = user_downloads_dir().ok_or_else(|| {
-                let _ = links::open_external_url(GITHUB_RELEASES_HTML);
-                "Opened GitHub Releases in your browser to download the update.".to_string()
+                let _ = links::open_external_url(DOWNLOAD_PAGE);
+                "Opened marginant.com in your browser to download the update.".to_string()
             })?;
             let safe_filename = sanitize_download_filename(asset_name.as_deref(), kind);
             let saved_dest = downloads.join(safe_filename);
@@ -855,8 +917,8 @@ pub async fn install_release_update(
                 &progress,
                 kind,
             );
-            let _ = links::open_external_url(GITHUB_RELEASES_HTML);
-            Err("Opened GitHub Releases in your browser to download the update.".into())
+            let _ = links::open_external_url(DOWNLOAD_PAGE);
+            Err("Opened marginant.com in your browser to download the update.".into())
         }
     })
     .await
@@ -867,12 +929,10 @@ pub async fn install_release_update(
 mod tests {
     use super::*;
 
-    fn make_asset(name: &str, tag: &str) -> GitHubAsset {
+    fn make_asset(name: &str, _tag: &str) -> GitHubAsset {
         GitHubAsset {
             name: name.to_owned(),
-            browser_download_url: format!(
-                "https://github.com/iamsko/sko/releases/download/{tag}/{name}"
-            ),
+            browser_download_url: "https://marginant.com/get/windows".to_owned(),
             size: 24_410_112,
             digest: Some(
                 "sha256:840c320345639ce721d3343426a01fc2e8742368a0874240492fd7ca57da01d1".into(),
@@ -883,16 +943,16 @@ mod tests {
     fn sample_release(tag: &str, draft: bool, prerelease: bool) -> GitHubRelease {
         GitHubRelease {
             tag_name: tag.to_owned(),
-            name: Some(format!("sko {tag}")),
+            name: Some(format!("Margin Ant {tag}")),
             body: Some("Faster notes and bug fixes.".into()),
-            html_url: format!("https://github.com/iamsko/sko/releases/tag/{tag}"),
+            html_url: "https://marginant.com/download".to_owned(),
             draft,
             prerelease,
             published_at: Some("2026-11-28T16:00:00Z".into()),
             assets: vec![
-                make_asset("sko-Windows-x64.exe", tag),
-                make_asset("sko-Linux-x64.AppImage", tag),
-                make_asset("sko-Linux-x64.deb", tag),
+                make_asset("Margin-Ant-Windows-x64.exe", tag),
+                make_asset("Margin-Ant-Linux-x64.AppImage", tag),
+                make_asset("Margin-Ant-Linux-x64.deb", tag),
             ],
         }
     }
@@ -931,9 +991,9 @@ mod tests {
         assert!(res2.update_available);
         assert_eq!(res2.latest_version.as_deref(), Some("0.1.0-beta.2"));
         if cfg!(target_os = "windows") {
-            assert_eq!(res2.asset_name.as_deref(), Some("sko-Windows-x64.exe"));
+            assert_eq!(res2.asset_name.as_deref(), Some("Margin-Ant-Windows-x64.exe"));
         } else if cfg!(target_os = "linux") {
-            assert_eq!(res2.asset_name.as_deref(), Some("sko-Linux-x64.AppImage"));
+            assert_eq!(res2.asset_name.as_deref(), Some("Margin-Ant-Linux-x64.AppImage"));
         }
         assert_eq!(
             res2.asset_sha256.as_deref(),
@@ -953,49 +1013,49 @@ mod tests {
     #[test]
     fn windows_and_linux_asset_selection_priorities() {
         let full_assets = vec![
-            make_asset("sko-Linux-x64.deb", "v0.1.0-beta.2"),
-            make_asset("sko-Windows-x64.exe", "v0.1.0-beta.2"),
-            make_asset("sko-Linux-x64.AppImage", "v0.1.0-beta.2"),
+            make_asset("Margin-Ant-Linux-x64.deb", "v0.1.0-beta.2"),
+            make_asset("Margin-Ant-Windows-x64.exe", "v0.1.0-beta.2"),
+            make_asset("Margin-Ant-Linux-x64.AppImage", "v0.1.0-beta.2"),
         ];
         assert_eq!(
             pick_windows_asset(&full_assets).map(|a| a.name.as_str()),
-            Some("sko-Windows-x64.exe")
+            Some("Margin-Ant-Windows-x64.exe")
         );
         assert_eq!(
             pick_linux_asset(&full_assets, true).map(|a| a.name.as_str()),
-            Some("sko-Linux-x64.AppImage")
+            Some("Margin-Ant-Linux-x64.AppImage")
         );
         assert_eq!(
             pick_linux_asset(&full_assets, false).map(|a| a.name.as_str()),
-            Some("sko-Linux-x64.AppImage")
+            Some("Margin-Ant-Linux-x64.AppImage")
         );
 
         // Fallback .exe on Windows
-        let custom_win = vec![make_asset("sko_0.1.0_x64-setup.exe", "v0.1.0")];
+        let custom_win = vec![make_asset("Margin Ant_0.1.0_x64-setup.exe", "v0.1.0")];
         assert_eq!(
             pick_windows_asset(&custom_win).map(|a| a.name.as_str()),
-            Some("sko_0.1.0_x64-setup.exe")
+            Some("Margin Ant_0.1.0_x64-setup.exe")
         );
 
         // When APPIMAGE env is set vs unset and canonical AppImage name differs
         let mixed_linux = vec![
-            make_asset("sko-Linux-x64.deb", "v0.1.0-beta.2"),
-            make_asset("sko_0.1.0_amd64.AppImage", "v0.1.0-beta.2"),
+            make_asset("Margin-Ant-Linux-x64.deb", "v0.1.0-beta.2"),
+            make_asset("Margin Ant_0.1.0_amd64.AppImage", "v0.1.0-beta.2"),
         ];
         assert_eq!(
             pick_linux_asset(&mixed_linux, true).map(|a| a.name.as_str()),
-            Some("sko_0.1.0_amd64.AppImage")
+            Some("Margin Ant_0.1.0_amd64.AppImage")
         );
         assert_eq!(
             pick_linux_asset(&mixed_linux, false).map(|a| a.name.as_str()),
-            Some("sko-Linux-x64.deb")
+            Some("Margin-Ant-Linux-x64.deb")
         );
 
         // Deb-only release on Linux
-        let deb_only = vec![make_asset("sko-Linux-x64.deb", "v0.1.0-beta.2")];
+        let deb_only = vec![make_asset("Margin-Ant-Linux-x64.deb", "v0.1.0-beta.2")];
         assert_eq!(
             pick_linux_asset(&deb_only, false).map(|a| a.name.as_str()),
-            Some("sko-Linux-x64.deb")
+            Some("Margin-Ant-Linux-x64.deb")
         );
     }
 
@@ -1019,47 +1079,49 @@ mod tests {
     }
 
     #[test]
-    fn download_url_guard_accepts_official_exe_appimage_and_deb_case_insensitively() {
-        assert_eq!(
-            validate_download_url(
-                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Windows-x64.exe"
-            ),
-            Ok(AssetKind::Exe)
-        );
-        assert_eq!(
-            validate_download_url(
-                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.AppImage"
-            ),
-            Ok(AssetKind::AppImage)
-        );
-        assert_eq!(
-            validate_download_url(
-                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-linux-x64.appimage"
-            ),
-            Ok(AssetKind::AppImage)
-        );
-        assert_eq!(
-            validate_download_url(
-                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.deb"
-            ),
-            Ok(AssetKind::Deb)
-        );
-        assert_eq!(
-            validate_download_url(
-                "https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.DEB"
-            ),
-            Ok(AssetKind::Deb)
-        );
+    fn only_the_three_marginant_download_addresses_are_accepted() {
+        assert_eq!(validate_download_url("https://marginant.com/get/windows"), Ok(AssetKind::Exe));
+        assert_eq!(validate_download_url("https://marginant.com/get/appimage"), Ok(AssetKind::AppImage));
+        assert_eq!(validate_download_url("https://marginant.com/get/deb"), Ok(AssetKind::Deb));
+        for refused in [
+            "http://marginant.com/get/windows",
+            "https://marginant.com/get/windows?next=https://evil.example.com",
+            "https://marginant.com/get/../windows",
+            "https://marginant.com.evil.example.com/get/windows",
+            "https://marginant.com/get/mac",
+            "https://github.com/iamsko/sko/releases/download/v0.2.0/Margin-Ant-Windows-x64.exe",
+        ] {
+            assert!(validate_download_url(refused).is_err(), "{refused}");
+        }
+    }
 
-        assert!(validate_download_url("https://evil.example.com/sko-Windows-x64.exe").is_err());
-        assert!(validate_download_url("https://evil.example.com/sko-Linux-x64.AppImage").is_err());
-        assert!(validate_download_url(
-            "https://github.com/iamsko/sko/releases/download/v0.2.0/notes.txt"
-        )
-        .is_err());
-        assert!(validate_download_url(
-            "https://github.com/iamsko/sko/releases/download/v0.2.0/sko-Linux-x64.AppImage?redirect=1"
-        )
-        .is_err());
+    #[test]
+    fn updates_are_read_from_the_website_for_this_system_only() {
+        let hash = "a".repeat(64);
+        let body = format!(
+            r#"{{"windows":{{"available":true,"version":"0.2.0","size":100,"sha256":"{hash}"}},
+                "appimage":{{"available":true,"version":"0.1.9","size":200,"sha256":"{hash}"}},
+                "deb":{{"available":false}}}}"#
+        );
+        let windows = releases_from_website(&body, &["windows"]).unwrap();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].tag_name, "v0.2.0");
+        assert_eq!(windows[0].assets[0].name, "Margin-Ant-Windows-x64.exe");
+        assert_eq!(windows[0].assets[0].browser_download_url, "https://marginant.com/get/windows");
+        assert_eq!(windows[0].assets[0].digest.as_deref(), Some(format!("sha256:{hash}").as_str()));
+
+        let linux = releases_from_website(&body, &["appimage"]).unwrap();
+        assert_eq!(linux[0].tag_name, "v0.1.9");
+        assert!(releases_from_website(&body, &["deb"]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_download_without_a_checksum_is_never_offered_or_installed() {
+        let body = r#"{"windows":{"available":true,"version":"9.0.0","size":100}}"#;
+        assert!(releases_from_website(body, &["windows"]).unwrap().is_empty());
+        assert!(required_checksum(None).is_err());
+        assert!(required_checksum(Some("sha256:1234")).is_err());
+        assert_eq!(required_checksum(Some(&"B".repeat(64))).unwrap(), "b".repeat(64));
+        assert!(releases_from_website("<html>", &["windows"]).is_err());
     }
 }

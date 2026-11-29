@@ -19,7 +19,7 @@ function formatMegabytes(bytes: number): string {
 }
 
 function summarizeReleaseNotes(notes: string | null): string {
-  if (!notes) return "A new release of sko is ready to download and install.";
+  if (!notes) return "A new release of Margin Ant is ready to download and install.";
   const firstMeaningful = notes
     .split(/\r?\n/)
     .map((line) =>
@@ -32,7 +32,7 @@ function summarizeReleaseNotes(notes: string | null): string {
     )
     .find((line) => line.length > 0);
   if (!firstMeaningful) {
-    return "A new release of sko is ready to download and install.";
+    return "A new release of Margin Ant is ready to download and install.";
   }
   return firstMeaningful.length > 130
     ? `${firstMeaningful.slice(0, 130).trimEnd()}…`
@@ -73,7 +73,7 @@ export function UpdateBanner({ onBeforeRestart }: UpdateBannerProps) {
       <div className="sko-update-head">
         <div className="sko-update-title-row">
           <span className="sko-update-pill">New release</span>
-          <strong>sko {versionLabel}</strong>
+          <strong>Margin Ant {versionLabel}</strong>
         </div>
         {!isBusy && (
           <button

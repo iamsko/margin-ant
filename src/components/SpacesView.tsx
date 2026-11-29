@@ -1,3 +1,5 @@
+import { ThemedSelect } from "./ThemedSelect";
+import { mediaSrc } from "../lib/mediaSrc";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -432,7 +434,7 @@ export function SpacesView(props: SpacesViewProps) {
       >
         <div className="library-frame">
           <header className="library-masthead">
-            <LibraryRoomSwitch rooms={rooms} room={room} onSelect={selectRoom} />
+            <LibraryRoomSwitch rooms={rooms} room={room} onSelect={selectRoom} onAddRooms={() => setSettingsOpen(true)} />
             {room === "spaces" && (
               <div
                 className="library-masthead-info"
@@ -505,18 +507,10 @@ export function SpacesView(props: SpacesViewProps) {
                         )}
                       </div>
 
-                      <label className="library-sort">
-                        <span className="visually-hidden">Sort spaces</span>
-                        <select
-                          value={sort}
-                          data-testid="spaces-sort"
-                          onChange={event => chooseSort(event.target.value)}
-                        >
-                          <option value="name">Name A–Z</option>
-                          <option value="recent">Recent</option>
-                        </select>
-                        <ChevronDown size={11} aria-hidden="true" />
-                      </label>
+                      <div className="library-sort">
+                        <ThemedSelect label="Sort spaces" testId="spaces-sort" value={sort} onChange={chooseSort}
+                          options={[{ value: "name", label: "Name A–Z" }, { value: "recent", label: "Recent" }]} />
+                      </div>
                     </div>
                   </div>
 
@@ -559,7 +553,7 @@ export function SpacesView(props: SpacesViewProps) {
                                 {space.cover_url && (
                                   <span className="library-cover-frame" aria-hidden="true">
                                     <img
-                                      src={space.cover_url}
+                                      src={mediaSrc(space.cover_url)}
                                       alt=""
                                       data-testid={`space-card-cover-${space.id}`}
                                     />

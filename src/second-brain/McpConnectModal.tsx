@@ -43,7 +43,8 @@ export function buildBrainMcpHttpUrl(mcpStatus: McpServerStatus, brainId: string
     /\/+$/,
     ""
   );
-  return `${base}/mcp/brain/${brainId}`;
+  const key = mcpStatus.access_key ? `?key=${mcpStatus.access_key}` : "";
+  return `${base}/mcp/brain/${brainId}${key}`;
 }
 
 export function buildBrainStdioCommand(mcpStatus: McpServerStatus, brainId: string): string {

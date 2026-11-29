@@ -1,3 +1,4 @@
+import { mediaSrc } from "../lib/mediaSrc";
 import { confirmRemoval } from "../components/HoldDelete";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { isTauri } from "@tauri-apps/api/core";
@@ -45,7 +46,7 @@ function StaticPaper({page,folio,pageNumber}:Pick<Props,"page"|"folio"|"pageNumb
     <span className="diary-folio">{folio}</span><div className="diary-paper-lines"/>
     <div className="diary-handwriting diary-typed-entry diary-handwriting-static">{page.text}</div>
     <Ink strokes={page.strokes}/>
-    {page.images.map(image=><div key={image.id} className="diary-photo" style={imageFrame(image)}><img src={image.src} alt="" draggable={false}/></div>)}
+    {page.images.map(image=><div key={image.id} className="diary-photo" style={imageFrame(image)}><img src={mediaSrc(image.src)} alt="" draggable={false}/></div>)}
   </div>;
 }
 
@@ -57,7 +58,7 @@ async function loadPhoto(file:File|string):Promise<DiaryImage>{
     const bytes=await fileToBase64(file);
     src=isTauri()?(await importImageFromBytes(label,bytes)).media_url:`data:${file.type||"image/png"};base64,${bytes}`;
   }
-  const bitmap=new Image();bitmap.src=src;await bitmap.decode();
+  const bitmap=new Image();bitmap.src=mediaSrc(src);await bitmap.decode();
   const scale=Math.min(1,240/bitmap.naturalWidth,235/bitmap.naturalHeight);
   return {id:crypto.randomUUID(),label,src,width:Math.max(1,bitmap.naturalWidth*scale),height:Math.max(1,bitmap.naturalHeight*scale),x:0,y:0};
 }
@@ -252,7 +253,7 @@ function EditablePaper({page,date,pageNumber,folio,tool,color,penWidth,onToolMen
       const selected=tool==="select"&&selection?.id===img.id;
       return <div key={img.id} data-diary-image={img.id} className="diary-photo" data-selected={selected} style={imageFrame(img)}
         role="group" tabIndex={tool==="select"?0:-1} aria-label={img.label||"Photo"} onFocus={()=>{if(tool==="select")select({kind:"image",id:img.id});}}>
-        <img src={img.src} alt={img.label} draggable={false}/>
+        <img src={mediaSrc(img.src)} alt={img.label} draggable={false}/>
         {selected&&<span data-photo-resize="" className="diary-photo-resize" title="Drag to resize photo"><Grip size={12}/></span>}
       </div>;
     })}

@@ -1,8 +1,8 @@
 [package]
 name = "folio-notes"
-version = "0.1.0-beta.2"
-description = "sko - Local-first calm workspace for spaces, folders, and rich notes"
-authors = ["sko"]
+version = "0.1.0-beta.3"
+description = "Margin Ant - one place for your notes, books, sketches and days"
+authors = ["Margin Ant"]
 edition = "2021"
 
 [lib]

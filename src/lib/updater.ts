@@ -5,8 +5,8 @@ import {
 } from "@tauri-apps/plugin-notification";
 import { openExternalUrl } from "./api";
 
-export const APP_VERSION = "0.1.0-beta.2";
-export const GITHUB_RELEASES_URL = "https://github.com/iamsko/sko/releases";
+export const APP_VERSION = "0.1.0-beta.3";
+export const DOWNLOAD_PAGE_URL = "https://marginant.com/download";
 const SKIPPED_TAG_KEY = "sko.update.skipped-tag";
 const NOTIFIED_TAG_KEY = "sko.update.notified-tag";
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // Every 6 hours
@@ -121,8 +121,8 @@ async function notifyDesktopOnce(info: ReleaseUpdateCheck) {
     const granted = await isPermissionGranted();
     if (granted) {
       sendNotification({
-        title: `sko ${info.latestVersion || info.tagName} is available`,
-        body: "Open sko to install the latest release.",
+        title: `Margin Ant ${info.latestVersion || info.tagName} is available`,
+        body: "Open Margin Ant to install the latest release.",
       });
     }
   } catch {
@@ -140,7 +140,7 @@ export async function checkForReleaseUpdates(options?: {
         status: "up-to-date",
         lastCheckedAt: new Date().toISOString(),
         error: "",
-        statusMessage: `sko ${APP_VERSION} is up to date.`,
+        statusMessage: `Margin Ant ${APP_VERSION} is up to date.`,
       });
     }
     return null;
@@ -224,7 +224,7 @@ export async function installAvailableUpdate(
   }
 
   if (!isTauri() || !info.downloadUrl) {
-    await openExternalUrl(info.releaseUrl || GITHUB_RELEASES_URL);
+    await openExternalUrl(info.releaseUrl || DOWNLOAD_PAGE_URL);
     return;
   }
 
@@ -297,7 +297,7 @@ export function skipCurrentUpdateVersion() {
 }
 
 export async function openReleasesPage(url?: string | null) {
-  const target = url || state.info?.releaseUrl || GITHUB_RELEASES_URL;
+  const target = url || state.info?.releaseUrl || DOWNLOAD_PAGE_URL;
   if (isTauri()) {
     await openExternalUrl(target);
   } else {

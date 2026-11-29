@@ -105,3 +105,5 @@
   padding:8px 10px;border-radius:3px;font:16px/1.3 Georgia,serif;text-align:left;cursor:pointer;}
 .folio-dial .room-options button:is(:focus-visible,:hover) {background:color-mix(in srgb,currentColor 8%,transparent);}
 @media(prefers-reduced-motion:reduce){.folio-dial .room-options,.room-caret{transition:none;}}
+
+.room-options .room-add {border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);opacity:.72;}

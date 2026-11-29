@@ -1,3 +1,4 @@
+import { mediaHtml } from "../lib/mediaSrc";
 import { confirmRemoval } from "../components/HoldDelete";
 import {
   useCallback,
@@ -998,7 +999,7 @@ export function BrainMarkdownEditor({
             {renderedHtml ? (
               <div
                 className="sb-markdown-rendered"
-                dangerouslySetInnerHTML={{ __html: renderedHtml }}
+                dangerouslySetInnerHTML={{ __html: mediaHtml(renderedHtml) }}
               />
             ) : (
               <div className="sb-preview-placeholder">

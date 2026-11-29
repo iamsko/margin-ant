@@ -1,3 +1,4 @@
+import { mediaSrc } from "../lib/mediaSrc";
 import { confirmRemoval } from "../components/HoldDelete";
 import {
   useCallback, useLayoutEffect, useRef, useState, useEffect,
@@ -96,7 +97,7 @@ function GraphItem({node, chosen, connecting, editing, onText, onFinish, onMeasu
   if(node.kind==="image") Object.assign(style,{width:node.width??240,height:node.height??160,maxWidth:"none"});
   return <div ref={element} className="gc-node" role="group" aria-label={({text:"Text: ",sticky:"Sticky note: ",image:"Image: ",link:"Link: "}[node.kind])+(node.text||node.preview?.title||node.url||"Empty")}
     tabIndex={editing?-1:0} data-id={node.id} data-kind={node.kind} data-color={node.color} data-selected={chosen} data-source={connecting} data-editing={editing} style={style}>
-    {node.kind==="link"?<GraphLinkCard url={node.url??""} title={node.text} details={node.preview}/>:node.kind==="image"?<img src={node.src} alt={node.text || "Graph image"} draggable={false}/>:editing?<textarea ref={input} className="gc-node-editor" rows={1} aria-label={node.kind==="text"?"Edit text":"Edit sticky note"}
+    {node.kind==="link"?<GraphLinkCard url={node.url??""} title={node.text} details={node.preview}/>:node.kind==="image"?<img src={node.src && mediaSrc(node.src)} alt={node.text || "Graph image"} draggable={false}/>:editing?<textarea ref={input} className="gc-node-editor" rows={1} aria-label={node.kind==="text"?"Edit text":"Edit sticky note"}
       placeholder={node.kind==="text"?"Write here…":"Write a note…"} value={node.text} onChange={e=>onText(e.target.value)} onBlur={()=>onFinish(false)}
       onKeyDown={e=>{if(e.nativeEvent.isComposing || ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="s"))return;if(e.key==="Escape" || (e.key==="Enter" && (e.ctrlKey||e.metaKey))){e.preventDefault();e.stopPropagation();onFinish(e.key==="Escape",true);}else e.stopPropagation();}}
     />:<div className="gc-node-text">{node.text || (node.kind==="text"?"Text":"Sticky note")}</div>}

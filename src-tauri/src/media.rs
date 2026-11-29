@@ -56,6 +56,11 @@ pub fn import_image_from_path(
         return Err(format!("Source image not found: {}", source_path));
     }
 
+    // A file chosen from disk must be a picture the app can show.
+    if src.extension().and_then(|e| e.to_str()).is_none_or(|e| content_type_for_ext(e) == "application/octet-stream") {
+        return Err("That file is not a supported picture. Use PNG, JPG, GIF, WebP, BMP, AVIF or SVG.".to_string());
+    }
+
     let ext = sanitize_ext(source_path);
     let filename = format!("{}.{}", Uuid::new_v4(), ext);
     let dest = media_dir.join(&filename);
@@ -132,4 +137,35 @@ pub fn read_media_file(media_dir: &Path, raw_path: &str) -> Result<(Vec<u8>, &'s
         .and_then(|e| e.to_str())
         .unwrap_or("");
     Ok((bytes, content_type_for_ext(ext)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("marginant-media-{name}-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_picture_is_imported_with_its_type() {
+        let dir = folder("ok");
+        let source = dir.join("Cover.JPEG");
+        fs::write(&source, b"jpeg bytes").unwrap();
+        let imported = import_image_from_path(&dir.join("media"), source.to_str().unwrap()).unwrap();
+        assert!(imported.media_path.ends_with(".jpeg"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_picture_is_refused_with_the_supported_types() {
+        let dir = folder("pdf");
+        let source = dir.join("cover.pdf");
+        fs::write(&source, b"%PDF-1.7").unwrap();
+        let refused = import_image_from_path(&dir.join("media"), source.to_str().unwrap()).unwrap_err();
+        assert!(refused.contains("PNG, JPG"), "{refused}");
+        let _ = fs::remove_dir_all(dir);
+    }
 }
