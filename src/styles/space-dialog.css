@@ -218,29 +218,6 @@ dialog.folio-dialog:has(.space-editor) {
   opacity: 0.4;
 }
 
-.cover-fit {
-  display: inline-flex;
-  padding: 2px;
-  gap: 2px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-}
-
-.cover-fit button {
-  padding: 3px 10px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--ink-secondary);
-  font-size: 12.5px;
-}
-
-.cover-fit button[aria-pressed="true"] {
-  background: var(--accent-tint);
-  color: var(--ink-primary);
-  font-weight: 600;
-}
-
 .cover-tools-gap {
   flex: 1;
 }

@@ -20,18 +20,18 @@ test("clips, GIFs and animated pictures are covers that move", () => {
 test("a cover without saved framing sits in the middle, unzoomed and filling the frame", () => {
   assert.deepEqual(parseFrame(null), DEFAULT_FRAME);
   assert.deepEqual(parseFrame("not json"), DEFAULT_FRAME);
-  assert.deepEqual(DEFAULT_FRAME, { x: 50, y: 50, zoom: 1, fit: "fill" });
+  assert.deepEqual(DEFAULT_FRAME, { x: 50, y: 50, zoom: 1 });
 });
 
 test("saved framing comes back, and impossible values are pulled into range", () => {
-  const frame = { x: 10, y: 90, zoom: 2, fit: "fill" as const };
+  const frame = { x: 10, y: 90, zoom: 2 };
   assert.deepEqual(parseFrame(serializeFrame(frame)), frame);
-  assert.deepEqual(parseFrame('{"x":-5,"y":500,"zoom":99,"fit":"sideways"}'), { x: 0, y: 100, zoom: MAX_ZOOM, fit: "fill" });
+  assert.deepEqual(parseFrame('{"x":-5,"y":500,"zoom":99}'), { x: 0, y: 100, zoom: MAX_ZOOM });
 });
 
 test("untouched framing saves nothing", () => {
   assert.equal(serializeFrame(DEFAULT_FRAME), null);
-  assert.equal(serializeFrame({ x: 50.001, y: 50, zoom: 1, fit: "fill" }), null);
+  assert.equal(serializeFrame({ x: 50.001, y: 50, zoom: 1 }), null);
 });
 
 test("dragging moves the picture with the pointer, only where it is larger than the frame", () => {
@@ -50,14 +50,14 @@ test("zooming in lets the picture move sideways too, and never past its edges", 
   assert.equal(zoomFrame(DEFAULT_FRAME, 40).zoom, MAX_ZOOM);
 });
 
-test("showing the whole picture ignores moving and zooming", () => {
-  const whole = { x: 20, y: 20, zoom: 3, fit: "whole" as const };
-  assert.deepEqual(frameStyle(whole), { objectFit: "contain", objectPosition: "50% 50%", transform: "none", transformOrigin: "50% 50%" });
-  assert.deepEqual(panFrame(whole, { dx: 50, dy: 50 }, { width: 480, height: 270 }, { width: 900, height: 600 }), whole);
+test("a cover always fills its square, even one saved to show the whole picture", () => {
+  const saved = parseFrame('{"x":20,"y":50,"zoom":1,"fit":"whole"}');
+  assert.deepEqual(saved, { x: 20, y: 50, zoom: 1 });
+  assert.equal(frameStyle(saved).objectFit, "cover");
 });
 
 test("framing becomes the same style wherever the cover is shown", () => {
-  assert.deepEqual(frameStyle({ x: 25, y: 75, zoom: 1.5, fit: "fill" }), {
+  assert.deepEqual(frameStyle({ x: 25, y: 75, zoom: 1.5 }), {
     objectFit: "cover", objectPosition: "25% 75%", transform: "scale(1.5)", transformOrigin: "25% 75%",
   });
 });

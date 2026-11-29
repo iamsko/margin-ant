@@ -67,6 +67,11 @@ pub fn save_space(
 }
 
 #[tauri::command]
+pub fn reorder_spaces(ctx: State<'_, AppContext>, ids: Vec<String>) -> Result<(), String> {
+    ctx.db.reorder_spaces(&ids)
+}
+
+#[tauri::command]
 pub fn delete_space(ctx: State<'_, AppContext>, id: String) -> Result<(), String> {
     let old_cover = ctx.db.delete_space(&id)?;
     if let Some(old) = old_cover {

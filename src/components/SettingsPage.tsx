@@ -12,6 +12,7 @@ import {
 import "../styles/settings.css";
 import "../styles/updater.css";
 import { applyGlassSolid, applyGlassWindow, canBlur, glassBlur, glassSolid, saveGlassBlur } from "../lib/glass";
+import { setCoversPaused, useCoversPaused } from "../lib/coverMotion";
 
 export type RoomMod = "reading" | "diary" | "second-brain";
 const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
@@ -27,6 +28,7 @@ export function SettingsPage(props: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [solid,setSolid] = useState(glassSolid);
   const [blur,setBlur] = useState(glassBlur);
+  const coversPaused = useCoversPaused();
   useEffect(() => { heading.current?.focus(); }, []);
   return <div className="folio-settings">
     <header className="library-bar"><div className="library-bar-inner"><button className="library-back" onClick={props.onBack}><ArrowLeft size={15}/> Back to {props.roomName}</button></div></header>
@@ -64,6 +66,11 @@ export function SettingsPage(props: Props) {
               <input type="radio" name="folio-theme" aria-label={name+" theme"} checked={props.theme===id} onChange={()=>props.onSetTheme(id)}/>
             </label>)}
           </fieldset>
+          <label className="fs-glass">
+            <span><strong>Play moving covers</strong><small>GIF and video covers on your spaces move.</small></span>
+            <input type="checkbox" role="switch" checked={!coversPaused} data-testid="covers-motion"
+              onChange={(e) => setCoversPaused(!e.target.checked)} />
+          </label>
           {props.theme === "glass" && (canBlur() ? <label className="fs-glass">
             <span><strong>Blur what is behind</strong><small>Softens whatever sits behind the window.</small></span>
             <input type="checkbox" role="switch" checked={blur} data-testid="glass-blur"

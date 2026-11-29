@@ -28,7 +28,7 @@ export function CoverEditor({ url, frame, onFrame, busy, dropping, onChoose, onR
   const [broken, setBroken] = useState(false);
   const [moved, setMoved] = useState(false);
   const moves = url !== null && coverMoves(url);
-  const adjustable = url !== null && !broken && frame.fit === "fill";
+  const adjustable = url !== null && !broken;
 
   useEffect(() => { setBroken(false); setMoved(false); setPaused(startPaused); media.current = { width: 0, height: 0 }; }, [url, startPaused]);
 
@@ -146,10 +146,6 @@ export function CoverEditor({ url, frame, onFrame, busy, dropping, onChoose, onR
               data-testid="cover-zoom"
             />
             <button type="button" aria-label="Zoom in" disabled={!adjustable || frame.zoom >= MAX_ZOOM} onClick={() => onFrame(zoomFrame(frame, frame.zoom + 0.25))}><Plus aria-hidden="true" /></button>
-          </div>
-          <div className="cover-fit" role="group" aria-label="How the cover fits">
-            <button type="button" aria-pressed={frame.fit === "fill"} onClick={() => onFrame({ ...frame, fit: "fill" })}>Fill</button>
-            <button type="button" aria-pressed={frame.fit === "whole"} onClick={() => onFrame({ ...frame, fit: "whole" })} data-testid="cover-whole">Whole</button>
           </div>
           <span className="cover-tools-gap" />
           <button type="button" className="cover-link" onClick={onChoose} disabled={busy}>Replace</button>

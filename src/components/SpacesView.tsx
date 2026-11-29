@@ -1,17 +1,12 @@
-import { AppSelect } from "./AppSelect";
 import { CoverMedia } from "./CoverMedia";
-import { coverMoves, parseFrame } from "../lib/coverFrame";
+import { parseFrame } from "../lib/coverFrame";
 import { spaceInitial, spaceTone } from "../lib/spaceTile";
-import { setCoversPaused, useCoversPaused } from "../lib/coverMotion";
+import { useCoversPaused } from "../lib/coverMotion";
+import { useGridReorder } from "./useGridReorder";
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  Archive, ArrowDownToLine, ArrowLeft, ArrowUpRight, ChevronDown, Database,
-  FolderOpen, MoreHorizontal, Pause, Pencil, Play, Plus,
-  RotateCcw, Search, Settings, Trash2, X,
-} from "lucide-react";
-import type { Folder, NoteSummary, Space, ThemeMode } from "../types";
-import { formatRelativeTime } from "./timeUtils";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowDownToLine, ArrowLeft, MoreHorizontal, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react";
+import type { Folder, Space, ThemeMode } from "../types";
 import { DiaryRoom } from "../diary/DiaryRoom";
 import { ReadingRoom } from "../reading/ReadingRoom";
 import { SecondBrainRoom } from "../second-brain/SecondBrainRoom";
@@ -23,17 +18,15 @@ import { SettingsPage, type RoomMod } from "./SettingsPage";
 interface SpacesViewProps {
   spaces: Space[];
   allFolders: Folder[];
-  notes: NoteSummary[];
-  activeFolder: Folder | null;
   activeSpaceId: string | null;
   theme: ThemeMode;
   onSetTheme: (theme: ThemeMode) => void;
   onOpenSpace: (spaceId: string) => void;
-  onOpenNote: (note: NoteSummary) => void;
-  onCreateNote: () => void;
   onBackToNotes: () => void;
   onOpenCreateSpace: () => void;
   onEditSpace: (space: Space) => void;
+  /** Must update the order of the spaces before it returns. */
+  onReorderSpaces: (ids: string[]) => void;
   onExportSpaceZip: (space: Space) => void;
   onRequestDeleteSpace: (space: Space) => void;
   onOpenVaultFolder: () => void;
@@ -42,19 +35,9 @@ interface SpacesViewProps {
 }
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const number = new Intl.NumberFormat();
 const fold = (value: string) => value.normalize("NFC").toLocaleLowerCase();
-const SPACE_SORT_KEY = "folio.spaces.sort";
-
-function previewExcerpt(note: NoteSummary) {
-  const comparable = (text: string) => fold(text.trim()).replace(/[\p{P}\s]+$/gu, "").replace(/\s+/g, " ");
-  const excerpt = note.excerpt.trim();
-  return comparable(excerpt) === comparable(note.title) ? "" : excerpt;
-}
-
-function formatFolioIndex(index: number) {
-  return String(index + 1).padStart(2, "0");
-}
+/** The search box appears once there are more squares than a glance can take in. */
+const SEARCH_FROM = 9;
 
 function ActionMenu({ label, trigger, children }: {
   label: string;
@@ -101,18 +84,8 @@ function ActionMenu({ label, trigger, children }: {
   );
 }
 
-function dateValue(iso: string) {
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : -Infinity;
-}
-
-function catalog(spaces: Space[], folders: Folder[], notes: NoteSummary[]) {
-  const entries = spaces.map(space => ({
-    space,
-    folders: [] as Folder[],
-    noteCount: 0,
-    latest: null as NoteSummary | null,
-  }));
+function catalog(spaces: Space[], folders: Folder[]) {
+  const entries = spaces.map(space => ({ space, folders: [] as Folder[], noteCount: 0 }));
   const byId = new Map(entries.map(entry => [entry.space.id, entry]));
   for (const folder of folders) {
     const entry = byId.get(folder.space_id);
@@ -121,26 +94,13 @@ function catalog(spaces: Space[], folders: Folder[], notes: NoteSummary[]) {
       entry.noteCount += folder.note_count;
     }
   }
-  const recent = notes
-    .filter(note => byId.has(note.space_id))
-    .sort((a, b) => dateValue(b.updated_at) - dateValue(a.updated_at) || collator.compare(a.title, b.title));
-  for (const note of recent) {
-    const entry = byId.get(note.space_id);
-    if (entry && !entry.latest) entry.latest = note;
-  }
   for (const entry of entries) entry.folders.sort((a, b) => collator.compare(a.name, b.name));
-  return {
-    entries,
-    recent: recent.slice(0, 5),
-    noteCount: entries.reduce((total, entry) => total + entry.noteCount, 0),
-    folderCount: entries.reduce((total, entry) => total + entry.folders.length, 0),
-  };
+  return entries;
 }
 
 export function SpacesView(props: SpacesViewProps) {
-  const { spaces, allFolders, notes, activeSpaceId, onOpenSpace, onOpenNote } = props;
+  const { spaces, allFolders, activeSpaceId, onOpenSpace } = props;
   const coversPaused = useCoversPaused();
-  const anyCoverMoves = spaces.some(space => space.cover_url !== null && coverMoves(space.cover_url));
   const [brainEnabled, setBrainEnabled] = useState<boolean | null>(null);
   const [extraRooms, setExtraRooms] = useState(() => {
     try {
@@ -233,15 +193,6 @@ export function SpacesView(props: SpacesViewProps) {
   }, []);
 
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState(() => {
-    try { return localStorage.getItem(SPACE_SORT_KEY) === "recent" ? "recent" : "name"; }
-    catch { return "name"; }
-  });
-  function chooseSort(next: string) {
-    setSort(next);
-    try { localStorage.setItem(SPACE_SORT_KEY, next); } catch { /* Session sorting still works. */ }
-  }
-
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (settingsOpen || room !== "spaces") return;
@@ -264,28 +215,23 @@ export function SpacesView(props: SpacesViewProps) {
     return () => window.removeEventListener("keydown", focusSearch, true);
   }, [room, settingsOpen]);
 
-  const directoryId = useId();
-  const { entries, recent, noteCount, folderCount } = useMemo(
-    () => catalog(spaces, allFolders, notes),
-    [spaces, allFolders, notes]
-  );
-  const query = fold(search.trim());
-  const matching = entries
-    .filter(
-      ({ space, folders }) =>
-        !query ||
-        fold(space.name).includes(query) ||
-        folders.some(folder => fold(folder.name).includes(query))
-    )
-    .sort((a, b) => {
-      if (sort === "recent") {
-        const delta =
-          (b.latest ? dateValue(b.latest.updated_at) : -Infinity) -
-          (a.latest ? dateValue(a.latest.updated_at) : -Infinity);
-        if (delta) return delta;
-      }
-      return collator.compare(a.space.name, b.space.name);
-    });
+  const entries = useMemo(() => catalog(spaces, allFolders), [spaces, allFolders]);
+  const searchable = spaces.length >= SEARCH_FROM;
+  const query = searchable ? fold(search.trim()) : "";
+  const reorder = useGridReorder({
+    ids: spaces.map(space => space.id),
+    onReorder: props.onReorderSpaces,
+    // A filtered grid has gaps in it, so it cannot be rearranged.
+    enabled: !query,
+    name: id => spaces.find(space => space.id === id)?.name ?? "Space",
+  });
+  const byId = new Map(entries.map(entry => [entry.space.id, entry]));
+  const matching = query
+    ? entries.filter(
+        ({ space, folders }) =>
+          fold(space.name).includes(query) || folders.some(folder => fold(folder.name).includes(query))
+      )
+    : reorder.order.flatMap(id => byId.get(id) ?? []);
 
   function management(space: Space) {
     return (
@@ -324,10 +270,6 @@ export function SpacesView(props: SpacesViewProps) {
   if (room === "diary") {
     return <DiaryRoom rooms={rooms} onNavigate={selectRoom} onExit={() => selectRoom("spaces")} />;
   }
-
-  const indexCountLabel = query
-    ? `${number.format(matching.length)} of ${number.format(spaces.length)}`
-    : `${number.format(spaces.length)}`;
 
   return (
     <main
@@ -376,40 +318,6 @@ export function SpacesView(props: SpacesViewProps) {
             >
               <Settings size={14} /> Settings
             </button>
-            <ActionMenu
-              label="Vault tools"
-              trigger={
-                <>
-                  <Database size={13} /> Vault <ChevronDown size={11} />
-                </>
-              }
-            >
-              {run => (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => run(props.onOpenVaultFolder)}
-                    data-testid="spaces-open-vault-btn"
-                  >
-                    <FolderOpen /> Open vault folder
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => run(props.onBackupVault)}
-                    data-testid="spaces-backup-vault-btn"
-                  >
-                    <Archive /> Back up vault
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => run(props.onRestoreVault)}
-                    data-testid="spaces-restore-vault-btn"
-                  >
-                    <RotateCcw /> Restore backup
-                  </button>
-                </>
-              )}
-            </ActionMenu>
           </div>
         </div>
       </header>
@@ -422,31 +330,30 @@ export function SpacesView(props: SpacesViewProps) {
         <div className="library-frame">
           <header className="library-masthead">
             <LibraryRoomSwitch rooms={rooms} room={room} onSelect={selectRoom} onAddRooms={() => setSettingsOpen(true)} />
-            {room === "spaces" && (
-              <div
-                className="library-masthead-info"
-                inert={room !== "spaces"}
-                aria-hidden={room !== "spaces"}
-              >
-                <p className="library-totals" aria-label="Library totals">
-                  <span>
-                    <b>{number.format(spaces.length)}</b> {spaces.length === 1 ? "space" : "spaces"}
-                  </span>
-                  <span>
-                    <b>{number.format(folderCount)}</b> {folderCount === 1 ? "folder" : "folders"}
-                  </span>
-                  <span>
-                    <b>{number.format(noteCount)}</b> {noteCount === 1 ? "note" : "notes"}
-                  </span>
-                </p>
-                <button
-                  type="button"
-                  className="library-create"
-                  onClick={props.onOpenCreateSpace}
-                  data-testid="spaces-view-create-btn"
-                >
-                  <Plus size={15} /> New space
-                </button>
+            {room === "spaces" && searchable && (
+              <div className="library-filter">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  aria-label="Search spaces and folders"
+                  placeholder="Find a space…"
+                  data-testid="spaces-search"
+                  value={search}
+                  onChange={event => setSearch(event.target.value)}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearch("");
+                      searchRef.current?.focus();
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </div>
             )}
           </header>
@@ -454,73 +361,27 @@ export function SpacesView(props: SpacesViewProps) {
           <div className="library-room-stage">
             {room === "spaces" && (
               <div
-                className="library-layout library-room-pane is-spaces"
+                className="library-room-pane is-spaces space-page"
                 data-active={room === "spaces"}
                 inert={room !== "spaces"}
                 aria-hidden={room !== "spaces"}
               >
-                <section className="library-directory" aria-labelledby={directoryId}>
-                  <div className="library-toolbar">
-                    <div className="library-section-label">
-                      <h2 id={directoryId}>Directory</h2>
-                      <span className="library-section-count" aria-hidden="true">
-                        {indexCountLabel}
-                      </span>
-                    </div>
-
-                    <div className="library-controls">
-                      <div className="library-filter">
-                        <Search size={13} aria-hidden="true" />
-                        <input
-                          ref={searchRef}
-                          type="search"
-                          aria-label="Search spaces and folders"
-                          placeholder="Filter spaces…"
-                          data-testid="spaces-search"
-                          value={search}
-                          onChange={event => setSearch(event.target.value)}
-                        />
-                        {search && (
-                          <button
-                            type="button"
-                            aria-label="Clear filter"
-                            onClick={() => {
-                              setSearch("");
-                              searchRef.current?.focus();
-                            }}
-                          >
-                            <X size={12} />
-                          </button>
-                        )}
-                      </div>
-
-                      {anyCoverMoves && (
-                        <button
-                          type="button"
-                          className="library-motion"
-                          data-testid="covers-motion"
-                          onClick={() => setCoversPaused(!coversPaused)}
-                        >
-                          {coversPaused ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}
-                          {coversPaused ? "Play covers" : "Pause covers"}
-                        </button>
-                      )}
-
-                      <div className="library-sort">
-                        <AppSelect aria-label="Sort spaces" data-testid="spaces-sort" value={sort} onChange={event => chooseSort(event.target.value)}><option value="name">Name A–Z</option><option value="recent">Recent</option></AppSelect>
-                      </div>
-                    </div>
-                  </div>
-
+                <section aria-label="Your spaces">
+                  <p className="visually-hidden" id="space-move-help">
+                    Drag a space, or press Alt and an arrow key, to move it.
+                  </p>
+                  <p className="visually-hidden" role="status" data-testid="spaces-announcement">
+                    {reorder.announcement}
+                  </p>
                   {matching.length > 0 ? (
-                    <div className="space-grid">
-                      {matching.map(({ space, folders, noteCount: count, latest }) => {
+                    <div className="space-grid" ref={reorder.gridRef}>
+                      {matching.map(({ space, folders, noteCount: count }) => {
                         const isCurrent = space.id === activeSpaceId;
                         // A search that found a folder says which one.
                         const found = query
                           ? folders.map(folder => folder.name).filter(name => fold(name).includes(query))
                           : [];
-                        const relativeTime = latest ? formatRelativeTime(latest.updated_at) : "";
+                        const holds = `${count} ${count === 1 ? "note" : "notes"}`;
 
                         return (
                           <article
@@ -528,6 +389,7 @@ export function SpacesView(props: SpacesViewProps) {
                             className="space-tile"
                             data-current={isCurrent}
                             data-testid={`space-card-${space.id}`}
+                            data-reorder-space={space.id}
                           >
                             <button
                               type="button"
@@ -536,7 +398,9 @@ export function SpacesView(props: SpacesViewProps) {
                               data-testid={`space-card-open-${space.id}`}
                               aria-label={`Open ${space.name}, ${folders.length} ${
                                 folders.length === 1 ? "folder" : "folders"
-                              }, ${count} ${count === 1 ? "note" : "notes"}`}
+                              }, ${holds}${isCurrent ? ", open now" : ""}`}
+                              aria-describedby="space-move-help"
+                              title={`${space.name} · ${holds}`}
                             >
                               <span className="space-tile-art" aria-hidden="true">
                                 {space.cover_url ? (
@@ -548,30 +412,14 @@ export function SpacesView(props: SpacesViewProps) {
                                     {spaceInitial(space.name)}
                                   </span>
                                 )}
-                                {isCurrent && <span className="space-tile-badge">Active</span>}
                               </span>
-                              <strong dir="auto" title={space.name}>{space.name}</strong>
-                              <span
-                                className="space-tile-meta"
-                                title={latest ? new Date(latest.updated_at).toLocaleString() : "No edited notes"}
-                              >
-                                {number.format(count)} {count === 1 ? "note" : "notes"} · {relativeTime || "Unedited"}
-                              </span>
+                              <strong dir="auto">{space.name}</strong>
                               {found.length > 0 && (
                                 <span className="space-tile-found" dir="auto">{found.slice(0, 3).join(" · ")}</span>
                               )}
                             </button>
 
                             <div className="space-tile-actions">
-                              <button
-                                type="button"
-                                className="space-tile-action"
-                                aria-label={`Edit ${space.name}`}
-                                title={`Edit name and cover of ${space.name}`}
-                                onClick={() => props.onEditSpace(space)}
-                              >
-                                <Pencil size={14} aria-hidden="true" />
-                              </button>
                               {management(space)}
                             </div>
                           </article>
@@ -591,7 +439,6 @@ export function SpacesView(props: SpacesViewProps) {
                     </div>
                   ) : query ? (
                     <div className="library-empty" data-testid="spaces-no-matches">
-                      <span className="library-empty-index" aria-hidden="true">00</span>
                       <div className="library-empty-body">
                         <h3>No matching spaces</h3>
                         <p>No space or folder matched &ldquo;{search.trim()}&rdquo;.</p>
@@ -603,13 +450,12 @@ export function SpacesView(props: SpacesViewProps) {
                             searchRef.current?.focus();
                           }}
                         >
-                          Clear filter
+                          Clear search
                         </button>
                       </div>
                     </div>
                   ) : (
                     <div className="library-empty is-blank-slate" data-testid="spaces-no-matches">
-                      <span className="library-empty-index" aria-hidden="true">01</span>
                       <div className="library-empty-body">
                         <h3>Begin your first space</h3>
                         <p>
@@ -629,71 +475,6 @@ export function SpacesView(props: SpacesViewProps) {
                   )}
                 </section>
 
-                <aside className="library-recent" aria-label="Recent notes" data-testid="spaces-recent">
-                  <div className="library-recent-heading">
-                    <div className="library-section-label">
-                      <h2>Recent notes</h2>
-                      {recent.length > 0 && (
-                        <span className="library-section-count" aria-hidden="true">
-                          {formatFolioIndex(recent.length - 1)}
-                        </span>
-                      )}
-                    </div>
-                    {props.activeFolder?.space_id === activeSpaceId && (
-                      <button
-                        className="library-new-note"
-                        type="button"
-                        title={"New note in " + props.activeFolder.name}
-                        aria-label={"New note in " + props.activeFolder.name}
-                        data-testid="spaces-new-note"
-                        onClick={props.onCreateNote}
-                      >
-                        <Plus size={13} /> New note
-                      </button>
-                    )}
-                  </div>
-
-                  {recent.length > 0 ? (
-                    <ol className="library-note-list">
-                      {recent.map((note, index) => {
-                        const excerpt = index === 0 ? previewExcerpt(note) : "";
-                        return (
-                          <li key={note.id}>
-                            <button
-                              type="button"
-                              className="library-note"
-                              onClick={() => onOpenNote(note)}
-                              data-testid={`spaces-note-${note.id}`}
-                            >
-                              <span className="library-note-meta">
-                                <span className="library-note-path" dir="auto">
-                                  {[note.space_name, note.folder_name].filter(Boolean).join(" / ")}
-                                </span>
-                                <time dateTime={note.updated_at}>
-                                  {formatRelativeTime(note.updated_at)}
-                                </time>
-                              </span>
-                              <span className="library-note-title" dir="auto">
-                                <span>{note.title || "Untitled note"}</span>
-                                <ArrowUpRight size={14} aria-hidden="true" />
-                              </span>
-                              {excerpt && (
-                                <span className="library-excerpt" dir="auto">
-                                  {excerpt}
-                                </span>
-                              )}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  ) : (
-                    <div className="library-recent-empty">
-                      <h3>No recent notes</h3>
-                      <p>Notes across your spaces surface here as you write.</p>
-                    </div>
-                  )}
-                </aside>
               </div>
             )}
 

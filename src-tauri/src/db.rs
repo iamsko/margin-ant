@@ -838,6 +838,28 @@ impl Database {
         Ok((self.get_space(&id)?, replaced))
     }
 
+    /// Saves the order of the spaces. The list must name every space exactly once.
+    pub fn reorder_spaces(&self, ids: &[String]) -> Result<(), String> {
+        let changed = || "The spaces changed while they were being moved. Try again.".to_string();
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let transaction = conn.transaction().map_err(|e| e.to_string())?;
+        let count: i64 = transaction
+            .query_row("SELECT COUNT(*) FROM spaces", [], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        if ids.len() as i64 != count || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len() {
+            return Err(changed());
+        }
+        for (place, id) in ids.iter().enumerate() {
+            let found = transaction
+                .execute("UPDATE spaces SET sort_order = ?1 WHERE id = ?2", params![place as i64, id])
+                .map_err(|e| e.to_string())?;
+            if found != 1 {
+                return Err(changed());
+            }
+        }
+        transaction.commit().map_err(|e| e.to_string())
+    }
+
     /// Every file that is some space's cover.
     pub fn covers_in_use(&self) -> Result<Vec<String>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
@@ -2413,6 +2435,27 @@ mod tests {
         assert!(db.save_space(Some("missing"), "X", None, None).is_err());
         assert!(db.save_space(None, "   ", None, None).is_err());
         assert!(db.save_space(None, "Big", Some("cover-c.png".into()), Some("x".repeat(500))).is_err());
+    }
+
+    #[test]
+    fn spaces_stay_in_the_order_they_were_dragged_into() {
+        let db = Database::open_in_memory().unwrap();
+        let ids = |db: &Database| db.list_spaces().unwrap().into_iter().map(|s| s.id).collect::<Vec<_>>();
+        db.create_space("East", None).unwrap();
+        db.create_space("West", None).unwrap();
+        let before = ids(&db);
+        let wanted = vec![before[2].clone(), before[0].clone(), before[1].clone()];
+        db.reorder_spaces(&wanted).unwrap();
+        assert_eq!(ids(&db), wanted);
+        // A new space joins at the end.
+        let north = db.create_space("North", None).unwrap();
+        assert_eq!(ids(&db).last(), Some(&north.id));
+        // A list that does not name every space exactly once changes nothing.
+        let now = ids(&db);
+        for wrong in [vec![now[0].clone()], vec![now[0].clone(); now.len()], [&now[..3], &["missing".to_string()]].concat()] {
+            assert!(db.reorder_spaces(&wrong).is_err());
+        }
+        assert_eq!(ids(&db), now);
     }
 
     #[test]

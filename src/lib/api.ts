@@ -34,6 +34,8 @@ export async function saveSpace({ id, name, coverPath, coverFrame }: SpaceDraft)
   return invoke<Space>("save_space", { id: id ?? null, name, coverPath, coverFrame });
 }
 
+export const reorderSpaces = (ids: string[]) => invoke<void>("reorder_spaces", { ids });
+
 // A chosen cover is copied in at once so it can be shown, and thrown away if it is not saved.
 export const stageCoverFile = (sourcePath: string) => invoke<ImportedMedia>("stage_cover_file", { sourcePath });
 export const stageCoverData = (fileName: string, base64Data: string) => invoke<ImportedMedia>("stage_cover_data", { fileName, base64Data });

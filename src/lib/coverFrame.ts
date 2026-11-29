@@ -1,11 +1,14 @@
 // How a space's cover (a picture or a short clip) is framed, and what may become a cover.
 
-/** x and y say which part of an oversized cover stays in view, as percentages. */
-export interface CoverFrame { x: number; y: number; zoom: number; fit: "fill" | "whole" }
+/**
+ * x and y say which part of an oversized cover stays in view, as percentages.
+ * A cover always fills its frame, so no empty bands can appear around it.
+ */
+export interface CoverFrame { x: number; y: number; zoom: number }
 export interface Size { width: number; height: number }
 
 export const MAX_ZOOM = 4;
-export const DEFAULT_FRAME: CoverFrame = { x: 50, y: 50, zoom: 1, fit: "fill" };
+export const DEFAULT_FRAME: CoverFrame = { x: 50, y: 50, zoom: 1 };
 export const COVER_IMAGE_TYPES = ["png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif"];
 export const COVER_VIDEO_TYPES = ["mp4", "webm"];
 
@@ -40,7 +43,6 @@ export function parseFrame(saved: string | null | undefined): CoverFrame {
       x: within(value.x, 0, 100, 50),
       y: within(value.y, 0, 100, 50),
       zoom: within(value.zoom, 1, MAX_ZOOM, 1),
-      fit: value.fit === "whole" ? "whole" : "fill",
     };
   } catch {
     return DEFAULT_FRAME;
@@ -49,8 +51,8 @@ export function parseFrame(saved: string | null | undefined): CoverFrame {
 
 /** The text to save, or null when the framing was never changed. */
 export function serializeFrame(frame: CoverFrame): string | null {
-  const tidy: CoverFrame = { x: rounded(frame.x), y: rounded(frame.y), zoom: rounded(frame.zoom), fit: frame.fit };
-  const untouched = tidy.x === 50 && tidy.y === 50 && tidy.zoom === 1 && tidy.fit === "fill";
+  const tidy: CoverFrame = { x: rounded(frame.x), y: rounded(frame.y), zoom: rounded(frame.zoom) };
+  const untouched = tidy.x === 50 && tidy.y === 50 && tidy.zoom === 1;
   return untouched ? null : JSON.stringify(tidy);
 }
 
@@ -60,7 +62,7 @@ export function zoomFrame(frame: CoverFrame, zoom: number): CoverFrame {
 
 /** Moves the cover with the pointer. A side that already fits the frame stays where it is. */
 export function panFrame(frame: CoverFrame, by: { dx: number; dy: number }, box: Size, media: Size): CoverFrame {
-  if (frame.fit === "whole" || !media.width || !media.height) return frame;
+  if (!media.width || !media.height) return frame;
   const scale = Math.max(box.width / media.width, box.height / media.height);
   const move = (position: number, distance: number, shown: number, visible: number) => {
     const hidden = frame.zoom * shown - visible;
@@ -75,9 +77,6 @@ export function panFrame(frame: CoverFrame, by: { dx: number; dy: number }, box:
 
 /** The same framing works in a frame of any size with the same shape. */
 export function frameStyle(frame: CoverFrame) {
-  if (frame.fit === "whole") {
-    return { objectFit: "contain" as const, objectPosition: "50% 50%", transform: "none", transformOrigin: "50% 50%" };
-  }
   const point = `${frame.x}% ${frame.y}%`;
   return { objectFit: "cover" as const, objectPosition: point, transform: `scale(${frame.zoom})`, transformOrigin: point };
 }

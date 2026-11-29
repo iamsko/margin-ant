@@ -23,6 +23,7 @@ import {
   listNotes,
   listSpaces,
   saveSpace,
+  reorderSpaces,
   listTrash,
   moveFolder,
   moveNote,
@@ -795,6 +796,16 @@ export default function App() {
     }
   };
 
+  // The new order shows at once and is saved behind it.
+  const handleReorderSpaces = (ids: string[]) => {
+    const before = spaces;
+    setSpaces(ids.flatMap((id) => before.find((s) => s.id === id) ?? []));
+    reorderSpaces(ids).catch((err) => {
+      setSpaces(before);
+      showError(typeof err === "string" ? err : "The new order could not be saved.");
+    });
+  };
+
   const handleDeleteSpace = async (space: Space) => {
     setConfirmState(null);
     try {
@@ -1482,14 +1493,6 @@ export default function App() {
         <SpacesView
           spaces={spaces}
           allFolders={allFolders}
-          notes={allNotes}
-          activeFolder={activeFolder}
-          onCreateNote={() => void handleCreateNote()}
-          onOpenNote={(note) => {
-            setSearchQuery("");
-            setSearchScope("space");
-            void openNoteByIdAsMain(note.id);
-          }}
           activeSpaceId={activeSpaceId}
           theme={theme}
           onSetTheme={setTheme}
@@ -1497,6 +1500,7 @@ export default function App() {
           onBackToNotes={() => setViewMode("workspace")}
           onOpenCreateSpace={() => setSpaceDialog({ space: null })}
           onEditSpace={(space) => setSpaceDialog({ space })}
+          onReorderSpaces={handleReorderSpaces}
           onExportSpaceZip={(space) => void handleExportSpaceZip(space)}
           onRequestDeleteSpace={(space) =>
             setConfirmState({ kind: "delete-space", space })

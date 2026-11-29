@@ -208,6 +208,7 @@ pub fn run() {
             reading::delete_book,
             commands::list_spaces,
             commands::save_space,
+            commands::reorder_spaces,
             covers::stage_cover_file,
             covers::stage_cover_data,
             covers::stage_cover_address,
