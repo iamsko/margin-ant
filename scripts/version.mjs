@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const VERSION = /^\d+\.\d+\.\d+(-beta\.\d+)?$/;
 
-// Each file and the part of it that holds the version.
+// Each file and the part of it that holds the version. A part written as
+// [pattern, name] holds the version the way people read it.
 const PLACES = {
   "package.json": [/("name": "folio-notes",\s*(?:"private": true,\s*)?"version": ")[^"]+(")/],
   "package-lock.json": [
@@ -15,10 +16,20 @@ const PLACES = {
   ],
   "src-tauri/Cargo.toml": [/(\nversion = ")[^"]+(")/],
   "src-tauri/Cargo.lock": [/(name = "folio-notes"\r?\nversion = ")[^"]+(")/],
-  "src-tauri/tauri.conf.json": [/("version": ")[^"]+(")/],
+  "src-tauri/tauri.conf.json": [
+    /("version": ")[^"]+(")/,
+    [/("title": "Margin Ant \| )[^"]+(")/, (version) => versionName(version)],
+  ],
   "src/lib/updater.ts": [/(export const APP_VERSION = ")[^"]+(")/],
 };
 export const VERSION_FILES = Object.keys(PLACES);
+
+/** The version as people read it: 0.1.0-beta.4 is "0.1 Beta 4". */
+export function versionName(version) {
+  const [numbers, beta] = version.split("-beta.");
+  const short = numbers.replace(/\.0$/, "");
+  return beta ? `${short} Beta ${beta}` : short;
+}
 
 export function nextVersion(current) {
   if (!VERSION.test(current)) throw new Error(`Not a version number: ${current}`);
@@ -34,9 +45,10 @@ export function setVersion(root, version) {
   // Work out every change first, so a surprise leaves all files as they were.
   const changes = Object.entries(PLACES).map(([file, patterns]) => {
     let text = readFileSync(join(root, file), "utf8");
-    for (const pattern of patterns) {
+    for (const part of patterns) {
+      const [pattern, written] = Array.isArray(part) ? part : [part, (same) => same];
       if (!pattern.test(text)) throw new Error(`Could not find the version in ${file}`);
-      text = text.replace(pattern, `$1${version}$2`);
+      text = text.replace(pattern, `$1${written(version)}$2`);
     }
     return [file, text];
   });
