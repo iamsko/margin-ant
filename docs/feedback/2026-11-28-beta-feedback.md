@@ -22,6 +22,7 @@ inside Windows, not Linux Mint). "Browser" means checked in Chrome with sample d
 | 9 | The sort menu uses system colours, not the app's. | fixed, and every other drop-down too | Windows, Linux, browser |
 | 10 | Dragging the room title switches rooms by accident. The arrow is preferred. | fixed: dragging no longer switches | Windows and Linux |
 | 11 | The arrow beside "Spaces" is unclear when only one room exists. | fixed: the menu offers "Add more rooms" | browser |
+| 17 | (Reported 29 November.) Notes copied from Obsidian show as raw Markdown. | fixed: pasted Markdown is shown formatted, including callouts | Windows and browser |
 
 ## Requests
 
