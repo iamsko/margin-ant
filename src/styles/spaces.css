@@ -1,17 +1,19 @@
 .spaces-library {
-  --library-paper: #f8f5ed;
-  --library-surface: #fffdf8;
-  --library-ink: #24231f;
-  --library-muted: #66625a;
-  --library-faint: #8b867d;
-  --library-rule: rgba(52, 48, 41, 0.14);
-  --library-strong-rule: #3a3630;
-  --library-accent: #893c35;
-  --library-danger: #9e2f34;
-  --library-danger-tint: rgba(158, 47, 52, 0.09);
-  --library-button-text: #fffdf7;
-  --library-hover: rgba(54, 49, 41, 0.045);
+  --library-paper: #000;
+  --library-surface: #121214;
+  --library-ink: #f3f3f1;
+  --library-muted: rgba(243, 243, 241, 0.62);
+  --library-faint: rgba(243, 243, 241, 0.46);
+  --library-rule: rgba(255, 255, 255, 0.09);
+  --library-strong-rule: rgba(255, 255, 255, 0.24);
+  --library-accent: #f3f3f1;
+  --library-danger: #ff9b8f;
+  --library-danger-tint: rgba(255, 155, 143, 0.12);
+  --library-button-text: #111;
+  --library-hover: rgba(255, 255, 255, 0.06);
+  --library-field: rgba(255, 255, 255, 0.065);
   --library-serif: Georgia, "Times New Roman", serif;
+  --library-sans: var(--font-sans, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
   --library-mono: var(--font-mono, "Cascadia Code", "Consolas", monospace);
   --library-ease: cubic-bezier(0.16, 1, 0.3, 1);
   height: 100dvh;
@@ -19,50 +21,48 @@
   flex-direction: column;
   color: var(--library-ink);
   background: var(--library-paper);
+  font-family: var(--library-sans);
 }
 
-[data-theme="light"] .spaces-library {
-  --library-paper: #fbfbfa;
-  --library-surface: #ffffff;
-  --library-ink: #1f2124;
-  --library-muted: #5c6268;
-  --library-faint: #848b92;
-  --library-rule: rgba(33, 37, 41, 0.12);
-  --library-strong-rule: #34383d;
-  --library-accent: #843b37;
-  --library-danger: #a6282e;
-  --library-danger-tint: rgba(166, 40, 46, 0.08);
-  --library-hover: rgba(31, 35, 40, 0.04);
+/* Menus, Settings and the boxes opened over this page take the same dark colours. */
+.spaces-library,
+body:has(.spaces-library) dialog.folio-dialog {
+  color-scheme: dark;
+  --bg-canvas: #000;
+  --bg-surface: #161618;
+  --bg-list: #0e0e10;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --ink-primary: #f3f3f1;
+  --ink-secondary: rgba(243, 243, 241, 0.62);
+  --ink-muted: rgba(243, 243, 241, 0.46);
+  --accent: #f3f3f1;
+  --accent-hover: #fff;
+  --accent-tint: rgba(255, 255, 255, 0.08);
+  --accent-border: rgba(255, 255, 255, 0.3);
+  --on-accent: #111;
+  --danger: #ff9b8f;
+  --danger-hover: #ffb2a8;
+  --danger-tint: rgba(255, 155, 143, 0.12);
+  --shadow-popover: 0 14px 40px rgba(0, 0, 0, 0.6);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.7);
 }
 
-[data-theme="dark"] .spaces-library {
-  --library-paper: #191a1c;
-  --library-surface: #222427;
-  --library-ink: #f2efe8;
-  --library-muted: #aca89f;
-  --library-faint: #7f7c75;
-  --library-rule: rgba(242, 239, 232, 0.1);
-  --library-strong-rule: rgba(242, 239, 232, 0.42);
-  --library-accent: #e5a898;
-  --library-danger: #eb787c;
-  --library-danger-tint: rgba(235, 120, 124, 0.14);
-  --library-button-text: #221a18;
-  --library-hover: rgba(242, 239, 232, 0.045);
+body:has(.spaces-library) dialog.folio-dialog .btn-primary {
+  color: #111;
 }
 
-html[data-theme="glass"] .spaces-library {
-  --library-paper: rgba(240, 246, 246, 0.72);
-  --library-surface: rgba(250, 253, 253, 0.94);
-  --library-ink: #1d282c;
-  --library-muted: #435258;
-  --library-faint: #62737a;
-  --library-rule: rgba(53, 72, 78, 0.18);
-  --library-strong-rule: rgba(42, 60, 66, 0.58);
-  --library-accent: #2f4952;
-  --library-danger: #9f2d33;
-  --library-danger-tint: rgba(159, 45, 51, 0.1);
-  --library-button-text: #f7fbfb;
-  --library-hover: rgba(53, 72, 78, 0.07);
+/* A quiet ring on black: the menu marks its item with a tint instead. */
+.spaces-library .popup-menu button:focus-visible {
+  outline: none;
+}
+
+.spaces-library :focus-visible,
+body:has(.spaces-library) dialog.folio-dialog :focus-visible {
+  outline-width: 1px;
+  outline-color: rgba(255, 255, 255, 0.55);
 }
 
 .spaces-library :is(button, summary, input, select) {
@@ -82,7 +82,6 @@ html[data-theme="glass"] .spaces-library {
 .library-bar {
   position: relative;
   z-index: 4;
-  border-bottom: 1px solid var(--library-rule);
 }
 
 .library-bar-inner,
@@ -117,9 +116,8 @@ html[data-theme="glass"] .spaces-library {
   background: transparent;
   color: var(--library-muted);
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 550;
-  letter-spacing: 0.01em;
+  font-size: 13px;
+  font-weight: 450;
   transition: color 160ms var(--library-ease), background-color 160ms var(--library-ease);
 }
 
@@ -252,22 +250,242 @@ html[data-theme="glass"] .spaces-library {
   color: var(--library-muted);
 }
 
-/* Spaces as square tiles: the cover is the space, with its name underneath */
-/* The Spaces room is only its name and the squares. */
+/* Spaces: the room's name sits where every other room puts it, with its few controls beside it. */
+.spaces-library[data-room="spaces"] .library-frame {
+  width: 100%;
+  padding: 10px clamp(12px, 1.6vw, 28px) 120px;
+}
+
 .spaces-library[data-room="spaces"] .library-masthead {
   align-items: center;
+  min-height: 52px;
   padding-bottom: 0;
   border-bottom: 0;
 }
 
+.spaces-library[data-room="spaces"] .library-masthead .folio-dial {
+  display: inline-flex;
+}
+
 .spaces-library[data-room="spaces"] .library-masthead .dial-name {
-  font-size: clamp(46px, 5vw, 62px);
+  margin: 0;
+  font-size: 25px;
+}
+
+.spaces-library[data-room="spaces"] .library-masthead .dial-caption {
+  letter-spacing: -0.04em;
+}
+
+.spaces-library[data-room="spaces"] .library-room-stage {
+  width: min(1180px, 100%);
+  margin-inline: auto;
+  padding-top: clamp(8px, 3vh, 36px);
+}
+
+.library-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.spaces-library[data-room="spaces"] .library-filter {
+  width: clamp(140px, 18vw, 240px);
+  height: 34px;
+  margin-inline-end: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--library-field);
+}
+
+.spaces-library[data-room="spaces"] .library-filter:focus-within {
+  color: var(--library-ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.spaces-library .library-filter input {
+  font-size: 13.5px;
+}
+
+.library-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--library-muted);
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.library-quiet:hover {
+  background: var(--library-hover);
+  color: var(--library-ink);
+}
+
+.library-quiet.is-icon {
+  justify-content: center;
+  width: 34px;
+  margin-inline-start: 2px;
+  padding: 0;
+}
+
+/* The notes changed most lately, one click from where they were left. */
+.space-recent {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.space-recent button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--library-ink);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.space-recent button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.space-recent :is(b, span),
+.space-hits :is(b, small, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-recent b {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.space-recent span {
+  color: var(--library-muted);
+  font-size: 12.5px;
+}
+
+/* Notes found by a search, above the spaces it found. */
+.space-hits h2 {
+  margin: 4px 0 8px;
+  color: var(--library-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.space-hits ul {
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+
+.space-hits li + li {
+  border-top: 1px solid var(--library-rule);
+}
+
+.space-hits button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--library-ink);
+  text-align: start;
+  cursor: pointer;
+}
+
+.space-hits b {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.space-hits small {
+  color: var(--library-muted);
+  font-size: 12.5px;
+}
+
+.space-hits span {
+  grid-column: 1 / -1;
+  color: var(--library-muted);
+  font-size: 13px;
+}
+
+.space-hits button:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--library-faint);
+}
+
+/* Spaces put away, folded below the others. */
+.space-archive {
+  margin-top: 36px;
+}
+
+.space-archive-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-inline-start: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--library-muted);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.space-archive-toggle:hover {
+  color: var(--library-ink);
+}
+
+.space-archive-toggle svg {
+  transform: rotate(-90deg);
+  transition: transform 160ms ease;
+}
+
+.space-archive-toggle[aria-expanded="true"] svg {
+  transform: none;
+}
+
+.space-archive-toggle span {
+  color: var(--library-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.space-grid[data-archived],
+.space-grid[data-archived][data-columns] {
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: 22px 18px;
+  padding-top: 14px;
+}
+
+.space-grid[data-archived] .space-tile-art {
+  opacity: 0.72;
 }
 
 .space-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(196px, 100%), 1fr));
   /* Smaller squares move up into the room beside a big one, so no holes are left. */
   grid-auto-flow: row dense;
   gap: 30px 26px;
@@ -283,7 +501,7 @@ html[data-theme="glass"] .spaces-library {
 }
 
 .space-tile[data-lifted] .space-tile-art {
-  box-shadow: 0 0 0 1px var(--library-rule), 0 30px 44px -18px rgba(24, 20, 14, 0.6);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3), 0 24px 40px -16px rgba(0, 0, 0, 0.8);
 }
 
 .space-grid[data-dragging],
@@ -297,6 +515,7 @@ html[data-theme="glass"] .spaces-library {
 
 .space-tile {
   position: relative;
+  isolation: isolate;
   min-width: 0;
 }
 
@@ -306,10 +525,11 @@ html[data-theme="glass"] .spaces-library {
   width: 100%;
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: 10px;
   background: transparent;
   color: var(--library-ink);
   text-align: start;
+  cursor: pointer;
 }
 
 /* The ring goes around the square alone, not around the square and its name. */
@@ -317,30 +537,28 @@ html[data-theme="glass"] .spaces-library {
   outline: none;
 }
 
-.space-tile-art,
-.space-tile-new {
+.space-tile-art {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: 10px;
 }
 
 .space-tile-art {
   display: block;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   background: var(--library-surface);
-  box-shadow: 0 0 0 1px var(--library-rule), 0 12px 24px -18px rgba(24, 20, 14, 0.45);
-  transition: transform 200ms var(--library-ease), box-shadow 200ms var(--library-ease);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07);
+  transition: box-shadow 160ms ease;
 }
 
 .space-tile:hover .space-tile-art {
-  transform: translateY(-3px);
-  box-shadow: 0 0 0 1px var(--library-rule), 0 22px 32px -20px rgba(24, 20, 14, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
 }
 
 .space-tile-open:focus-visible .space-tile-art {
-  box-shadow: 0 0 0 3px var(--library-accent);
+  box-shadow: 0 0 0 2px var(--library-ink);
 }
 
 .library-cover-frame {
@@ -349,35 +567,102 @@ html[data-theme="glass"] .spaces-library {
   display: block;
 }
 
-.space-tile-initial {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: var(--tile-tone);
-  color: #f6ecdc;
-  font: 400 76px / 1 var(--library-serif);
-  user-select: none;
-}
-
-.space-tile-initial[data-tone="0"] { --tile-tone: #7d372f; }
-.space-tile-initial[data-tone="1"] { --tile-tone: #2f4858; }
-.space-tile-initial[data-tone="2"] { --tile-tone: #5c5b32; }
-.space-tile-initial[data-tone="3"] { --tile-tone: #8a5a24; }
-.space-tile-initial[data-tone="4"] { --tile-tone: #573a50; }
-
 .space-tile strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 20px / 1.25 var(--library-serif);
-  letter-spacing: -0.02em;
-  transition: color 160ms var(--library-ease);
+  font: 500 14.5px / 1.35 var(--library-sans);
 }
 
-.space-tile-open:hover strong,
-.space-tile[data-current="true"] strong {
-  color: var(--library-accent);
+/* The space you came from has a small mark, not a colour. */
+.space-tile[data-current="true"] strong::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 2px;
+}
+
+/* How many notes and when it last changed, shown when the pointer rests on it. */
+.space-tile-meta {
+  min-height: 18px;
+  overflow: hidden;
+  color: var(--library-muted);
+  font-size: 12.5px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.space-tile:hover .space-tile-meta,
+.space-tile-open:focus-visible .space-tile-meta {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .space-tile-meta { opacity: 1; }
+}
+
+/* A space without a cover shows a glimpse of its newest page. */
+.space-tile-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 18px 0;
+  overflow: hidden;
+  background: #111113;
+  color: var(--library-ink);
+  text-align: start;
+  -webkit-mask-image: linear-gradient(#000 72%, transparent);
+  mask-image: linear-gradient(#000 72%, transparent);
+}
+
+.space-tile-page b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font: 600 15px / 1.3 var(--library-sans);
+  overflow-wrap: anywhere;
+}
+
+.space-tile-page span {
+  color: var(--library-muted);
+  font: 400 12.5px / 1.55 var(--library-sans);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.space-tile-page[data-empty] {
+  justify-content: center;
+  align-items: center;
+  padding: 18px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.space-tile-page[data-empty] span {
+  color: var(--library-faint);
+}
+
+.space-tile[data-big] .space-tile-page {
+  gap: 12px;
+  padding: 30px 30px 0;
+}
+
+.space-tile[data-big] .space-tile-page b {
+  font-size: 22px;
+}
+
+.space-tile[data-big] .space-tile-page span {
+  font-size: 14px;
 }
 
 .space-tile-found {
@@ -390,32 +675,6 @@ html[data-theme="glass"] .spaces-library {
   font-variant-numeric: tabular-nums;
 }
 
-.space-tile-new {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1.5px dashed color-mix(in srgb, var(--library-ink) 28%, transparent);
-  background: transparent;
-  color: var(--library-muted);
-  font-size: 13px;
-  font-weight: 600;
-  transition: border-color 160ms var(--library-ease), color 160ms var(--library-ease), background-color 160ms var(--library-ease);
-}
-
-.space-tile-new:hover,
-.space-tile-new:focus-visible {
-  border-color: var(--library-accent);
-  background: var(--library-hover);
-  color: var(--library-accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .space-tile:hover .space-tile-art {
-    transform: none;
-  }
-}
 
 /* Empty & Blank Slate Folio States */
 .library-empty {
@@ -434,8 +693,7 @@ html[data-theme="glass"] .spaces-library {
 .library-empty h3 {
   margin: 0;
   color: var(--library-ink);
-  font: 400 clamp(22px, 2.2vw, 28px) / 1.15 var(--library-serif);
-  letter-spacing: -0.03em;
+  font: 600 20px / 1.25 var(--library-sans);
 }
 
 .library-empty p {
@@ -486,42 +744,40 @@ html[data-theme="glass"] .spaces-library {
   flex: 1 0 auto;
 }
 
-.space-tile[data-big] .space-tile-initial {
-  font-size: 150px;
+
+/* A stack: the front space, with the edges of the others showing behind it. */
+.space-tile.is-stack .space-tile-art,
+.space-tile.is-stack:hover .space-tile-art {
+  overflow: visible;
 }
 
-.space-tile[data-big] strong {
-  font-size: 26px;
+.space-tile.is-stack .space-tile-art::before,
+.space-tile.is-stack .space-tile-art::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline: 7px;
+  top: -5px;
+  height: 20px;
+  border-radius: 8px 8px 0 0;
+  background: #26262a;
 }
 
-/* A stack shows up to four of its spaces. */
-.space-tile-mosaic {
-  display: grid;
-  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  /* A dark rule between the pieces: the square never shows white. */
-  background: #1c1a18;
+.space-tile.is-stack .space-tile-art::after {
+  inset-inline: 14px;
+  top: -10px;
+  background: #1a1a1d;
+  z-index: -2;
 }
 
-.space-tile-piece {
-  position: relative;
+.space-tile.is-stack .space-tile-art > * {
+  border-radius: 10px;
   overflow: hidden;
-}
-
-/* With fewer than four, the pieces stretch so that no part of the square is left empty. */
-.space-tile-piece:first-child:nth-last-child(2),
-.space-tile-piece:first-child:nth-last-child(2) ~ .space-tile-piece,
-.space-tile-piece:first-child:nth-last-child(3) {
-  grid-row: span 2;
 }
 
 /* A held square's name would cross the names underneath it. */
 .space-grid[data-dragging] .space-tile[data-lifted] strong {
   opacity: 0;
-}
-
-.space-tile-piece .space-tile-initial {
-  font-size: 34px;
 }
 
 /* Resting on a square's middle: letting go will put the two together. */
@@ -531,8 +787,8 @@ html[data-theme="glass"] .spaces-library {
 
 .space-grid[data-dragging] .space-tile[data-merge] .space-tile-art,
 .space-tile[data-drop] .space-tile-art {
-  transform: scale(1.06);
-  box-shadow: 0 0 0 4px var(--library-accent);
+  transform: scale(1.04);
+  box-shadow: 0 0 0 2px var(--library-ink);
 }
 
 .space-tile-veil {
@@ -560,19 +816,47 @@ dialog.folio-dialog:has(.stack-body) {
   gap: 16px;
 }
 
-.stack-body .stack-name {
-  width: 100%;
-  padding: 4px 0 8px;
+dialog[data-testid="stack-dialog"] .dialog-header {
+  position: absolute;
+  inset: 0 0 auto auto;
   border: 0;
-  border-bottom: 1px solid var(--border-strong);
+  background: transparent;
+}
+
+dialog[data-testid="stack-dialog"] .dialog-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.stack-body .stack-name {
+  width: calc(100% - 40px);
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
   background: transparent;
   color: var(--ink-primary);
-  font: 400 24px / 1.25 Georgia, "Times New Roman", serif;
+  font: 600 20px / 1.3 var(--library-sans, sans-serif);
+}
+
+.stack-body .stack-name::placeholder {
+  color: var(--ink-primary);
+  opacity: 1;
 }
 
 .stack-body .stack-name:focus {
   outline: none;
-  border-bottom-color: var(--accent);
+  box-shadow: 0 1px 0 var(--border-strong);
+}
+
+.stack-member {
+  animation: stack-spread 280ms cubic-bezier(0.23, 1, 0.32, 1) calc(var(--i, 0) * 35ms) backwards;
+}
+
+@keyframes stack-spread {
+  from { opacity: 0; transform: translateX(calc(var(--i, 0) * -28px)) scale(0.96); }
 }
 
 .stack-grid {
@@ -602,18 +886,23 @@ dialog.folio-dialog:has(.stack-body) {
   aspect-ratio: 1 / 1;
   margin-bottom: 8px;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
-.stack-member .space-tile-initial {
-  font-size: 54px;
+.stack-member .space-tile-page {
+  padding: 14px 14px 0;
+}
+
+.stack-member .space-tile-page b {
+  font-size: 13.5px;
 }
 
 .stack-member strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 17px / 1.25 Georgia, "Times New Roman", serif;
+  font: 500 14px / 1.3 var(--library-sans, sans-serif);
 }
 
 .stack-hint {
@@ -624,7 +913,7 @@ dialog.folio-dialog:has(.stack-body) {
 }
 
 .stack-hint[data-outside="true"] {
-  color: var(--accent);
+  color: var(--ink-primary);
   font-weight: 600;
 }
 
@@ -633,6 +922,7 @@ dialog.folio-dialog:has(.stack-body) {
   .space-tile[data-drop] .space-tile-art {
     transform: none;
   }
+  .stack-member { animation: none; }
 }
 
 /* Responsive Breakpoints */
@@ -660,6 +950,10 @@ dialog.folio-dialog:has(.stack-body) {
   .library-filter {
     flex: 1;
     width: auto;
+  }
+
+  .library-actions .library-quiet:not(.is-icon) {
+    padding: 0 8px;
   }
 
 }

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { spaceFor } from "./noteListModel";
 import "../styles/note-reorder.css";
 
 type MoveNote = (noteId: string, targetId: string, after: boolean) => void | Promise<void>;
-type Placement = { row: HTMLElement; after: boolean };
+type Placement = { row: HTMLElement; after: boolean; space: number };
+type SpaceNote = (noteId: string, px: number) => void;
 type Hold = {
   source: HTMLElement;
   pointerId: number;
@@ -10,6 +12,8 @@ type Hold = {
   y: number;
   startX: number;
   startY: number;
+  grab: number;
+  height: number;
   timer: number;
   ghost: HTMLElement | null;
   placement: Placement | null;
@@ -19,11 +23,13 @@ const ROW = "[data-reorder-note]";
 const CONTROLS = "button, input, select, textarea, a, [contenteditable=true], [role=menuitem], [data-no-reorder]";
 const HOLD_MS = 300;
 
-export function useNoteReorder(onMove: MoveNote) {
+export function useNoteReorder(onMove: MoveNote, onSpace?: SpaceNote) {
   const [list, listRef] = useState<HTMLDivElement | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const move = useRef(onMove);
   move.current = onMove;
+  const spacer = useRef(onSpace);
+  spacer.current = onSpace;
 
   useEffect(() => {
     if (!list) return;
@@ -39,7 +45,11 @@ export function useNoteReorder(onMove: MoveNote) {
     function applyPlacement(next: Placement | null) {
       if (!hold) return;
       const prev = hold.placement;
-      if (prev?.row === next?.row && prev?.after === next?.after) return;
+      if (prev?.row === next?.row && prev?.after === next?.after) {
+        // Same slot, but the cursor may have moved further out: keep the latest space.
+        if (next) hold.placement = next;
+        return;
+      }
       if (prev) delete prev.row.dataset.noteDrop;
       if (next) next.row.dataset.noteDrop = next.after ? "after" : "before";
       hold.placement = next;
@@ -59,13 +69,17 @@ export function useNoteReorder(onMove: MoveNote) {
     }
 
     async function commit(source: HTMLElement, target: Placement, keyboard: boolean) {
-      if (saving || source === target.row) return;
-      saving = true;
+      if (saving) return;
       const id = source.dataset.reorderNote!;
+      if (source === target.row) { spacer.current?.(id, target.space); return; }
+      saving = true;
       const label = name(source) + " moved " + (target.after ? "after " : "before ") + name(target.row) + ".";
       try {
         await move.current(id, target.row.dataset.reorderNote!, target.after);
         if (signal.aborted) return;
+        // Dropped below a note: the space sits above the moved note. Dropped above one: it sits above that note.
+        if (target.after) spacer.current?.(id, target.space);
+        else { spacer.current?.(id, 0); spacer.current?.(target.row.dataset.reorderNote!, target.space); }
         setAnnouncement(label);
         if (keyboard) window.requestAnimationFrame(() => {
           if (!list!.isConnected) return;
@@ -89,13 +103,15 @@ export function useNoteReorder(onMove: MoveNote) {
       for (const row of rows()) {
         const rect = row.getBoundingClientRect();
         if (y >= rect.top && y <= rect.bottom) {
-          return row === hold.source ? null : { row, after: y >= (rect.top + rect.bottom) / 2 };
+          return row === hold.source ? null : { row, after: y >= (rect.top + rect.bottom) / 2, space: 0 };
         }
         const after = y > rect.bottom;
         const gap = after ? y - rect.bottom : rect.top - y;
         if (gap < distance) {
           distance = gap;
-          closest = row === hold.source ? null : { row, after };
+          // Measure from where the note itself would sit, not from the pointer, so it lands where it was put down.
+          const top = y - hold.grab;
+          closest = { row, after, space: spaceFor(after ? top : top + hold.height, rect, after) };
         }
       }
       return closest;
@@ -147,7 +163,7 @@ export function useNoteReorder(onMove: MoveNote) {
       const target = e.target instanceof Element ? e.target : null;
       const row = target?.closest<HTMLElement>(ROW);
       if (saving || !row || !list!.contains(row) || target?.closest(CONTROLS) || rows().length < 2) return;
-      hold = { source: row, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+      hold = { source: row, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, grab: e.clientY - row.getBoundingClientRect().top, height: row.getBoundingClientRect().height,
         x: e.clientX, y: e.clientY, timer: window.setTimeout(lift, HOLD_MS), ghost: null, placement: null };
     }
 
@@ -155,9 +171,11 @@ export function useNoteReorder(onMove: MoveNote) {
       if (!hold || e.pointerId !== hold.pointerId) return;
       hold.x = e.clientX;
       hold.y = e.clientY;
-      if (!hold.ghost && Math.hypot(hold.x - hold.startX, hold.y - hold.startY) > 7) {
+      if (!hold.ghost && Math.hypot(hold.x - hold.startX, hold.y - hold.startY) > 5) {
         blockClick = true;
-        endHold();
+        // A mouse that is pressed and pulled picks the note up at once; touch keeps waiting, so a swipe still scrolls.
+        if (e.pointerType === "mouse") { window.clearTimeout(hold.timer); lift(); }
+        else endHold();
       }
     }
 
@@ -184,7 +202,7 @@ export function useNoteReorder(onMove: MoveNote) {
       const ordered = rows();
       const after = e.key === "ArrowDown";
       const target = ordered[ordered.indexOf(row) + (after ? 1 : -1)];
-      if (target) void commit(row, { row: target, after }, true);
+      if (target) void commit(row, { row: target, after, space: 0 }, true);
     }
 
     list.addEventListener("pointerdown", down, { signal });

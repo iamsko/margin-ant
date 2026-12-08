@@ -1,4 +1,4 @@
-use crate::{links, mcp_server::McpServerHandle};
+use crate::links;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -10,7 +10,7 @@ use std::{
     sync::{Mutex, PoisonError},
     time::Duration,
 };
-use tauri::{ipc::Channel, AppHandle, State};
+use tauri::{ipc::Channel, AppHandle};
 
 // The code and builds are private, so the app asks the website what is new.
 const RELEASES_API: &str = "https://marginant.com/api/releases";
@@ -135,21 +135,13 @@ fn install_package(installer: &Path, package: &Path) -> bool {
 
 /// Closes the app and starts the version that was just installed.
 #[tauri::command]
-pub fn restart_after_update(app: AppHandle, mcp: State<'_, McpServerHandle>) -> Result<(), String> {
+pub fn restart_after_update(app: AppHandle) -> Result<(), String> {
     let pending = PENDING_RESTART
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .take()
         .ok_or("No update is waiting to start.")?;
-    // Free the AI connection's port first, so the new version takes the same one.
-    let listening = mcp.status().is_ok_and(|status| status.running);
-    let _ = mcp.stop_listener();
-    if let Err(error) = start_new_version(&pending) {
-        if listening {
-            let _ = mcp.set_enabled(true);
-        }
-        return Err(error);
-    }
+    start_new_version(&pending)?;
     app.exit(0);
     Ok(())
 }

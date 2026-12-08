@@ -1,0 +1,18 @@
+/* The notes screen has no colour of its own: wherever it used the lilac accent, it now uses the theme's ink.
+   Remapping the accent here, once, covers the editor top bar, tabs, toolbar, mode switch, links and the
+   text cursor and selection, so nothing is left purple and nothing needs a one-off rule. */
+
+.app-shell {
+  --accent: var(--ink-primary);
+  --accent-hover: var(--ink-secondary);
+  --accent-tint: color-mix(in srgb, var(--ink-primary) 8%, transparent);
+  --accent-border: var(--border-strong);
+  --on-accent: var(--bg-canvas);
+  --focus-ring: color-mix(in srgb, var(--ink-primary) 22%, transparent);
+}
+
+/* The few rules that wrote white text on the accent by hand. */
+.app-shell .ann-done-btn { color: var(--on-accent); }
+
+/* The note's title lives in the notes list (double-click a note, or use its pencil), not above the page. */
+.app-shell .editor-title-row { display: none; }

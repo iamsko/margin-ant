@@ -1,0 +1,11 @@
+/* A drag strip along the very top, and window buttons in the corner. */
+.win-drag { position: fixed; top: 0; left: 0; right: 138px; height: 14px; z-index: 9998; }
+.win-buttons { position: fixed; top: 0; right: 0; z-index: 9999; display: flex; height: 26px; }
+.win-buttons button { display: grid; place-items: center; width: 46px; height: 26px; padding: 0; border: 0; border-radius: 0; background: transparent; color: #8a8f98; cursor: default; transition: background-color 120ms ease, color 120ms ease; }
+.win-buttons button:hover { background: rgba(0, 0, 0, .08); color: #23262c; }
+.win-buttons .is-close:hover { background: #e5484d; color: #fff; }
+html[data-theme="dark"] .win-buttons button:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+
+/* Keep the top-right corner clear for the window buttons. */
+html.has-window-chrome .sidekick-head { padding-right: 144px; }
+html.has-window-chrome body:not(:has(.sidekick)) .note-bar { padding-right: 144px; }

@@ -25,6 +25,8 @@ pub struct Space {
     pub big: bool,
     /// Spaces with the same stack are shown together as one square.
     pub stack_id: Option<String>,
+    /// Put away: kept, but shown in a folded row below the others.
+    pub archived: bool,
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
@@ -84,6 +86,15 @@ pub struct DailyEntry {
     pub updated_at: String,
 }
 
+/// A day with journal writing, for the Calendar's Journal view.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JournalDay {
+    pub date: String,
+    /// The start of the page, on one line.
+    pub preview: String,
+    pub words: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HabitStatus {
     pub id: String,
@@ -140,18 +151,6 @@ fn is_valid_daily_date(date: &str) -> bool {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchResult {
-    pub note_id: String,
-    pub folder_id: String,
-    pub space_id: String,
-    pub space_name: String,
-    pub folder_name: String,
-    pub title: String,
-    pub snippet: String,
-    pub updated_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BacklinkItem {
     pub note_id: String,
     pub folder_id: String,
     pub space_id: String,
@@ -238,6 +237,7 @@ fn map_space_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Space> {
         cover_frame: row.get(6)?,
         big: row.get(7)?,
         stack_id: row.get(8)?,
+        archived: row.get(9)?,
         sort_order: row.get(3)?,
         created_at: row.get(4)?,
         updated_at: row.get(5)?,
@@ -490,6 +490,7 @@ impl Database {
         ensure_column(conn, "spaces", "cover_frame", "cover_frame TEXT")?;
         ensure_column(conn, "spaces", "big", "big INTEGER NOT NULL DEFAULT 0")?;
         ensure_column(conn, "spaces", "stack_id", "stack_id TEXT")?;
+        ensure_column(conn, "spaces", "archived", "archived INTEGER NOT NULL DEFAULT 0")?;
         conn.execute_batch("CREATE TABLE IF NOT EXISTS space_stacks (id TEXT PRIMARY KEY, name TEXT NOT NULL);")
             .map_err(|e| format!("Failed to initialize stacks: {}", e))?;
 
@@ -711,9 +712,10 @@ impl Database {
         }
 
         crate::reading::init_schema(conn)?;
-        crate::second_brain::init_schema(conn)?;
         crate::diary::init_schema(conn)?;
-        crate::space_graphs::init_schema(conn)
+        crate::calendar::init_schema(conn)?;
+        crate::mods::init_schema(conn)?;
+        crate::sidekick::init_schema(conn)
     }
 
     #[cfg(test)]
@@ -760,7 +762,7 @@ impl Database {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame, big, stack_id
+                "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame, big, stack_id, archived
                  FROM spaces
                  ORDER BY sort_order ASC, created_at ASC",
             )
@@ -775,7 +777,7 @@ impl Database {
     pub fn get_space(&self, id: &str) -> Result<Space, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.query_row(
-            "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame, big, stack_id FROM spaces WHERE id = ?1",
+            "SELECT id, name, cover_path, sort_order, created_at, updated_at, cover_frame, big, stack_id, archived FROM spaces WHERE id = ?1",
             params![id],
             map_space_row,
         )
@@ -815,6 +817,7 @@ impl Database {
             cover_frame: None,
             big: false,
             stack_id: None,
+            archived: false,
             sort_order,
             created_at: now.clone(),
             updated_at: now,
@@ -876,6 +879,28 @@ impl Database {
             }
         }
         transaction.commit().map_err(|e| e.to_string())
+    }
+
+    /// An archived space leaves its stack, since it is shown on its own below the others.
+    pub fn set_space_archived(&self, id: &str, archived: bool) -> Result<Space, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let changed = conn
+            .execute(
+                "UPDATE spaces SET archived = ?1, stack_id = CASE WHEN ?1 THEN NULL ELSE stack_id END WHERE id = ?2",
+                params![archived, id],
+            )
+            .map_err(|e| e.to_string())?;
+        if changed == 0 {
+            return Err(format!("Space not found: {}", id));
+        }
+        // A stack left with one space is no longer a stack.
+        conn.execute_batch(
+            "UPDATE spaces SET stack_id = NULL WHERE stack_id IN (SELECT stack_id FROM spaces WHERE stack_id IS NOT NULL GROUP BY stack_id HAVING COUNT(*) < 2);
+             DELETE FROM space_stacks WHERE id NOT IN (SELECT stack_id FROM spaces WHERE stack_id IS NOT NULL);",
+        )
+        .map_err(|e| e.to_string())?;
+        drop(conn);
+        self.get_space(id)
     }
 
     pub fn set_space_big(&self, id: &str, big: bool) -> Result<Space, String> {
@@ -1946,83 +1971,6 @@ impl Database {
         self.get_note(note_id)
     }
 
-    // --- Backlinks ---
-
-    pub fn get_backlinks(
-        &self,
-        note_id: &str,
-        note_title: &str,
-    ) -> Result<Vec<BacklinkItem>, String> {
-        let trimmed_title = note_title.trim();
-        let id_pattern = format!("%{}%", note_id.to_lowercase());
-        let wiki_exact = if trimmed_title.is_empty() {
-            String::new()
-        } else {
-            format!("%[[{}]]%", trimmed_title.to_lowercase())
-        };
-        let wiki_pipe = if trimmed_title.is_empty() {
-            String::new()
-        } else {
-            format!("%[[{}|%", trimmed_title.to_lowercase())
-        };
-
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let mut stmt = conn
-            .prepare(
-                "SELECT n.id, n.folder_id, n.space_id, s.name, f.name, n.title, n.content_text, n.content_md, n.updated_at
-                 FROM notes n
-                 JOIN folders f ON f.id = n.folder_id
-                 JOIN spaces s ON s.id = n.space_id
-                 WHERE n.id != ?1
-                   AND n.deleted_at IS NULL
-                   AND (
-                     LOWER(n.content_md) LIKE ?2
-                     OR LOWER(n.content_html) LIKE ?2
-                     OR LOWER(n.content_text) LIKE ?2
-                     OR (?3 != '' AND (
-                         LOWER(n.content_md) LIKE ?3
-                         OR LOWER(n.content_md) LIKE ?4
-                         OR LOWER(n.content_text) LIKE ?3
-                         OR LOWER(n.content_html) LIKE ?3
-                     ))
-                   )
-                 ORDER BY n.updated_at DESC
-                 LIMIT 50",
-            )
-            .map_err(|e| e.to_string())?;
-
-        let snippet_query = if !trimmed_title.is_empty() {
-            trimmed_title
-        } else {
-            note_id
-        };
-
-        let rows = stmt
-            .query_map(params![note_id, id_pattern, wiki_exact, wiki_pipe], |row| {
-                let content_text: String = row.get(6)?;
-                let content_md: String = row.get(7)?;
-                let source = if !content_text.trim().is_empty() {
-                    content_text
-                } else {
-                    content_md
-                };
-                Ok(BacklinkItem {
-                    note_id: row.get(0)?,
-                    folder_id: row.get(1)?,
-                    space_id: row.get(2)?,
-                    space_name: row.get(3)?,
-                    folder_name: row.get(4)?,
-                    title: row.get(5)?,
-                    snippet: make_snippet(&source, snippet_query),
-                    updated_at: row.get(8)?,
-                })
-            })
-            .map_err(|e| e.to_string())?;
-
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())
-    }
-
     // --- Search ---
 
     pub fn search_notes(
@@ -2173,6 +2121,34 @@ impl Database {
             plan_json: plan_json.to_string(),
             updated_at,
         })
+    }
+
+    /// Days between `from` and `to` (inclusive) that have writing, newest first.
+    /// Only journal text counts here, not habit checks or old goals.
+    pub fn list_journal(&self, from: &str, to: &str, limit: u32) -> Result<Vec<JournalDay>, String> {
+        if !is_valid_daily_date(from) || !is_valid_daily_date(to) {
+            return Err("Invalid date".into());
+        }
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT date, body FROM daily_entries
+                 WHERE date >= ?1 AND date <= ?2 AND trim(body) <> ''
+                 ORDER BY date DESC LIMIT ?3",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![from, to, limit.min(400)], |row| {
+                let date: String = row.get(0)?;
+                let body: String = row.get(1)?;
+                let preview = body.split_whitespace().take(24).collect::<Vec<_>>().join(" ");
+                let words = body.split_whitespace().count() as u32;
+                Ok(JournalDay { date, preview, words })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
     }
 
     /// Dates (YYYY-MM-DD) that have a saved page in the given month.
@@ -2647,6 +2623,11 @@ mod tests {
         assert!(db.get_space(&space.id).unwrap().big);
         assert!(!db.set_space_big(&space.id, false).unwrap().big);
         assert!(db.set_space_big("missing", true).is_err());
+        assert!(!space.archived);
+        assert!(db.set_space_archived(&space.id, true).unwrap().archived);
+        assert!(db.list_spaces().unwrap().iter().any(|s| s.id == space.id && s.archived));
+        assert!(!db.set_space_archived(&space.id, false).unwrap().archived);
+        assert!(db.set_space_archived("missing", true).is_err());
     }
 
     #[test]
@@ -2998,12 +2979,6 @@ mod tests {
         assert!(folder_notes[0].is_pinned);
         assert_eq!(folder_notes[1].id, n2.id);
 
-        // Verify backlinks to Architecture find Meeting Notes
-        let backlinks = db.get_backlinks("n1", "Architecture").unwrap();
-        assert_eq!(backlinks.len(), 1);
-        assert_eq!(backlinks[0].note_id, n2.id);
-        assert_eq!(backlinks[0].title, "Meeting Notes");
-
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
@@ -3049,7 +3024,7 @@ mod tests {
 
         // Export space zip
         let (sname, snotes) = db.list_space_notes_with_folder(&space.id).unwrap();
-        vault::export_space_zip(&sname, &snotes, &[], &media_dir, &space_zip).unwrap();
+        vault::export_space_zip(&sname, &snotes, &media_dir, &space_zip).unwrap();
         assert!(space_zip.exists());
 
         // Backup full vault zip
@@ -3217,6 +3192,15 @@ mod tests {
         assert_eq!(db.get_daily_entry("2026-11-25").unwrap().body, "edited");
         db.save_daily_entry("2026-11-25", "  ", "[]", "[]").unwrap();
         assert_eq!(db.list_daily_dates(2026, 11).unwrap(), vec!["2026-11-03".to_string()]);
+
+        // The journal list counts writing only, newest first.
+        db.save_daily_entry("2026-11-20", "one two  three
+four", "[]", "[]").unwrap();
+        let days = db.list_journal("2026-11-01", "2026-12-31", 10).unwrap();
+        assert_eq!(days.iter().map(|d| d.date.as_str()).collect::<Vec<_>>(), vec!["2026-12-01", "2026-11-20"]);
+        assert_eq!(days[1].words, 4);
+        assert_eq!(days[1].preview, "one two three four");
+        assert!(db.list_journal("bad", "2026-12-31", 10).is_err());
 
         // A day with only planner blocks still counts, and keeps its plan.
         let plan = "[{\"id\":\"b1\",\"name\":\"Focus\",\"start\":540,\"end\":630,\"color\":\"sage\",\"done\":false}]";

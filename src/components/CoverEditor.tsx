@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { ImagePlus, Minus, Pause, Play, Plus } from "lucide-react";
+import { Minus, Pause, Play, Plus } from "lucide-react";
 import { coverMoves, coverTrouble, MAX_ZOOM, panFrame, zoomFrame, type CoverFrame, type Size } from "../lib/coverFrame";
 import { useCoversPaused } from "../lib/coverMotion";
 import { CoverMedia } from "./CoverMedia";
@@ -107,10 +107,8 @@ export function CoverEditor({ url, frame, onFrame, busy, dropping, onChoose, onR
           />
         ) : (
           <button type="button" className="cover-empty" onClick={onChoose} disabled={busy} data-testid="cover-choose">
-            <ImagePlus aria-hidden="true" />
             <strong>Add a cover</strong>
-            <span>Paste with <kbd>Ctrl</kbd> <kbd>V</kbd>, drop a file here, or click to browse</span>
-            <small>Pictures, GIFs and MP4 or WebM clips up to 100 MB</small>
+            <span>Click, paste or drop a picture or clip</span>
           </button>
         )}
         {adjustable && !moved && !busy ? <span className="cover-hint" aria-hidden="true">Drag to move, scroll to zoom</span> : null}

@@ -6,6 +6,11 @@ export interface MenuItem {
   label: string;
   icon: ReactNode;
   danger?: boolean;
+  /** Items that share a section sit together, under a thin divider. */
+  section?: string;
+  /** A keyboard shortcut shown on the right, for reference. */
+  shortcut?: string;
+  disabled?: boolean;
   testId: string;
   onSelect: () => void;
 }
@@ -66,19 +71,25 @@ export function PopupMenu({ at, host, label, items, onClose }: Props) {
 
   return createPortal(
     <div ref={menu} className="popup-menu" role="menu" aria-label={label} onKeyDown={keys} onContextMenu={(event) => event.preventDefault()} data-testid="popup-menu">
-      {items.map((item) => (
-        <button
-          key={item.label}
-          type="button"
-          role="menuitem"
-          className={item.danger ? "is-danger" : undefined}
-          data-testid={item.testId}
-          onClick={() => { close.current(); item.onSelect(); }}
-        >
-          {item.icon}
-          {item.label}
-        </button>
-      ))}
+      {items.map((item, index) => {
+        const opensSection = index > 0 && item.section !== items[index - 1].section;
+        return [
+          opensSection ? <div key={`${item.testId}-rule`} className="popup-menu-rule" role="separator" /> : null,
+          <button
+            key={item.testId}
+            type="button"
+            role="menuitem"
+            disabled={item.disabled}
+            className={item.danger ? "is-danger" : undefined}
+            data-testid={item.testId}
+            onClick={() => { close.current(); item.onSelect(); }}
+          >
+            {item.icon}
+            <span className="popup-menu-label">{item.label}</span>
+            {item.shortcut ? <kbd className="popup-menu-shortcut">{item.shortcut}</kbd> : null}
+          </button>,
+        ];
+      })}
     </div>,
     host,
   );

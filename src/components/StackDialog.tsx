@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import type { Space } from "../types";
 import { ModalDialog } from "./ModalDialog";
-import { SpaceArt } from "./SpaceArt";
+import { SpaceArt, type SpacePage } from "./SpaceArt";
 
 interface Props {
   name: string;
+  /** What the stack is called on the page. */
+  label: string;
   spaces: Space[];
+  pageOf: (space: Space) => SpacePage;
   playing: boolean;
   onRename: (name: string) => void;
   onOpen: (space: Space, art: HTMLElement | null) => void;
@@ -16,19 +19,18 @@ interface Props {
 }
 
 /** The spaces inside a stack. Dragging one outside the box takes it out of the stack. */
-export function StackDialog({ name, spaces, playing, onRename, onOpen, onMenu, onTakeOut, onClose }: Props) {
-  const [draft, setDraft] = useState(name);
+export function StackDialog({ name, label, spaces, pageOf, playing, onRename, onOpen, onMenu, onTakeOut, onClose }: Props) {
+  const [draft, setDraft] = useState(name === "Stack" ? "" : name);
   const body = useRef<HTMLDivElement>(null);
   const held = useRef<{ id: string; x: number; y: number; moved: boolean; element: HTMLElement } | null>(null);
   const dragged = useRef(false);
   const [outside, setOutside] = useState(false);
 
-  useEffect(() => { setDraft(name); }, [name]);
+  useEffect(() => { setDraft(name === "Stack" ? "" : name); }, [name]);
 
   const rename = () => {
-    const next = draft.trim();
-    if (next && next !== name) onRename(next);
-    else setDraft(name);
+    const next = draft.trim() || "Stack";
+    if (next !== name) onRename(next);
   };
 
   const isOutside = (x: number, y: number) => {
@@ -62,7 +64,7 @@ export function StackDialog({ name, spaces, playing, onRename, onOpen, onMenu, o
   };
 
   return (
-    <ModalDialog open title={`${spaces.length} spaces, stacked`} onClose={onClose} testId="stack-dialog">
+    <ModalDialog open title={label} onClose={onClose} testId="stack-dialog">
       <div ref={body} className="stack-body">
         <input
           className="stack-name"
@@ -70,17 +72,19 @@ export function StackDialog({ name, spaces, playing, onRename, onOpen, onMenu, o
           value={draft}
           maxLength={60}
           aria-label="Stack name"
+          placeholder={label}
           data-testid="stack-name"
           onChange={(event) => setDraft(event.target.value)}
           onBlur={rename}
           onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
         />
         <div className="stack-grid">
-          {spaces.map((space) => (
+          {spaces.map((space, index) => (
             <button
               key={space.id}
               type="button"
               className="space-tile-open stack-member"
+              style={{ "--i": index } as CSSProperties}
               data-testid={`stack-member-${space.id}`}
               title={`${space.name}. Drag outside the box to take it out.`}
               aria-haspopup="menu"
@@ -94,13 +98,13 @@ export function StackDialog({ name, spaces, playing, onRename, onOpen, onMenu, o
               }}
               onContextMenu={(event) => onMenu(space, event)}
             >
-              <span className="space-tile-art" aria-hidden="true"><SpaceArt space={space} playing={playing} /></span>
+              <span className="space-tile-art" aria-hidden="true"><SpaceArt space={space} playing={playing} page={pageOf(space)} /></span>
               <strong dir="auto">{space.name}</strong>
             </button>
           ))}
         </div>
         <p className="stack-hint" data-outside={outside}>
-          {outside ? "Let go to take it out of the stack" : "Drag a space outside this box to take it out"}
+          {outside ? "Let go to take it out" : "Drag one out to unstack it"}
         </p>
       </div>
     </ModalDialog>

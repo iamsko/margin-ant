@@ -6,7 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Grip, Trash2 } from "lucide-react";
 import { importImageFromBytes, importImageFromPath } from "../lib/api";
 import { fileToBase64 } from "../components/timeUtils";
-import { strokePath } from "../graphs/drawing";
+import { strokePath } from "./strokePath";
 import type { DiaryImage, DiaryPage, DiaryStroke } from "./diaryStore";
 import { pageFont } from "./diaryFonts";
 import { PAGE_WIDTH as WIDTH, PAGE_HEIGHT as HEIGHT, beginSpreadInk, paperProjection, type InkParts } from "./spreadInk";

@@ -206,7 +206,6 @@ fn extract_media_filenames(text: &str, out: &mut HashSet<String>) {
 pub fn export_space_zip(
     space_name: &str,
     notes: &[(Note, String)],
-    graphs: &[(String, crate::space_graphs::GraphRecord)],
     media_dir: &Path,
     dest_path: &Path,
 ) -> Result<String, String> {
@@ -238,14 +237,6 @@ pub fn export_space_zip(
         extract_media_filenames(&note.content_md, &mut referenced_media);
         extract_media_filenames(&note.content_html, &mut referenced_media);
         extract_media_filenames(&note.content_json, &mut referenced_media);
-    }
-
-    for (folder, graph) in graphs {
-        let filename = format!("{}/{}-{}.graph.json", sanitize_segment(folder, "Folder"),
-            sanitize_segment(graph.title(), "Graph"), graph.id());
-        zip.start_file(filename, options).map_err(|e| e.to_string())?;
-        referenced_media.extend(graph.image_filenames().map(str::to_owned));
-        serde_json::to_writer_pretty(&mut zip, graph).map_err(|e| e.to_string())?;
     }
 
     for media_name in referenced_media {

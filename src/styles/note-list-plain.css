@@ -1,0 +1,334 @@
+/* A quiet index of the current folder. Placement coordinates belong to the outer entry,
+   so its paper, title and action button move together when someone repositions a note. */
+.notes-pane.note-index {
+  --index-ink: var(--ink-primary);
+  --index-accent: color-mix(in srgb, var(--ink-primary) 68%, #52788a);
+  --index-selection: color-mix(in srgb, var(--index-accent) 9%, var(--bg-list));
+  --index-hover: color-mix(in srgb, var(--ink-primary) 4%, var(--bg-list));
+  --index-rule: color-mix(in srgb, var(--ink-primary) 12%, transparent);
+  container-type: inline-size;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-list);
+  color: var(--index-ink);
+}
+
+.note-index .index-header {
+  flex-shrink: 0;
+  padding: 22px 18px 12px;
+}
+
+.note-index .index-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.note-index .index-heading {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--index-ink);
+  font: normal 28px/1.18 Georgia, "Times New Roman", serif;
+  letter-spacing: -.045em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-index .index-total {
+  align-self: center;
+  font: 500 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.note-index .index-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.note-index .index-compose {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--index-ink);
+  color: var(--bg-canvas);
+}
+
+.note-index .index-compose:hover:enabled {
+  background: var(--index-accent);
+}
+
+.note-index .index-scope {
+  display: flex;
+  align-items: stretch;
+  gap: 19px;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--index-rule);
+}
+
+.note-index .index-scope button {
+  position: relative;
+  min-height: 33px;
+  padding: 2px 0 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink-muted);
+  font: 500 12px/1.3 var(--font-sans);
+  white-space: nowrap;
+}
+
+.note-index .index-scope button:is(:hover, [aria-pressed="true"]) {
+  color: var(--index-ink);
+}
+
+.note-index .index-scope button[aria-pressed="true"]::after {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--index-accent);
+  content: "";
+}
+
+.note-index .index-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  margin-top: 13px;
+  padding: 0 9px;
+  border: 1px solid var(--index-rule);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--bg-surface) 45%, transparent);
+  color: var(--ink-muted);
+}
+
+.note-index .index-search > svg { flex: none; }
+.note-index .index-search:focus-within { border-color: var(--index-accent); }
+
+.note-index .index-search input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--index-ink);
+  font: 400 12.5px/1.4 var(--font-sans);
+}
+
+.note-index .index-search input::placeholder { color: var(--ink-muted); opacity: 1; }
+.note-index .index-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+.note-index .index-search kbd {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 400 10px/1.2 var(--font-sans);
+  white-space: nowrap;
+}
+
+.note-index .index-search button,
+.note-index .index-more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-secondary);
+}
+
+.note-index .index-search button:hover,
+.note-index .index-more:hover { background: color-mix(in srgb, var(--ink-primary) 9%, transparent); }
+
+.note-index .notes-scroll {
+  display: block;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 0 16px;
+}
+
+.note-index .notes-free { position: relative; }
+.note-index .index-entry { position: relative; min-width: 0; }
+.note-index .notes-free .index-entry { position: absolute; width: calc(100% - 16px); }
+.note-index .index-results .index-entry { margin: 0 8px 2px; }
+
+.note-index .index-entry .note-card.index-note {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--index-ink);
+  transition: background-color 100ms ease;
+}
+
+.note-index .index-entry .note-card.index-note:hover { background: var(--index-hover); }
+.note-index .index-entry .note-card.index-note.is-active { background: var(--index-selection); }
+.note-index .index-entry .index-note.is-active::before {
+  position: absolute;
+  top: 13px;
+  bottom: 13px;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--index-accent);
+  content: "";
+}
+
+.note-index .notes-free .index-note { height: 100%; cursor: grab; user-select: none; }
+
+.note-index .index-paper {
+  flex: none;
+  width: 21px;
+  height: 27px;
+  color: var(--ink-muted);
+  stroke: currentColor;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.note-index .index-paper-sheet { fill: var(--bg-canvas); }
+.note-index .index-note.is-active .index-paper { color: var(--index-accent); }
+.note-index .index-note-copy { flex: 1; min-width: 0; }
+.note-index .index-note-top { display: flex; align-items: baseline; gap: 5px; }
+.note-index .index-note-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font: 600 13.5px/1.45 var(--font-sans);
+  letter-spacing: -.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-index .index-note-pin { flex: none; align-self: center; color: var(--index-accent); }
+
+.note-index .index-note-time {
+  flex: none;
+  margin-left: auto;
+  padding-left: 3px;
+  color: var(--ink-muted);
+  font: 400 10.5px/1.4 var(--font-sans);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-index .index-note-secondary,
+.note-index .index-note-location {
+  overflow: hidden;
+  margin-top: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-secondary);
+  font: 400 12px/1.4 var(--font-sans);
+}
+
+.note-index .index-location {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+.note-index .index-location span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.note-index .index-location svg { flex: none; }
+
+.note-index .index-note mark {
+  padding: 0;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--index-accent) 18%, transparent);
+  color: inherit;
+  font-weight: 650;
+}
+
+.note-index .index-more {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.note-index .index-entry:is(:hover, :focus-within) .index-more,
+.note-index .index-more[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+.note-index .index-entry:has(.index-more):is(:hover, :focus-within) .index-note-time,
+.note-index .index-entry:has(.index-more[aria-expanded="true"]) .index-note-time { visibility: hidden; }
+.note-index .index-entry:has(.index-more):is(:hover, :focus-within) .index-note-top,
+.note-index .index-entry:has(.index-more[aria-expanded="true"]) .index-note-top { padding-right: 10px; }
+
+.note-index .index-entry[data-free-lifted] { z-index: 2; }
+.note-index .index-entry[data-free-lifted] .index-note {
+  cursor: grabbing;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-popover);
+}
+.note-index [data-free-dragging] .index-more { visibility: hidden; }
+
+.note-index .index-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 20px 18px;
+  color: var(--ink-muted);
+}
+.note-index .index-empty p { margin: 0; overflow-wrap: anywhere; font-size: 13px; }
+.note-index .index-empty button {
+  padding: 0;
+  color: var(--index-accent);
+  border: 0;
+  background: transparent;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.note-index :is(button, .index-note):focus-visible { outline: 2px solid var(--index-accent); outline-offset: 2px; }
+.note-index .index-entry .index-note:focus-visible { outline-offset: -2px; }
+
+@container (max-width: 255px) {
+  .note-index .index-header { padding: 19px 14px 11px; }
+  .note-index .index-heading { font-size: 26px; }
+  .note-index .index-entry .note-card.index-note { padding-inline: 9px; gap: 8px; }
+  .note-index .index-search kbd { display: none; }
+}
+@media (hover: none) {
+  .note-index .index-more { top: 25px; opacity: 1; pointer-events: auto; }
+  .note-index .notes-free .index-note-secondary { padding-right: 22px; }
+}
+@media (forced-colors: active) {
+  .note-index .index-entry .index-note.is-active { outline: 1px solid Highlight; outline-offset: -1px; }
+  .note-index .index-scope button[aria-pressed="true"] { text-decoration: underline; }
+}

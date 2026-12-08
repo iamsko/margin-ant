@@ -1,17 +1,18 @@
+mod appdata;
+mod calendar;
+mod mods;
+mod sidekick;
 mod commands;
 mod covers;
 mod db;
 mod diary;
 mod epub_metadata;
 mod links;
-mod mcp_server;
 mod media;
 mod narrator_pack;
 mod ocr;
 mod reading;
 mod reading_speech;
-mod second_brain;
-mod space_graphs;
 mod updater;
 mod vault;
 
@@ -101,13 +102,28 @@ pub fn run() {
                     .unwrap(),
             }
         })
+        // Sticky notes that float on the desktop are their own small windows. When the main
+        // window goes away they go too, so closing Margin Ant really closes it.
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::Destroyed = event {
+                    for (label, other) in window.app_handle().webview_windows() {
+                        if label.starts_with("sticky-") {
+                            let _ = other.destroy();
+                        }
+                    }
+                }
+            }
+        })
         .setup(|app| {
             updater::cleanup_old_executable();
 
-            let data_dir = app
+            let own_dir = app
                 .path()
                 .app_local_data_dir()
                 .map_err(|e| format!("Failed to resolve app_local_data_dir: {}", e))?;
+            // One shared data folder for every build, when a pointer file names it.
+            let data_dir = appdata::resolve_data_dir(&own_dir);
 
             std::fs::create_dir_all(&data_dir)
                 .map_err(|e| format!("Failed to create app data dir: {}", e))?;
@@ -132,22 +148,6 @@ pub fn run() {
             if let Ok(all_notes) = database.list_all_notes_with_context() {
                 let _ = vault::sync_all_notes(&vault_dir, &all_notes);
             }
-            let _ = second_brain::sync_all_second_brains_vault(&database, &vault_dir);
-
-            let initial_mcp_port = database
-                .get_mcp_config()
-                .map(|c| c.port)
-                .unwrap_or(mcp_server::DEFAULT_MCP_PORT);
-            let stdio_script_path =
-                mcp_server::write_stdio_bridge_script(&data_dir, initial_mcp_port)?;
-            let mcp_handle = mcp_server::McpServerHandle::start(
-                database.clone(),
-                media_dir.clone(),
-                vault_dir.clone(),
-                stdio_script_path,
-                Some(app.handle().clone()),
-            )?;
-            app.manage(mcp_handle);
 
             // One rolling backup per day, kept beside the live data.
 
@@ -188,6 +188,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             set_glass_opacity,
+            appdata::read_store,
+            appdata::write_store,
+            appdata::protect_secret,
+            appdata::unprotect_secret,
             reading_speech::reading_voices,
             narrator_pack::narrator_pack_status,
             narrator_pack::install_narrator_pack,
@@ -210,6 +214,7 @@ pub fn run() {
             commands::save_space,
             commands::reorder_spaces,
             commands::set_space_big,
+            commands::set_space_archived,
             commands::list_stacks,
             commands::stack_spaces,
             commands::unstack_space,
@@ -243,11 +248,11 @@ pub fn run() {
             commands::empty_trash,
             commands::list_note_revisions,
             commands::restore_note_revision,
-            commands::get_backlinks,
             commands::search_notes,
             commands::get_daily_entry,
             commands::save_daily_entry,
             commands::list_daily_dates,
+            commands::list_journal,
             commands::get_habits_for_day,
             commands::get_routine_window,
             commands::set_routine_window,
@@ -271,38 +276,19 @@ pub fn run() {
             commands::backup_vault_zip,
             commands::restore_vault_zip,
             commands::get_app_state,
-            commands::set_app_state,
-            space_graphs::list_graphs,
+            commands::set_app_state,            calendar::get_calendar,
+            calendar::save_calendar,
+            calendar::save_png,
+            mods::get_mod,
+            mods::save_mod,
+            sidekick::get_sidekick,
+            sidekick::save_sidekick,
             diary::get_diary_spread,
             diary::open_sketch_spread,
             diary::read_sketch_spread,
             diary::append_sketch_spread,
             diary::save_sketch_spread,
-            diary::save_diary_spread,
-            space_graphs::create_graph,
-            space_graphs::get_graph,
-            space_graphs::save_graph,
-            space_graphs::delete_graph,
-            second_brain::list_second_brains,
-            second_brain::create_second_brain,
-            second_brain::update_second_brain,
-            second_brain::set_second_brain_ai_access,
-            second_brain::delete_second_brain,
-            second_brain::get_second_brain_snapshot,
-            second_brain::create_brain_node,
-            second_brain::update_brain_node,
-            second_brain::delete_brain_node,
-            second_brain::connect_brain_nodes,
-            second_brain::disconnect_brain_nodes,
-            second_brain::save_brain_graph_settings,
-            second_brain::export_second_brain_zip,
-            mcp_server::get_mcp_server_status,
-            mcp_server::get_brain_mod_enabled,
-            mcp_server::set_brain_mod_enabled,
-            mcp_server::set_mcp_server_enabled,
-            mcp_server::set_mcp_server_port,
-            mcp_server::ping_mcp_server,
-            updater::check_for_updates,
+            diary::save_diary_spread,            updater::check_for_updates,
             updater::install_release_update,
             updater::restart_after_update,
         ])

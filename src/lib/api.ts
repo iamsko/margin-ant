@@ -2,8 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   AppState,
-  BacklinkItem,
   DailyEntry,
+  JournalDay,
   Folder,
   HabitStatus,
   ImportedMedia,
@@ -37,6 +37,7 @@ export async function saveSpace({ id, name, coverPath, coverFrame, keepReplaced 
 
 export const reorderSpaces = (ids: string[]) => invoke<void>("reorder_spaces", { ids });
 export const setSpaceBig = (id: string, big: boolean) => invoke<Space>("set_space_big", { id, big });
+export const setSpaceArchived = (id: string, archived: boolean) => invoke<Space>("set_space_archived", { id, archived });
 export const listStacks = () => invoke<SpaceStack[]>("list_stacks");
 export const stackSpaces = (onto: string, moving: string) => invoke<void>("stack_spaces", { onto, moving });
 export const unstackSpace = (id: string) => invoke<void>("unstack_space", { id });
@@ -193,13 +194,6 @@ export async function restoreNoteRevision(
   return invoke<Note>("restore_note_revision", { noteId, revisionId });
 }
 
-export async function getBacklinks(
-  noteId: string,
-  noteTitle: string
-): Promise<BacklinkItem[]> {
-  return invoke<BacklinkItem[]>("get_backlinks", { noteId, noteTitle });
-}
-
 // Search
 
 export async function searchNotes(
@@ -237,6 +231,11 @@ export async function listDailyDates(
   month: number
 ): Promise<string[]> {
   return invoke<string[]>("list_daily_dates", { year, month });
+}
+
+/** Days from `from` to `to` that have journal writing, newest first. */
+export async function listJournal(from: string, to: string, limit: number): Promise<JournalDay[]> {
+  return invoke<JournalDay[]>("list_journal", { from, to, limit });
 }
 
 // Habits

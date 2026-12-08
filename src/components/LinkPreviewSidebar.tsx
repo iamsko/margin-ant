@@ -5,45 +5,32 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
-  ArrowUpRight,
   BookOpen,
   Check,
   Copy,
   ExternalLink,
-  FileText,
   Globe,
   X,
 } from "lucide-react";
-import { fetchLinkPreview, getNote, openExternalUrl } from "../lib/api";
-import type { LinkPreview, Note } from "../types";
+import { fetchLinkPreview, openExternalUrl } from "../lib/api";
+import type { LinkPreview } from "../types";
 
-export type ReferenceTarget =
-  | { kind: "web-link"; url: string; title?: string }
-  | {
-      kind: "note-link";
-      noteId: string;
-      title?: string;
-      spaceName?: string;
-      folderName?: string;
-    };
+export type ReferenceTarget = { kind: "web-link"; url: string; title?: string };
 
 interface LinkPreviewSidebarProps {
   target: ReferenceTarget;
   onClose: () => void;
-  onOpenNoteAsMain: (noteId: string) => void;
   onError: (msg: string) => void;
 }
 
 export function LinkPreviewSidebar({
   target,
   onClose,
-  onOpenNoteAsMain,
   onError,
 }: LinkPreviewSidebarProps) {
   const [width, setWidth] = useState(420);
   const [loading, setLoading] = useState(true);
   const [preview, setPreview] = useState<LinkPreview | null>(null);
-  const [refNote, setRefNote] = useState<Note | null>(null);
   const [mode, setMode] = useState<"web" | "reader">("web");
   const [copied, setCopied] = useState(false);
 
@@ -53,29 +40,6 @@ export function LinkPreviewSidebar({
     let cancelled = false;
     setLoading(true);
     setPreview(null);
-    setRefNote(null);
-
-    if (target.kind === "note-link") {
-      (async () => {
-        try {
-          const loaded = await getNote(target.noteId);
-          if (!cancelled) {
-            setRefNote(loaded);
-            setLoading(false);
-          }
-        } catch (err) {
-          if (!cancelled) {
-            setLoading(false);
-            onError(
-              err instanceof Error ? err.message : "Could not load referenced note"
-            );
-          }
-        }
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }
 
     const url = target.url;
     (async () => {
@@ -150,87 +114,6 @@ export function LinkPreviewSidebar({
       onError(err instanceof Error ? err.message : "Failed to open in browser");
     }
   };
-
-  if (target.kind === "note-link") {
-    const noteTitle = refNote?.title || target.title || "Referenced Note";
-    const breadcrumb =
-      target.spaceName && target.folderName
-        ? `${target.spaceName} / ${target.folderName}`
-        : "Linked Note";
-
-    return (
-      <aside
-        className="link-preview-sidebar"
-        style={{ width }}
-        aria-label="Note Reference Preview"
-        data-testid="link-preview-sidebar"
-      >
-        <div
-          className="link-preview-resize-handle"
-          onMouseDown={startResize}
-          title="Drag to resize preview"
-        />
-
-        <header className="link-preview-header">
-          <div className="link-preview-title-block">
-            <div className="link-preview-title" title={noteTitle}>
-              <FileText size={13} className="link-preview-title-icon" />
-              <span className="link-preview-title-text">{noteTitle}</span>
-            </div>
-            <div className="link-preview-url" title={breadcrumb}>
-              {breadcrumb}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="dialog-close-btn"
-            aria-label="Close reference sidebar"
-            onClick={onClose}
-            data-testid="link-preview-close-btn"
-          >
-            <X size={15} />
-          </button>
-        </header>
-
-        <div className="link-preview-controls">
-          <span className="ref-note-badge">Side-by-Side Reference</span>
-          <button
-            type="button"
-            className="btn-primary link-preview-open-main-btn"
-            onClick={() => onOpenNoteAsMain(target.noteId)}
-            data-testid="ref-open-main-note-btn"
-          >
-            <ArrowUpRight size={13} />
-            <span>Open as Main Note</span>
-          </button>
-        </div>
-
-        <div className="link-preview-body">
-          {loading ? (
-            <div className="link-preview-loading">Loading note…</div>
-          ) : refNote ? (
-            <article
-              className="link-preview-reader scroller"
-              data-testid="ref-note-content"
-            >
-              <h2 className="reader-title">
-                {refNote.title || "Untitled Note"}
-              </h2>
-              <div
-                className="ref-note-html link-preview-note-body"
-                dangerouslySetInnerHTML={{
-                  __html: refNote.content_html || "<p><em>Empty note</em></p>",
-                }}
-              />
-            </article>
-          ) : (
-            <div className="link-preview-loading">Note not found.</div>
-          )}
-        </div>
-      </aside>
-    );
-  }
 
   const url = target.url;
   const displayTitle = preview?.title || target.title || url;

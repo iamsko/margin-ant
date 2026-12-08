@@ -1,6 +1,4 @@
 @import "../extensions/extensions.css";
-@import "./daily.css";
-@import "./plan.css";
 
 :root,
 html[data-theme="warm"] {
@@ -2844,6 +2842,11 @@ html[data-theme="dark"] dialog.folio-dialog::backdrop {
   align-items: start;
 }
 
+/* Rich view keeps Split's wrappers in place; they take no part in the layout. */
+.editor-single {
+  display: contents;
+}
+
 .editor-split-pane {
   min-width: 0;
 }
@@ -2896,74 +2899,6 @@ html[data-theme="dark"] dialog.folio-dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-/* Backlinks & Status Footer */
-.backlinks-section {
-  margin-top: 36px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.backlinks-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 0;
-  border: none;
-  background: transparent;
-  color: var(--ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.backlinks-toggle:hover {
-  color: var(--ink-primary);
-}
-
-.backlinks-list {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.backlink-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 11px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-list);
-  text-align: left;
-  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
-}
-
-.backlink-item:hover {
-  border-color: var(--accent-border);
-  background: var(--accent-tint);
-}
-
-.backlink-item-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-primary);
-}
-
-.backlink-item-meta {
-  font-size: 11.5px;
-  color: var(--ink-muted);
-}
-
-.backlink-item-snippet {
-  font-size: 12px;
-  color: var(--ink-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .editor-status-footer {
@@ -3116,26 +3051,6 @@ html[data-theme="dark"] dialog.folio-dialog::backdrop {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-.ref-note-badge {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-muted);
-}
-
-.ref-note-html {
-  font-size: 14.5px;
-  line-height: 1.65;
-  color: var(--ink-primary);
-}
-
-.ref-note-html img {
-  max-width: 100%;
-  height: auto;
-  border-radius: var(--radius-md);
-}
-
 /* Command Palette */
 dialog.command-palette-dialog {
   width: min(560px, calc(100vw - 32px));
@@ -3262,16 +3177,16 @@ dialog.command-palette-dialog {
     color: #000000 !important;
   }
 
-  .sidebar-pane,
-  .notes-pane,
-  .pane-resizer,
-  .link-preview-sidebar,
-  .editor-topbar,
-  .editor-toolbar-wrap,
-  .editor-status-footer,
-  .backlinks-section,
-  .annotation-floating-bar,
-  .app-error-banner {
+  
+.sidebar-pane,
+.notes-pane,
+.pane-resizer,
+.link-preview-sidebar,
+.editor-topbar,
+.editor-toolbar-wrap,
+.editor-status-footer,
+.annotation-floating-bar,
+.app-error-banner {
     display: none !important;
   }
 
@@ -3328,7 +3243,7 @@ html[data-theme="glass"] .spaces-library {
 html[data-theme="glass"] .folio-settings{background:transparent;}
 html[data-theme="glass"] .library-bar{background:rgba(246,251,251,.25);}
 html[data-theme="glass"] .diary-room {background:linear-gradient(160deg,#e7f1f1c7,#687b80a3);}
-html[data-theme="glass"] .gc-canvas {--gc-paper:#e7eff07d;--gc-panel:#f2f7f8e6;--gc-accent:#354e58;--gc-wash:#cad9dc8c;--gc-dot:#85989c;}
+
 html[data-theme="glass"] .sb-room {--sb-void:#11191dd1;--sb-surface:#202b30db;--sb-surface-elevated:#2c383ee8;--sb-surface-subtle:#172024c9;}
 
 /* Highlights saved by earlier versions asked for the theme's text colour, which dark themes hide. */

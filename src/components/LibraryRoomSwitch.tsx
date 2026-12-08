@@ -2,17 +2,21 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import "../styles/library-room-switch.css";
 
-export type LibraryRoom = "spaces" | "reading" | "second-brain" | "diary";
+export type LibraryRoom = "spaces" | "reading" | "diary" | "calendar" | "focus" | "skills" | "agent";
 export const ROOM_PREFERENCE = "folio.library.room";
-export const ROOM_ORDER: readonly LibraryRoom[] = ["spaces", "reading", "second-brain", "diary"];
+export const ROOM_ORDER: readonly LibraryRoom[] = ["spaces", "calendar", "focus", "reading", "agent", "diary", "skills"];
 const names: Record<LibraryRoom,string> = {
-  spaces: "Spaces", reading: "Reading Room", "second-brain": "Second Brain", diary: "Sketchbook",
+  spaces: "Spaces", reading: "Reading Room", diary: "Sketchbook", calendar: "Calendar", focus: "Focus",
+  skills: "Skill Tree", agent: "Agent",
 };
 const wordmarks = {
   spaces: <>Spaces</>,
   reading: <>Reading <em>Room</em></>,
-  "second-brain": <>Second <em>Brain</em></>,
   diary: <>Sketch<em>book</em></>,
+  calendar: <>Calen<em>dar</em></>,
+  focus: <>Fo<em>cus</em></>,
+  skills: <>Skill <em>Tree</em></>,
+  agent: <>Ag<em>ent</em></>,
 };
 interface Props {
   room: LibraryRoom;

@@ -264,7 +264,7 @@ export function CommandPalette({
       group: "Notes",
       title: n.title || "Untitled Note",
       subtitle: `${n.space_name} / ${n.folder_name}`,
-      keywords: `${n.title} ${n.space_name} ${n.folder_name} ${(n.tags || []).join(" ")}`,
+      keywords: `${n.title} ${n.space_name} ${n.folder_name}`,
       icon: "note",
       run: () => onSelectNote(n),
     }));

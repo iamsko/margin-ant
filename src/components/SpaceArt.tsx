@@ -1,17 +1,21 @@
 import { parseFrame } from "../lib/coverFrame";
-import { spaceInitial, spaceTone } from "../lib/spaceTile";
 import type { Space } from "../types";
 import { CoverMedia } from "./CoverMedia";
 
-/** What fills a space's square: its cover, or its first letter on a colour. */
-export function SpaceArt({ space, playing }: { space: Space; playing: boolean }) {
+export type SpacePage = { title: string; excerpt: string } | null;
+
+/** What fills a space's square: its cover, or else a glimpse of its newest page. */
+export function SpaceArt({ space, playing, page = null }: { space: Space; playing: boolean; page?: SpacePage }) {
   return space.cover_url ? (
     <span className="library-cover-frame" data-testid={`space-card-cover-${space.id}`}>
       <CoverMedia url={space.cover_url} frame={parseFrame(space.cover_frame)} playing={playing} />
     </span>
   ) : (
-    <span className="space-tile-initial" data-tone={spaceTone(space.id)} dir="auto">
-      {spaceInitial(space.name)}
+    <span className="space-tile-page" data-empty={!page || undefined} dir="auto">
+      {page ? <>
+        <b>{page.title.trim() || "Untitled"}</b>
+        {page.excerpt.trim() && <span>{page.excerpt.trim()}</span>}
+      </> : <span>No notes yet</span>}
     </span>
   );
 }

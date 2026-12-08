@@ -30,6 +30,7 @@ pub fn content_type_for_ext(ext: &str) -> &'static str {
         "ico" => "image/x-icon",
         "mp4" => "video/mp4",
         "webm" => "video/webm",
+        "pdf" => "application/pdf",
         _ => "application/octet-stream",
     }
 }

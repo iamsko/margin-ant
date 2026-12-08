@@ -12,9 +12,11 @@ import {
   MessageSquareText,
   PanelLeft,
   PanelRight,
+  PenLine,
   RotateCcw,
   Trash2,
 } from "lucide-react";
+import { AnnotateModal } from "../components/AnnotateModal";
 
 export type ImageAlign =
   | "left"
@@ -64,6 +66,7 @@ function ResizableImageView({
   const [liveSize, setLiveSize] = useState<{ w: number; h: number } | null>(null);
   const [liveOffset, setLiveOffset] = useState<{ x: number; y: number } | null>(null);
   const [editingCaption, setEditingCaption] = useState(false);
+  const [annotating, setAnnotating] = useState(false);
 
   useEffect(() => {
     if (!selected) {
@@ -168,6 +171,36 @@ function ResizableImageView({
       updateAttributes({ offsetX: nextX, offsetY: nextY });
     };
 
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  // Grab the picture itself and put it anywhere; a plain click still just selects it.
+  const startBodyDrag = (e: ReactMouseEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest(".img-handle, .folio-image-caption, button, input")) return;
+    e.preventDefault();
+    selectThisNode();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = offsetX;
+    const origY = offsetY;
+    let nextX = origX;
+    let nextY = origY;
+    let moved = false;
+    const limit = (v: number) => Math.max(-3000, Math.min(3000, Math.round(v)));
+    const onMove = (ev: MouseEvent) => {
+      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+      moved = true;
+      nextX = limit(origX + (ev.clientX - startX));
+      nextY = limit(origY + (ev.clientY - startY));
+      setLiveOffset({ x: nextX, y: nextY });
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      setLiveOffset(null);
+      if (moved) updateAttributes({ offsetX: nextX, offsetY: nextY });
+    };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   };
@@ -302,6 +335,17 @@ function ResizableImageView({
             <button
               type="button"
               className="img-tb-btn"
+              title="Draw on this picture"
+              aria-label="Draw on this picture"
+              onMouseDown={stopTbMouseDown}
+              onClick={() => setAnnotating(true)}
+              data-testid="image-annotate-btn"
+            >
+              <PenLine size={13} />
+            </button>
+            <button
+              type="button"
+              className="img-tb-btn"
               title="Reset Size & Position"
               aria-label="Reset Size and Position"
               onMouseDown={stopTbMouseDown}
@@ -332,7 +376,7 @@ function ResizableImageView({
           </div>
         ) : null}
 
-        <div className="folio-image-frame" onClick={selectThisNode}>
+        <div className="folio-image-frame" onMouseDown={startBodyDrag} onClick={selectThisNode} style={{ cursor: liveOffset ? "grabbing" : "grab" }}>
           <img
             ref={imgRef}
             src={mediaSrc(src)}
@@ -405,6 +449,9 @@ function ResizableImageView({
           </figcaption>
         ) : null}
       </figure>
+      {annotating ? (
+        <AnnotateModal src={src} onClose={() => setAnnotating(false)} onSave={(url) => { updateAttributes({ src: url }); setAnnotating(false); }} />
+      ) : null}
     </NodeViewWrapper>
   );
 }

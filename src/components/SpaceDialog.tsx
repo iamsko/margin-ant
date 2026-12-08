@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { discardCover, pickCoverFile, stageCoverFile } from "../lib/api";
 import { clipboardCover, DEFAULT_FRAME, parseFrame, serializeFrame, type CoverFrame } from "../lib/coverFrame";
 import { readPainting, type Painting } from "../lib/paintings";
+import { TEMPLATES } from "../lib/spaceTile";
 import type { ImportedMedia, Space, SpaceDraft } from "../types";
 import { CoverEditor } from "./CoverEditor";
 import { ModalDialog } from "./ModalDialog";
@@ -30,6 +31,7 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
   const [error, setError] = useState("");
   const [dropping, setDropping] = useState(false);
   const [painting, setPainting] = useState<string | null>(null);
+  const [template, setTemplate] = useState("blank");
   // Covers copied in while this box is open. Whatever is not saved is thrown away.
   const staged = useRef(new Set<string>());
   const request = useRef(0);
@@ -132,6 +134,7 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
         name: name.trim(),
         coverPath: cover?.path ?? null,
         coverFrame: cover ? serializeFrame(frame) : null,
+        folders: space ? undefined : TEMPLATES.find((t) => t.id === template)?.folders,
       });
       open.current = false;
       discardAllBut(cover?.path ?? null);
@@ -182,6 +185,17 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
             data-testid="space-name"
           />
         </form>
+        {!space && (
+          <div className="space-template" role="radiogroup" aria-label="Start with">
+            {TEMPLATES.map((t) => (
+              <button key={t.id} type="button" role="radio" aria-checked={template === t.id} onClick={() => setTemplate(t.id)}
+                title={t.folders.length ? `Starts with ${t.folders.join(", ")}` : "Starts empty"}>
+                {t.name}
+              </button>
+            ))}
+            <small>{TEMPLATES.find((t) => t.id === template)?.folders.join(" · ") || "Starts empty"}</small>
+          </div>
+        )}
       </div>
     </ModalDialog>
   );

@@ -1,8 +1,9 @@
 import { useState, type CSSProperties, type MouseEvent } from "react";
-import { ArrowDownToLine, FolderInput, FolderOpen, Layers, Maximize2, Minimize2, Pencil, Plus, Trash2, Ungroup } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDownToLine, FilePlus2, FolderInput, FolderOpen, Layers, Maximize2, Minimize2, Pencil, Trash2, Ungroup } from "lucide-react";
 import { flatOrder, gridItems, type GridItem } from "../lib/spaceGroups";
+import { ago, type SpaceFacts } from "../lib/spaceTile";
 import { zoomBetween } from "../lib/spaceZoom";
-import type { Folder, ImportedMedia, Space, SpaceStack } from "../types";
+import type { Folder, ImportedMedia, NoteSummary, Space, SpaceStack } from "../types";
 import { PopupMenu, type MenuItem } from "./PopupMenu";
 import { SpaceArt } from "./SpaceArt";
 import { StackDialog } from "./StackDialog";
@@ -25,6 +26,9 @@ export interface SpaceActions {
   onDissolveStack: (stackId: string) => void;
   onRenameStack: (stackId: string, name: string) => void;
   onSetSpaceBig: (space: Space, big: boolean) => void;
+  onArchiveSpace: (space: Space, archived: boolean) => void;
+  /** Starts a new note in the space and opens it. */
+  onQuickNote: (space: Space) => void;
   onQuickCover: (space: Space, cover: ImportedMedia) => Promise<void>;
   onError: (message: string) => void;
 }
@@ -36,22 +40,30 @@ interface Props extends SpaceActions {
   activeSpaceId: string | null;
   /** Spaces matching a search, or null when nothing is being searched for. */
   matches: Space[] | null;
+  /** Each space's newest note and note count. */
+  facts: Map<string, SpaceFacts<NoteSummary>>;
+  /** The spaces that are put away: shown loose, and not moved about. */
+  archived?: boolean;
   playing: boolean;
 }
 
 type MenuAt = { x: number; y: number; host: Element; key: string; member?: Space };
 
 const notes = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
+/** A stack still called by its default name is named after what it holds. */
+export const stackLabel = (name: string, spaces: Space[]) =>
+  name.trim() && name.trim() !== "Stack" ? name.trim() : `${spaces[0]?.name ?? "Stack"} + ${Math.max(0, spaces.length - 1)}`;
 
-/** The squares: spaces, stacks of spaces, and the square that makes a new one. */
+/** The squares: spaces and stacks of spaces. */
 export function SpacesGrid(props: Props) {
-  const { spaces, stacks, folders, activeSpaceId, matches, playing } = props;
-  // A search shows each matching space by itself, stacked or not.
-  const items: GridItem<Space>[] = matches
-    ? matches.map((space) => ({ kind: "space", key: space.id, space }))
+  const { spaces, stacks, folders, activeSpaceId, matches, facts, archived = false, playing } = props;
+  const loose = matches ?? (archived ? spaces : null);
+  // A search, or the row put away, shows each space by itself, stacked or not.
+  const items: GridItem<Space>[] = loose
+    ? loose.map((space) => ({ kind: "space", key: space.id, space }))
     : gridItems(spaces, stacks);
   const byKey = new Map(items.map((item) => [item.key, item]));
-  const nameOf = (item: GridItem<Space> | undefined) => (!item ? "Space" : item.kind === "space" ? item.space.name : item.stack.name);
+  const nameOf = (item: GridItem<Space> | undefined) => (!item ? "Space" : item.kind === "space" ? item.space.name : stackLabel(item.stack.name, item.spaces));
 
   const drag = useGridDrag({
     keys: items.map((item) => item.key),
@@ -62,7 +74,7 @@ export function SpacesGrid(props: Props) {
       if (target) props.onStackSpaces(target.kind === "space" ? target.space.id : target.spaces[0].id, moving);
     },
     // A filtered grid has gaps in it, so it cannot be rearranged.
-    enabled: !matches,
+    enabled: !loose,
     name: (key) => nameOf(byKey.get(key)),
   });
   const columns = useTileColumns(drag.grid);
@@ -92,11 +104,12 @@ export function SpacesGrid(props: Props) {
 
   const spaceChoices = (space: Space, member: boolean): MenuItem[] => {
     const at = items.findIndex((item) => item.key === space.id);
-    const before = !member && !matches && at > 0 ? items[at - 1] : null;
+    const before = !member && !loose && at > 0 ? items[at - 1] : null;
     const choices: (MenuItem | false)[] = [
       { label: "Open", icon: <FolderOpen />, testId: "menu-open", onSelect: () => open(space, null) },
+      { label: "New note here", icon: <FilePlus2 />, testId: "menu-note", onSelect: () => props.onQuickNote(space) },
       { label: "Edit name and cover", icon: <Pencil />, testId: "menu-edit", onSelect: () => props.onEditSpace(space) },
-      !member && {
+      !member && !archived && {
         label: space.big ? "Make smaller" : "Make bigger", icon: space.big ? <Minimize2 /> : <Maximize2 />, testId: "menu-size",
         onSelect: () => props.onSetSpaceBig(space, !space.big),
       },
@@ -105,6 +118,9 @@ export function SpacesGrid(props: Props) {
         onSelect: () => props.onStackSpaces(before.kind === "space" ? before.space.id : before.spaces[0].id, space.id),
       },
       member && { label: "Take out of stack", icon: <FolderInput />, testId: "menu-unstack", onSelect: () => props.onUnstackSpace(space.id) },
+      space.archived
+        ? { label: "Bring back", icon: <ArchiveRestore />, testId: "menu-unarchive", onSelect: () => props.onArchiveSpace(space, false) }
+        : { label: "Archive", icon: <Archive />, testId: "menu-archive", onSelect: () => props.onArchiveSpace(space, true) },
       { label: "Export space", icon: <ArrowDownToLine />, testId: "menu-export", onSelect: () => props.onExportSpaceZip(space) },
       { label: "Delete space", icon: <Trash2 />, danger: true, testId: "menu-delete", onSelect: () => props.onRequestDeleteSpace(space) },
     ];
@@ -125,6 +141,11 @@ export function SpacesGrid(props: Props) {
 
   const countIn = (space: Space) => folders.reduce((total, folder) => total + (folder.space_id === space.id ? folder.note_count : 0), 0);
   const found = (space: Space) => (matches ? folders.filter((folder) => folder.space_id === space.id).map((folder) => folder.name) : []);
+  const pageOf = (space: Space) => facts.get(space.id)?.latest ?? null;
+  const meta = (space: Space) => {
+    const latest = facts.get(space.id)?.latest;
+    return [notes(countIn(space)), latest && `edited ${ago(latest.updated_at)}`].filter(Boolean).join(" · ");
+  };
 
   return (
     <>
@@ -132,11 +153,13 @@ export function SpacesGrid(props: Props) {
         Drag a space to move it, or onto the middle of another to stack them. Alt and an arrow key also move it. Right-click for more.
       </p>
       <p className="visually-hidden" role="status" data-testid="spaces-announcement">{drag.announcement}</p>
-      <div className="space-grid" ref={drag.gridRef} data-columns={columns ?? undefined} style={columns ? ({ "--columns": columns } as CSSProperties) : undefined}>
+      <div className="space-grid" data-archived={archived || undefined} ref={drag.gridRef} data-columns={columns ?? undefined} style={columns ? ({ "--columns": columns } as CSSProperties) : undefined}>
         {drag.order.flatMap((key) => byKey.get(key) ?? []).map((item) => {
           const merge = drag.mergeKey === item.key || undefined;
           if (item.kind === "stack") {
             const held = item.spaces.length;
+            const label = stackLabel(item.stack.name, item.spaces);
+            const [front] = item.spaces;
             return (
               <article
                 key={item.key}
@@ -151,16 +174,15 @@ export function SpacesGrid(props: Props) {
                   type="button"
                   className="space-tile-open"
                   onClick={() => setOpenStack(item.stack.id)}
-                  aria-label={`Open the stack ${item.stack.name}, ${held} spaces`}
+                  aria-label={`Open the stack ${label}, ${held} spaces`}
                   aria-describedby="space-move-help"
-                  title={`${item.stack.name} · ${held} spaces`}
+                  title={`${label} · ${held} spaces`}
                 >
-                  <span className="space-tile-art space-tile-mosaic" aria-hidden="true">
-                    {item.spaces.slice(0, 4).map((space) => (
-                      <span key={space.id} className="space-tile-piece"><SpaceArt space={space} playing={playing} /></span>
-                    ))}
+                  <span className="space-tile-art" aria-hidden="true">
+                    <SpaceArt space={front} playing={playing} page={pageOf(front)} />
                   </span>
-                  <strong dir="auto">{item.stack.name}</strong>
+                  <strong dir="auto">{label}</strong>
+                  <span className="space-tile-meta">{held} spaces</span>
                 </button>
               </article>
             );
@@ -176,7 +198,7 @@ export function SpacesGrid(props: Props) {
               data-drag-key={item.key}
               data-space-id={space.id}
               data-current={current}
-              data-big={(space.big && !matches) || undefined}
+              data-big={(space.big && !loose) || undefined}
               data-merge={merge}
               data-drop={dropId === space.id || undefined}
               data-testid={`space-card-${space.id}`}
@@ -190,31 +212,28 @@ export function SpacesGrid(props: Props) {
                 aria-label={`Open ${space.name}, ${holds}${current ? ", open now" : ""}`}
                 aria-describedby="space-move-help"
                 aria-haspopup="menu"
-                title={`${space.name} · ${holds}. Right-click for more.`}
               >
                 <span className="space-tile-art" aria-hidden="true">
-                  <SpaceArt space={space} playing={playing} />
+                  <SpaceArt space={space} playing={playing} page={pageOf(space)} />
                   {busyId === space.id && <span className="space-tile-veil">Adding…</span>}
                   {dropId === space.id && <span className="space-tile-veil">Drop to set the cover</span>}
                 </span>
                 <strong dir="auto">{space.name}</strong>
-                {folderNames.length > 0 && <span className="space-tile-found" dir="auto">{folderNames.slice(0, 3).join(" · ")}</span>}
+                {folderNames.length > 0
+                  ? <span className="space-tile-found" dir="auto">{folderNames.slice(0, 3).join(" · ")}</span>
+                  : <span className="space-tile-meta">{meta(space)}</span>}
               </button>
             </article>
           );
         })}
-        {!matches && (
-          <button type="button" className="space-tile-new" onClick={props.onOpenCreateSpace} data-testid="space-tile-new">
-            <Plus size={26} aria-hidden="true" />
-            <span>New space</span>
-          </button>
-        )}
       </div>
 
       {stack?.kind === "stack" && (
         <StackDialog
           name={stack.stack.name}
+          label={stackLabel(stack.stack.name, stack.spaces)}
           spaces={stack.spaces}
+          pageOf={pageOf}
           playing={playing}
           onRename={(name) => props.onRenameStack(stack.stack.id, name)}
           onOpen={open}

@@ -12,6 +12,8 @@ export interface Space {
   big: boolean;
   /** Spaces with the same stack are shown together as one square. */
   stack_id: string | null;
+  /** Put away: kept, but shown in a folded row below the others. */
+  archived: boolean;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -98,6 +100,13 @@ export interface DailyEntry {
   updated_at: string;
 }
 
+/** A day with journal writing, for the Calendar's Journal view. */
+export interface JournalDay {
+  date: string;
+  preview: string;
+  words: number;
+}
+
 export interface HabitStatus {
   id: string;
   name: string;
@@ -122,17 +131,6 @@ export interface RoutineWindow {
 }
 
 export interface SearchResult {
-  note_id: string;
-  folder_id: string;
-  space_id: string;
-  space_name: string;
-  folder_name: string;
-  title: string;
-  snippet: string;
-  updated_at: string;
-}
-
-export interface BacklinkItem {
   note_id: string;
   folder_id: string;
   space_id: string;
@@ -169,6 +167,8 @@ export interface OpenTab {
   title: string;
   space_id: string;
   folder_id: string;
+  /** A colour the person gave this tab, to find it at a glance. */
+  color?: string;
 }
 
 export interface VaultInfo {
@@ -211,4 +211,6 @@ export interface SpaceDraft {
   coverFrame: string | null;
   /** Keep the replaced file, so the change can be undone. */
   keepReplaced?: boolean;
+  /** Folders a new space starts with. */
+  folders?: string[];
 }

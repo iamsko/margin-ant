@@ -1,9 +1,8 @@
 import { applyGlassSolid, applyGlassWindow } from "./lib/glass";
-import { GraphEditor } from "./graphs/SpaceGraphs";
-import { createGraph, getGraph, type GraphRecord, type GraphSummary } from "./graphs/graphApi";
 import { PaneCreateMenu } from "./components/PaneCreateMenu";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useCallback, useEffect, useRef, useState } from "react";
 import "./styles/safety.css";
+import "./styles/notes-plain.css";
 import {
   backupVaultZip,
   createFolder,
@@ -25,6 +24,7 @@ import {
   saveSpace,
   reorderSpaces,
   setSpaceBig,
+  setSpaceArchived,
   listStacks,
   stackSpaces,
   unstackSpace,
@@ -61,14 +61,12 @@ import type {
   TrashItem,
   UpdateNotePayload,
 } from "./types";
-import { todayKey } from "./lib/dailyDate";
-import { startReminderScheduler } from "./lib/reminders";
+import { useCalendarReminders } from "./calendar/calendarReminders";
+import { usePhoneSync } from "./phone/phoneAccess";
 import { startReleaseUpdateWatcher } from "./lib/updater";
-import { resolveLinkedNote } from "./lib/noteLink";
 import { CommandPalette } from "./components/CommandPalette";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { DailyPage, type DailyTab } from "./components/DailyPage";
 import { HistoryModal } from "./components/HistoryModal";
 import {
   LinkPreviewSidebar,
@@ -77,6 +75,12 @@ import {
 import { MoveFolderModal, MoveNoteModal } from "./components/MoveModal";
 import { NoteEditor, type NoteEditorHandle } from "./components/NoteEditor";
 import { NoteTabsBar } from "./components/NoteTabsBar";
+import { SidekickPane, SIDEKICK_OPEN } from "./sidekick/SidekickPane";
+import { markdownToHtml } from "./lib/markdown";
+import type { Action as AiAction } from "./agent/assist";
+import { findInNote } from "./sidekick/findInNote";
+import type { Clip } from "./sidekick/clip";
+import type { Item as SidekickItem } from "./sidekick/sidekickModel";
 import { NotesListPane } from "./components/NotesListPane";
 import { PaneResizer } from "./components/PaneResizer";
 import { SpaceDialog } from "./components/SpaceDialog";
@@ -85,7 +89,6 @@ import { flushSync } from "react-dom";
 import { SpaceSidebar } from "./components/SpaceSidebar";
 import { SpacesView } from "./components/SpacesView";
 import { TextPromptModal } from "./components/TextPromptModal";
-import { TagBrowser } from "./components/TagBrowser";
 import { TrashModal } from "./components/TrashModal";
 
 type PromptState =
@@ -103,6 +106,12 @@ type ConfirmState =
 
 const EDITOR_MODE_ORDER: EditorMode[] = ["rich", "markdown", "split"];
 const HOME_VIEW_KEY = "folio.home-view";
+/** The note each space was last left on, so opening the space goes back there. */
+const LAST_PLACES_KEY = "marginant.space-last-note";
+type Place = { folder: string; note: string };
+function lastPlaces(): Record<string, Place> {
+  try { return JSON.parse(localStorage.getItem(LAST_PLACES_KEY) ?? "{}") ?? {}; } catch { return {}; }
+}
 const OPEN_TABS_KEY = "folio-open-tabs";
 
 const PANE_WIDTHS_KEY = "folio-pane-widths";
@@ -180,24 +189,18 @@ export default function App() {
     actionLabel?: string;
     onAction?: () => void;
   } | null>(null);
-  const [graphPage, setGraphPage] = useState<{folder: Folder; record: GraphRecord} | null>(null);
-  const openingGraph = useRef(false);
-  const [viewMode, setViewMode] = useState<"workspace" | "spaces" | "daily">(() => {
+  const [viewMode, setViewMode] = useState<"workspace" | "spaces">(() => {
     try {
       return localStorage.getItem(HOME_VIEW_KEY) === "workspace" ? "workspace" : "spaces";
     } catch {
       return "spaces";
     }
   });
-  const [dailyDate, setDailyDate] = useState(todayKey());
-  const [dailyTab, setDailyTab] = useState<DailyTab>("overview");
-  const [dailyRefresh, setDailyRefresh] = useState(0);
 
-  const [theme, setTheme] = useState<ThemeMode>("warm");
+  const [theme, setTheme] = useState<ThemeMode>("dark");
   const [editorMode, setEditorMode] = useState<EditorMode>("rich");
   const [focusMode, setFocusMode] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [tagBrowser, setTagBrowser] = useState<{ initialTag?: string } | null>(null);
 
   // Resizable workspace panes
   const [sidebarWidth, setSidebarWidth] = useState(
@@ -215,6 +218,14 @@ export default function App() {
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [activeNote, setActiveNote] = useState<Note | null>(null);
+  useEffect(() => {
+    if (!activeNote) return;
+    try {
+      const places = lastPlaces();
+      places[activeNote.space_id] = { folder: activeNote.folder_id, note: activeNote.id };
+      localStorage.setItem(LAST_PLACES_KEY, JSON.stringify(places));
+    } catch { /* this session only */ }
+  }, [activeNote?.id, activeNote?.space_id, activeNote?.folder_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Editor tabs and back/forward navigation
   const [tabs, setTabs] = useState<OpenTab[]>(loadSavedTabs);
@@ -230,7 +241,7 @@ export default function App() {
   const [historyItems, setHistoryItems] = useState<NoteRevisionSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  // Global caches for Command Palette, WikiLink autocomplete, & SpacesView
+  // Global caches for Command Palette & SpacesView
   const [allFolders, setAllFolders] = useState<Folder[]>([]);
   const [allNotes, setAllNotes] = useState<NoteSummary[]>([]);
 
@@ -262,6 +273,18 @@ export default function App() {
   const [moveFolderTarget, setMoveFolderTarget] = useState<Folder | null>(null);
 
   const editorRef = useRef<NoteEditorHandle | null>(null);
+  // The Sidekick: a canvas beside the open note for excerpts, pictures and notes.
+  const [sidekickOpen, setSidekickOpen] = useState(() => { try { return localStorage.getItem("marginant.sidekick.open") === "1"; } catch { return false; } });
+  const [sidekickWidth, setSidekickWidth] = useState(() => { try { return Number(localStorage.getItem("marginant.sidekick.width")) || 520; } catch { return 520; } });
+  const [sidekickIncoming, setSidekickIncoming] = useState<Clip | null>(null);
+  useEffect(() => {
+    try { localStorage.setItem("marginant.sidekick.open", sidekickOpen ? "1" : "0"); localStorage.setItem("marginant.sidekick.width", String(Math.round(sidekickWidth))); } catch { /* session only */ }
+  }, [sidekickOpen, sidekickWidth]);
+  useEffect(() => {
+    const open = (e: Event) => { setSidekickOpen(true); setSidekickIncoming((e as CustomEvent<Clip>).detail || null); };
+    window.addEventListener(SIDEKICK_OPEN, open);
+    return () => window.removeEventListener(SIDEKICK_OPEN, open);
+  }, []);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const hydratedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
@@ -313,12 +336,9 @@ export default function App() {
     [clearToastTimer]
   );
 
-  // Fire plan-block reminders while the app is open.
-  useEffect(
-    () =>
-      startReminderScheduler((title, body) => showToast(`${title} · ${body}`, 9000)),
-    [showToast]
-  );
+  // Calendar event reminders, wherever you are in the app.
+  useCalendarReminders();
+  usePhoneSync();
 
   // Check GitHub Releases (never ordinary commits) for new published versions.
   useEffect(() => startReleaseUpdateWatcher(), []);
@@ -365,7 +385,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (loading || viewMode === "daily") return;
+    if (loading) return;
     try {
       localStorage.setItem(HOME_VIEW_KEY, viewMode);
     } catch {
@@ -467,7 +487,7 @@ export default function App() {
     setSpaces(loadedSpaces);
     setAllFolders(loadedAllFolders);
     setAllNotes(loadedAllNotes);
-    setTheme(savedState.theme || "warm");
+    setTheme(savedState.theme || "dark");
     setEditorMode(savedState.editor_mode || "rich");
 
     const initialSpaceId =
@@ -531,28 +551,17 @@ export default function App() {
       space_id: activeNote.space_id,
       folder_id: activeNote.folder_id,
     };
-    const intent = tabIntentRef.current;
+    // Every note you open keeps its own tab, from any space, so you can go back to it from the top.
     tabIntentRef.current = "replace";
 
     setTabs((prev) => {
       const existing = prev.findIndex((tab) => tab.id === activeNote.id);
       if (existing >= 0) {
         const next = [...prev];
-        next[existing] = nextTab;
+        next[existing] = { ...nextTab, color: prev[existing].color };
         return next;
       }
-      if (intent === "new") {
-        return [...prev, nextTab].slice(-8);
-      }
-      const previous = prev.findIndex(
-        (tab) => tab.id === prevActiveNoteIdRef.current
-      );
-      if (previous >= 0) {
-        const next = [...prev];
-        next[previous] = nextTab;
-        return next;
-      }
-      return [...prev, nextTab].slice(-8);
+      return [...prev, nextTab].slice(-14);
     });
     prevActiveNoteIdRef.current = activeNote.id;
   }, [activeNote]);
@@ -656,39 +665,11 @@ export default function App() {
     }
   }, [activeFolderId, activeSpaceId, showError, refreshGlobalCaches]);
 
-  async function openFolderGraph(folder: Folder, id?: string) {
-    if (openingGraph.current) return;
-    openingGraph.current = true;
-    try {
-      await editorRef.current?.flushSave();
-      const record = id ? await getGraph(id) : await createGraph(folder.id);
-      if (record.folderId !== folder.id) throw new Error("The graph no longer belongs to this folder.");
-      if (!id) {
-        setSearchQuery("");
-        setSearchScope("space");
-        if (folder.id !== activeFolderId) {
-          setActiveFolderId(folder.id);
-          await loadFolderContents(folder.id);
-        }
-      }
-      setGraphPage({folder, record});
-    } catch (error) {
-      showError(error instanceof Error ? error.message : String(error));
-    } finally {
-      openingGraph.current = false;
-    }
-  }
-
-  function openListedGraph(graph: GraphSummary) {
-    const folder = [...folders, ...allFolders].find(f => f.id === graph.folderId);
-    if (folder) void openFolderGraph(folder, graph.id);
-    else showError("This folder is no longer available.");
-  }
   // Global keyboard shortcuts: Ctrl+P, Ctrl+K (outside editor), Ctrl+\, Ctrl+Shift+M, Ctrl+F, Ctrl+N
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
-      if (graphPage || tagBrowser || document.querySelector(".diary-room") || document.querySelector('[data-library-room="reading"]')) return;
+      if (document.querySelector(".diary-room, .calendar-room, .focus-room") || document.querySelector('[data-library-room="reading"]')) return;
       const key = e.key.toLowerCase();
 
       if (key === "p") {
@@ -754,7 +735,6 @@ export default function App() {
     promptState,
     confirmState,
     commandPaletteOpen,
-    tagBrowser, graphPage,
   ]);
 
   // Open Spaces gallery
@@ -771,15 +751,6 @@ export default function App() {
     );
   };
 
-  // Daily journal page (private, hidden from folders and search)
-  const handleOpenDaily = async (date: string, tab: DailyTab) => {
-    await editorRef.current?.flushSave();
-    setReferenceTarget(null);
-    setDailyDate(date);
-    setDailyTab(tab);
-    setViewMode("daily");
-  };
-
   // Space handlers
   const handleSelectSpace = async (spaceId: string) => {
     try {
@@ -788,7 +759,9 @@ export default function App() {
       setViewMode("workspace");
       if (spaceId !== activeSpaceId) {
         setActiveSpaceId(spaceId);
-        await loadSpaceContents(spaceId);
+        // Back where you left off in it.
+        const left = lastPlaces()[spaceId];
+        await loadSpaceContents(spaceId, left?.folder, left?.note);
       }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to switch Space");
@@ -806,6 +779,7 @@ export default function App() {
     }
     // The space exists now, so a failure to open it must not make the box save it twice.
     try {
+      for (const name of draft.folders ?? []) await createFolder(saved.id, name);
       setSpaces(await listSpaces());
       setActiveSpaceId(saved.id);
       await loadSpaceContents(saved.id);
@@ -837,6 +811,25 @@ export default function App() {
   };
 
   const replaceSpace = (saved: Space) => setSpaces((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+
+  const handleArchiveSpace = (space: Space, archived: boolean) => {
+    void rearrangeSpaces(setSpaceArchived(space.id, archived).then(() => undefined)).then(() => {
+      if (archived) showActionToast(`${space.name} archived`, "Undo", () => handleArchiveSpace(space, false));
+    });
+  };
+
+  // A new note in a space, straight from its square.
+  const handleQuickNote = async (space: Space) => {
+    try {
+      const folder = allFolders.filter((f) => f.space_id === space.id).sort((a, b) => a.sort_order - b.sort_order)[0]
+        ?? await createFolder(space.id, "Notes");
+      const note = await createNote(folder.id);
+      await openNoteByIdAsMain(note.id);
+      void refreshGlobalCaches();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "The note could not be made.");
+    }
+  };
 
   const handleSetSpaceBig = (space: Space, big: boolean) => {
     setSpaceBig(space.id, big)
@@ -996,28 +989,43 @@ export default function App() {
     [activeSpaceId, activeFolderId, showError]
   );
 
-  const handleOpenWikiNote = useCallback(
-    (noteId: string, title: string, inSidebar: boolean) => {
-      const match = resolveLinkedNote(allNotes, noteId, title);
-      if (!match && !noteId) {
-        showError(`There is no note called “${title}” yet.`);
-        return;
-      }
-      const targetId = match?.id ?? noteId;
-      if (!inSidebar) {
-        void openNoteByIdAsMain(targetId);
-        return;
-      }
-      setReferenceTarget({
-        kind: "note-link",
-        noteId: targetId,
-        title: match?.title || title,
-        spaceName: match?.space_name,
-        folderName: match?.folder_name,
-      });
-    },
-    [allNotes, openNoteByIdAsMain, showError]
-  );
+  /** Double-clicking an excerpt in the Sidekick finds the words in their note. */
+  const openExcerptSource = useCallback(async (node: SidekickItem) => {
+    const source = node.source;
+    if (!source) return;
+    if (source.noteId !== activeNoteId) {
+      await openNoteByIdAsMain(source.noteId);
+      await new Promise(r => window.setTimeout(r, 450));
+    }
+    if (!findInNote(node.text)) showError("Couldn't find that passage in the note. It may have been edited.");
+  }, [activeNoteId, openNoteByIdAsMain, showError]);
+
+  /** The AI makes a new note in the folder you are in, and it opens. */
+  const createNoteFromAi = useCallback(async (title: string, md: string) => {
+    if (!activeFolderId) throw new Error("Open a folder first, then try again.");
+    await editorRef.current?.flushSave();
+    const created = await createNote(activeFolderId, title);
+    const updated = await updateNote(created.id, {
+      title, content_json: "", content_html: markdownToHtml(md), content_md: md,
+      content_text: md.replace(/[#*_`>~=|]|!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/-\s\[[ x]\]\s?/g, ""),
+    });
+    setNotes(await listNotes(activeFolderId));
+    void refreshGlobalCaches();
+    setActiveNoteId(updated.id);
+    setActiveNote(updated);
+  }, [activeFolderId, refreshGlobalCaches]);
+
+  // Links to other notes (written as marginant://note/ID) open that note when clicked.
+  useEffect(() => {
+    const click = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.<HTMLAnchorElement>('a[href^="marginant://note/"]');
+      if (!a || !a.closest(".ProseMirror")) return;
+      e.preventDefault();
+      void openNoteByIdAsMain(a.getAttribute("href")!.slice("marginant://note/".length));
+    };
+    document.addEventListener("click", click, true);
+    return () => document.removeEventListener("click", click, true);
+  }, [openNoteByIdAsMain]);
 
   // Note handlers
   const handleSelectNote = async (
@@ -1077,16 +1085,6 @@ export default function App() {
       const message = error instanceof Error ? error.message : String(error);
       showError(message);
       throw new Error(message);
-    }
-  };
-
-  const openTags = async (initialTag?: string) => {
-    try {
-      await editorRef.current?.flushSave();
-      await refreshGlobalCaches();
-      setTagBrowser({ initialTag });
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Could not open tags");
     }
   };
 
@@ -1246,6 +1244,70 @@ export default function App() {
       showError(err instanceof Error ? err.message : "Failed to delete note");
     }
   };
+
+  const folderChoices = useMemo(
+    () => allFolders.map((f) => ({ name: f.name, space: spaces.find((s) => s.id === f.space_id)?.name ?? "" })),
+    [allFolders, spaces]
+  );
+
+  /** What the AI can do in the app beyond editing the note. Each is asked for by name and waits for the person to press the button. */
+  const runAiAction = useCallback(async (a: AiAction) => {
+    const noteId = ("id" in a && a.id) || activeNoteId;
+    const needNote = () => { if (!noteId) throw new Error("No note is open."); return noteId; };
+    const findFolder = (ref: string, spaceName?: string) => {
+      const [first, second] = ref.includes("/") ? ref.split("/").map((x) => x.trim()) : ["", ref.trim()];
+      const wantSpace = (spaceName || first).toLowerCase();
+      const hits = allFolders.filter((f) =>
+        (f.id === ref || f.name.trim().toLowerCase() === second.toLowerCase()) &&
+        (!wantSpace || (spaces.find((s) => s.id === f.space_id)?.name ?? "").trim().toLowerCase() === wantSpace));
+      if (!hits.length) throw new Error(`There is no folder called “${ref}”.`);
+      if (hits.length > 1) throw new Error(`More than one folder is called “${ref}”. Say which space, like “Space / Folder”.`);
+      return hits[0];
+    };
+    switch (a.do) {
+      case "note.rename": {
+        const id = needNote();
+        await editorRef.current?.flushSave();
+        const n = await getNote(id);
+        const updated = await updateNote(id, {
+          title: a.title, content_json: n.content_json, content_html: n.content_html, content_text: n.content_text,
+          content_md: n.content_md, annotations_json: n.annotations_json, tags_json: n.tags_json, manual_tags_json: n.manual_tags_json ?? undefined,
+        });
+        if (id === activeNoteId) setActiveNote(updated);
+        await refreshNoteSurfaces();
+        return;
+      }
+      case "note.pin": { await togglePinNote(needNote(), a.pinned); await refreshNoteSurfaces(); return; }
+      case "note.move": {
+        const id = needNote();
+        await editorRef.current?.flushSave();
+        const target = findFolder(a.folder);
+        const moved = await moveNote(id, target.id);
+        if (id === activeNoteId) setActiveNote(moved);
+        await refreshNoteSurfaces();
+        return;
+      }
+      case "note.delete": await handleDeleteNote(needNote()); return;
+      case "folder.create": {
+        const space = a.space ? spaces.find((s) => s.name.trim().toLowerCase() === a.space!.trim().toLowerCase()) : spaces.find((s) => s.id === activeSpaceId);
+        if (!space) throw new Error(a.space ? `There is no space called “${a.space}”.` : "Open a space first.");
+        await createFolder(space.id, a.name.trim());
+        if (space.id === activeSpaceId) setFolders(await listFolders(space.id));
+        void refreshGlobalCaches();
+        return;
+      }
+      case "folder.rename": {
+        const target = findFolder(a.folder);
+        const updated = await renameFolder(target.id, a.name.trim());
+        setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+        void refreshGlobalCaches();
+        return;
+      }
+      case "theme.set": setTheme(a.theme); return;
+      case "view.mode": setEditorMode(a.mode); return;
+      default: throw new Error("The app cannot do that yet.");
+    }
+  }, [activeNoteId, activeSpaceId, allFolders, spaces, handleDeleteNote, refreshNoteSurfaces, refreshGlobalCaches]);
 
   // Export & Vault handlers
   const handleExportActiveNoteMarkdown = async () => {
@@ -1452,7 +1514,7 @@ export default function App() {
 
   useEffect(() => {
     const handleNavigationKeys = (e: KeyboardEvent) => {
-      if (graphPage || document.querySelector(".diary-room")) return;
+      if (document.querySelector(".diary-room, .calendar-room, .focus-room")) return;
       if (
         commandPaletteOpen ||
         confirmState !== null ||
@@ -1488,7 +1550,6 @@ export default function App() {
     window.addEventListener("keydown", handleNavigationKeys);
     return () => window.removeEventListener("keydown", handleNavigationKeys);
   }, [
-    graphPage,
     goBack,
     goForward,
     tabs,
@@ -1534,15 +1595,15 @@ export default function App() {
 
   return (
     <>
-      {graphPage ? (
-        <GraphEditor key={graphPage.record.id} initial={graphPage.record} folderName={graphPage.folder.name}
-          returnLabel="Back to notes" onBack={() => setGraphPage(null)}
-          onReplace={record => setGraphPage({...graphPage, record})} />
-      ) : viewMode === "spaces" ? (
+      {viewMode === "spaces" ? (
         <SpacesView
           spaces={spaces}
           allFolders={allFolders}
+          allNotes={allNotes}
           activeSpaceId={activeSpaceId}
+          onOpenNote={(noteId) => void openNoteByIdAsMain(noteId)}
+          onArchiveSpace={handleArchiveSpace}
+          onQuickNote={(space) => void handleQuickNote(space)}
           theme={theme}
           onSetTheme={setTheme}
           stacks={stacks}
@@ -1568,25 +1629,21 @@ export default function App() {
         />
       ) : (
         <div
-          className={`app-shell${viewMode === "daily" ? " is-daily-studio" : focusMode ? " is-focus-mode" : ""}`}
+          className={`app-shell${focusMode ? " is-focus-mode" : ""}`}
           style={
-            focusMode || viewMode === "daily"
+            focusMode
               ? undefined
               : {
                   gridTemplateColumns: `${clampedSidebarWidth}px ${PANE_RESIZER_WIDTH}px ${clampedNotesWidth}px ${PANE_RESIZER_WIDTH}px minmax(0, 1fr)`,
                 }
           }
         >
-          {!focusMode && viewMode !== "daily" ? (
+          {!focusMode ? (
             <SpaceSidebar
               spaces={spaces}
               activeSpace={activeSpace}
               folders={folders}
               activeFolderId={activeFolderId}
-              dailySelectedDate={null}
-              dailyRefreshKey={dailyRefresh}
-              onSelectDay={(date) => void handleOpenDaily(date, "write")}
-              onOpenDaily={() => void handleOpenDaily(todayKey(), "overview")}
               onSelectSpace={(id) => void handleSelectSpace(id)}
               onOpenSpacesView={() => void handleOpenSpacesView()}
               onOpenCreateSpace={() => setSpaceDialog({ space: null })}
@@ -1603,7 +1660,7 @@ export default function App() {
             />
           ) : null}
 
-          {!focusMode && viewMode !== "daily" ? (
+          {!focusMode ? (
             <PaneResizer
               label="Resize Spaces sidebar"
               value={clampedSidebarWidth}
@@ -1614,28 +1671,9 @@ export default function App() {
             />
           ) : null}
 
-          {viewMode === "daily" ? (
-            <DailyPage
-              date={dailyDate}
-              tab={dailyTab}
-              onSelectDate={setDailyDate}
-              onSelectTab={setDailyTab}
-              refreshKey={dailyRefresh}
-              onBack={() => {
-                setFocusMode(false);
-                setViewMode("workspace");
-              }}
-              onChanged={() => setDailyRefresh((n) => n + 1)}
-            />
-          ) : (
-            <>
           {!focusMode ? (
             <NotesListPane
-              graphFolders={allFolders} graphSpaces={spaces} activeSpaceId={activeSpaceId}
-              onOpenGraph={openListedGraph}
-              onCreateGraph={() => {if(activeFolder) void openFolderGraph(activeFolder);}}
               onMoveWithinFolder={reorderNote}
-              onOpenTags={(tag) => void openTags(tag)}
               activeFolder={activeFolder}
               notes={notes}
               activeNoteId={activeNoteId}
@@ -1689,6 +1727,11 @@ export default function App() {
             <div className="editor-stack">
               <NoteTabsBar
                 tabs={tabs}
+                spaces={spaces}
+                activeSpaceId={activeSpaceId}
+                sidekickOpen={sidekickOpen}
+                onToggleSidekick={() => setSidekickOpen((v) => !v)}
+                onColorTab={(tab, color) => setTabs((prev) => prev.map((t) => t.id === tab.id ? { ...t, color } : t))}
                 activeNoteId={activeNoteId}
                 canGoBack={navIndex > 0}
                 canGoForward={navIndex >= 0 && navIndex < navLength - 1}
@@ -1733,43 +1776,32 @@ export default function App() {
                 onOpenLinkPreview={(url, title) =>
                   setReferenceTarget({ kind: "web-link", url, title })
                 }
-                onOpenWikiNote={handleOpenWikiNote}
                 onOpenHistory={() => void openNoteHistory()}
                 onError={showError}
               />
             </div>
 
+            {sidekickOpen && activeNote ? (
+              <SidekickPane noteId={activeNote.id} noteTitle={activeNote.title} width={sidekickWidth} onWidth={setSidekickWidth}
+                onClose={() => setSidekickOpen(false)} onFind={openExcerptSource}
+                getMarkdown={() => editorRef.current?.getMarkdown() ?? null} setMarkdown={(md) => editorRef.current?.setMarkdown(md)}
+                allNotes={allNotes} onOpenNote={(id) => void openNoteByIdAsMain(id)} folders={folderChoices} onCreateNote={createNoteFromAi} onAction={runAiAction}
+                incoming={sidekickIncoming} onIncomingDone={() => setSidekickIncoming(null)} />
+            ) : null}
+
             {referenceTarget ? (
               <LinkPreviewSidebar
                 target={referenceTarget}
                 onClose={() => setReferenceTarget(null)}
-                onOpenNoteAsMain={(noteId) => {
-                  setReferenceTarget(null);
-                  void openNoteByIdAsMain(noteId);
-                }}
                 onError={showError}
               />
             ) : null}
           </div>
-            </>
-          )}
         </div>
       )}
 
       {/* Command Palette (Ctrl+P) */}
-      {tagBrowser && <TagBrowser
-        notes={searchScope === "all" ? allNotes : allNotes.filter((note) => note.space_id === activeSpaceId)}
-        initialTag={tagBrowser.initialTag}
-        onClose={() => setTagBrowser(null)}
-        onOpenNote={(note) => {
-          setTagBrowser(null);
-          setSearchQuery("");
-          setSearchScope("space");
-          void openNoteByIdAsMain(note.id);
-        }}
-      />}
-
-      <PaneCreateMenu onGraph={id => { const folder = folders.find(f => f.id === id); if (folder) void openFolderGraph(folder); }} activeFolderId={activeFolderId} folders={folders} canCreateFolder={!!activeSpaceId} onNote={id => void handleCreateNote(id)} onFolder={() => setPromptState({kind:"create-folder"})} />
+      <PaneCreateMenu activeFolderId={activeFolderId} folders={folders} canCreateFolder={!!activeSpaceId} onNote={id => void handleCreateNote(id)} onFolder={() => setPromptState({kind:"create-folder"})} />
       <CommandPalette
         open={commandPaletteOpen}
         notes={allNotes}
@@ -1911,13 +1943,13 @@ export default function App() {
         }
         description={
           confirmState?.kind === "delete-space"
-            ? `Delete "${confirmState.space.name}" and all of its folders, notes, and graphs? This cannot be undone.`
+            ? `Delete "${confirmState.space.name}" and all of its folders and notes? This cannot be undone.`
             : confirmState?.kind === "delete-folder"
-              ? `Delete "${confirmState.folder.name}" and all notes and graphs inside it? This cannot be undone.`
+              ? `Delete "${confirmState.folder.name}" and all notes inside it? This cannot be undone.`
               : confirmState?.kind === "delete-note"
                 ? `Move "${confirmState.note.title || "Untitled Note"}" to Trash? You can restore it later.`
                 : confirmState?.kind === "restore-vault"
-                  ? "This backup will replace your current notes, graphs, books, reading progress, and annotations. Continue?"
+                  ? "This backup will replace your current notes, books, reading progress, and annotations. Continue?"
                   : ""
         }
         confirmLabel={

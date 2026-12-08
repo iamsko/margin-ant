@@ -1,4 +1,5 @@
 import { AppSelect } from "../components/AppSelect";
+import { OPEN_BOOK } from "../agent/liveContext";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, BookOpen, BookPlus, LibraryBig, Pencil, Search, Star, Upload, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -179,6 +180,17 @@ export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
       if (mounted.current) setError(reason(cause));
     } finally { pickerOpen.current = false; }
   }
+
+  // The Sidekick's AI can point to a book; this opens it.
+  const booksNow = useRef(books);
+  booksNow.current = books;
+  const openNow = useRef<(b: Book) => void>(() => {});
+  openNow.current = (b) => { void openBook(b); };
+  useEffect(() => {
+    const open = (e: Event) => { const id = (e as CustomEvent<string>).detail; const b = booksNow.current.find(x => x.id === id); if (b) openNow.current(b); };
+    window.addEventListener(OPEN_BOOK, open);
+    return () => window.removeEventListener(OPEN_BOOK, open);
+  }, []);
 
   async function openBook(book: Book) {
     if (opening.current) return;

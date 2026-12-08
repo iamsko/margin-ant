@@ -4,7 +4,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { markdownToHtml } from "../src/lib/markdown.ts";
 import { markdownPasteHtml } from "../src/lib/markdownPaste.ts";
-import { resolveLinkedNote } from "../src/lib/noteLink.ts";
 
 const paste = (text: string, extra: { html?: string; codeEditor?: string } = {}) => markdownPasteHtml({ text, ...extra });
 
@@ -39,7 +38,6 @@ test("properties at the top of an Obsidian note stay readable", () => {
 
 test("a single formatted line is shown formatted", () => {
   assert.match(paste("This is **important** today")!, /<strong>important<\/strong>/);
-  assert.match(paste("Read [[Economy basics]] first")!, /data-wiki-link/);
 });
 
 test("ordinary text is left alone", () => {
@@ -91,12 +89,3 @@ test("signs used in sums are not taken as formatting", () => {
   assert.match(markdownToHtml("==Gini== and **bold text**"), /<mark[^>]*>Gini<\/mark> and <strong>bold text<\/strong>/);
 });
 
-test("a note link finds its note by name when it carries no identifier", () => {
-  const notes = [{ id: "n1", title: "Economy basics" }, { id: "n2", title: "Fisheries" }];
-  assert.equal(resolveLinkedNote(notes, "n2", "Anything")?.id, "n2");
-  assert.equal(resolveLinkedNote(notes, "", "economy BASICS")?.id, "n1");
-  // Obsidian writes [[Note|words to show]], so the second part is not an identifier.
-  assert.equal(resolveLinkedNote(notes, "the basics", "Economy basics")?.id, "n1");
-  assert.equal(resolveLinkedNote(notes, "", "Fisheries#Ponds")?.id, "n2");
-  assert.equal(resolveLinkedNote(notes, "", "Missing"), null);
-});

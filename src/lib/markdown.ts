@@ -9,7 +9,6 @@
  * - Bullet lists, Ordered lists, Interactive Checklists (- [ ] / - [x]) with nesting
  * - GFM Tables (| Col | Col |) with column alignment & escaped pipes
  * - Editorial Callouts (> [!NOTE], TIP, IMPORTANT, WARNING, QUOTE) <-> <div data-callout="...">
- * - Wiki-Links: [[Note Title|noteId]] / [[Note Title]] <-> <span data-wiki-link="true" ...>
  * - Link Cards: ```folio-link\n{...}\n``` <-> <div data-type="link-card" data-link-card="true" ...>
  * - Diagram Blocks: ```folio-diagram\n{...}\n``` <-> <div data-diagram-block="true" ...>
  * - Resizable Images: ![alt](src) + optional <!-- folio-img:{...} --> metadata comment
@@ -161,17 +160,6 @@ function serializeInlineNode(node: Node, ctx: SerializeContext = {}): string {
   if (tag === "IMG") {
     const md = serializeImageElement(el);
     return ctx.inTable ? md.replace(/\|/g, "\\|") : md;
-  }
-
-  if (
-    tag === "SPAN" &&
-    (el.hasAttribute("data-wiki-link") || el.getAttribute("data-type") === "wiki-link")
-  ) {
-    const rawText = (el.textContent || "").replace(/^\[\[|\]\]$/g, "").trim();
-    const title = (el.getAttribute("data-title") || rawText || "Untitled").trim();
-    const noteId = (el.getAttribute("data-note-id") || "").trim();
-    const rawWiki = noteId ? `[[${title}|${noteId}]]` : `[[${title}]]`;
-    return ctx.inTable ? rawWiki.replace(/\|/g, "\\|") : rawWiki;
   }
 
   if (tag === "CODE") {
@@ -621,23 +609,6 @@ function parseInlineFormatting(raw: string): string {
     /!\[((?:\\\]|[^\]])*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)(?:\s*<!--\s*folio-img:(\{[\s\S]*?\})\s*-->)?/g,
     (_, alt: string, src: string, titleAttr?: string, metaJson?: string) =>
       putStash(buildImageHtml(alt, src, titleAttr, metaJson))
-  );
-
-  // 3. Preserve raw HTML wiki-link spans if present, and parse [[Title|noteId]] / [[Title]]
-  s = s.replace(
-    /<span\s+[^>]*data-wiki-link[^>]*>[\s\S]*?<\/span>/gi,
-    (match) => putStash(match)
-  );
-  // "![[...]]" is Obsidian's embedded file. It stays as written: there is no note to link to.
-  s = s.replace(
-    /(?<!!)\[\[([^\[\]|]+?)(?:\|([^\[\]]+?))?\]\]/g,
-    (_, rawTitle: string, rawId?: string) => {
-      const title = rawTitle.trim() || "Untitled";
-      const noteId = (rawId || "").trim();
-      return putStash(
-        `<span data-wiki-link="true" data-note-id="${escapeAttr(noteId)}" data-title="${escapeAttr(title)}">[[${escapeHtml(title)}]]</span>`
-      );
-    }
   );
 
   // 4. Stash standard Markdown links [label](url)

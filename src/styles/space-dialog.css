@@ -51,9 +51,9 @@ dialog.folio-dialog:has(.space-editor) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 4px;
   padding: 20px;
-  border: 1.5px dashed var(--border-strong);
+  border: 0;
   border-radius: inherit;
   background: transparent;
   color: var(--ink-secondary);
@@ -65,14 +65,7 @@ dialog.folio-dialog:has(.space-editor) {
 .cover-empty:hover:not(:disabled),
 .cover-empty:focus-visible,
 .cover-stage.is-dropping .cover-empty {
-  border-color: var(--accent);
   background: var(--accent-tint);
-}
-
-.cover-empty > svg {
-  width: 28px;
-  height: 28px;
-  color: var(--accent);
 }
 
 .cover-empty strong {
@@ -83,22 +76,6 @@ dialog.folio-dialog:has(.space-editor) {
 
 .cover-empty span {
   font-size: 13px;
-}
-
-.cover-empty small {
-  color: var(--ink-secondary);
-  font-size: 12px;
-}
-
-.cover-empty kbd {
-  display: inline-block;
-  min-width: 20px;
-  padding: 0 5px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: var(--bg-surface);
-  color: var(--ink-primary);
-  font: 500 11.5px/18px var(--font-mono, monospace);
 }
 
 /* Words and buttons laid over a cover keep their own dark backing, whatever the picture shows. */
@@ -296,8 +273,8 @@ dialog.folio-dialog:has(.space-editor) {
   border-radius: 0;
   background: transparent;
   color: var(--ink-primary);
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 24px;
+  font-size: 22px;
+  font-weight: 600;
   line-height: 1.25;
   caret-color: var(--accent);
 }
@@ -309,6 +286,41 @@ dialog.folio-dialog:has(.space-editor) {
 
 .space-name:focus {
   outline: none;
-  border-bottom-color: var(--accent);
-  box-shadow: 0 1px 0 var(--accent);
+  border-bottom-color: var(--ink-secondary);
+  box-shadow: none;
+}
+
+/* Folders a new space starts with. */
+.space-template {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.space-template button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.space-template button:hover {
+  color: var(--ink-primary);
+}
+
+.space-template button[aria-checked="true"] {
+  background: var(--accent-tint);
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.space-template small {
+  margin-inline-start: auto;
+  color: var(--ink-muted);
+  font-size: 12.5px;
 }

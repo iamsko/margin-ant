@@ -1,6 +1,6 @@
 use crate::covers;
 use crate::db::{
-    AppState, BacklinkItem, DailyEntry, Database, Folder, HabitStatus, Note, NoteSummary,
+    AppState, DailyEntry, Database, JournalDay, Folder, HabitStatus, Note, NoteSummary,
     NoteRevisionSummary, TrashItem, RoutineWindow, SearchResult, Space, SpaceStack, VaultInfo,
 };
 use crate::links::{self, LinkMetadata, LinkPreview};
@@ -71,6 +71,11 @@ pub fn save_space(
 #[tauri::command]
 pub fn reorder_spaces(ctx: State<'_, AppContext>, ids: Vec<String>) -> Result<(), String> {
     ctx.db.reorder_spaces(&ids)
+}
+
+#[tauri::command]
+pub fn set_space_archived(ctx: State<'_, AppContext>, id: String, archived: bool) -> Result<Space, String> {
+    ctx.db.set_space_archived(&id, archived)
 }
 
 #[tauri::command]
@@ -320,15 +325,6 @@ pub fn restore_note_revision(
     Ok(note)
 }
 
-#[tauri::command]
-pub fn get_backlinks(
-    ctx: State<'_, AppContext>,
-    note_id: String,
-    note_title: String,
-) -> Result<Vec<BacklinkItem>, String> {
-    ctx.db.get_backlinks(&note_id, &note_title)
-}
-
 // --- Search ---
 
 #[tauri::command]
@@ -356,6 +352,16 @@ pub fn save_daily_entry(
     plan_json: String,
 ) -> Result<DailyEntry, String> {
     ctx.db.save_daily_entry(&date, &body, &goals_json, &plan_json)
+}
+
+#[tauri::command]
+pub fn list_journal(
+    ctx: State<'_, AppContext>,
+    from: String,
+    to: String,
+    limit: u32,
+) -> Result<Vec<JournalDay>, String> {
+    ctx.db.list_journal(&from, &to, limit)
 }
 
 #[tauri::command]
@@ -464,6 +470,7 @@ pub fn import_image_from_bytes(
     media::import_image_from_bytes(&ctx.media_dir, &filename, &base64_data)
 }
 
+
 // --- Link Metadata, Reader Preview & External Browser ---
 
 #[tauri::command]
@@ -529,8 +536,7 @@ pub fn export_space_zip(
     dest_path: String,
 ) -> Result<String, String> {
     let (space_name, notes) = ctx.db.list_space_notes_with_folder(&space_id)?;
-    let graphs = ctx.db.space_graph_exports(&space_id)?;
-    vault::export_space_zip(&space_name, &notes, &graphs, &ctx.media_dir, &PathBuf::from(dest_path))
+    vault::export_space_zip(&space_name, &notes, &ctx.media_dir, &PathBuf::from(dest_path))
 }
 
 #[tauri::command]

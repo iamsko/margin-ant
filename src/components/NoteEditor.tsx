@@ -1,4 +1,5 @@
 import { NodeSelection } from "@tiptap/pm/state";
+import { captureSelection } from "../sidekick/clip";
 import { confirmRemoval } from "./HoldDelete";
 import {
   forwardRef,
@@ -29,8 +30,6 @@ import {
   Bold,
   Check,
   CheckSquare,
-  ChevronDown,
-  ChevronRight,
   Code,
   Download,
   FileText,
@@ -57,10 +56,18 @@ import {
   Underline as UnderlineIcon,
   Undo2,
   X,
+  Copy,
+  Scissors,
+  ClipboardPaste,
+  PanelRight,
+  ListChecks,
+  Quote,
+  Minus,
+  TextSelect,
 } from "lucide-react";
+import { PopupMenu, type MenuItem } from "./PopupMenu";
 import {
   fetchLinkMetadata,
-  getBacklinks,
   importImageFromBytes,
   importImageFromPath,
   pickImageFile,
@@ -71,10 +78,8 @@ import {
   markdownToHtml,
 } from "../lib/markdown";
 import { markdownPasteHtml } from "../lib/markdownPaste";
-import { extractTags, normalizeTag, removeTagMarkers, storedTags } from "../lib/tags";
+import { extractTags, storedTags } from "../lib/tags";
 import { clearMarkdownHighlight } from "../lib/clearMarkdownHighlight";
-import { InlineTags, richTagRanges } from "../extensions/InlineTags";
-import { NoteTags } from "./NoteTags";
 import { CalloutBlock } from "../extensions/CalloutBlock";
 import { CodeBlockStyled } from "../extensions/CodeBlockStyled";
 import { LinkCard } from "../extensions/LinkCard";
@@ -86,9 +91,9 @@ import { TitleStyleMenu, useTitleStyle } from "./TitleStyleMenu";
 import { DEFAULT_HIGHLIGHT, HIGHLIGHT_SWATCHES } from "../lib/highlight";
 import { isOwnTitle, savedTitle } from "../lib/noteTitle";
 import { createSlashCommandExtension } from "../extensions/SlashCommand";
-import { createWikiLinkExtension } from "../extensions/WikiLink";
+import { NoteTokens } from "../extensions/NoteTokens";
+import { NoteTools } from "./NoteTools";
 import type {
-  BacklinkItem,
   EditorMode,
   Note,
   NoteSummary,
@@ -101,6 +106,10 @@ import { useWindowCloseSave } from "../lib/windowCloseSave";
 
 export interface NoteEditorHandle {
   flushSave: () => Promise<void>;
+  /** The open note as Markdown, as it is right now. */
+  getMarkdown: () => string;
+  /** Replaces the whole note with this Markdown and saves it. */
+  setMarkdown: (md: string) => void;
 }
 
 interface NoteEditorProps {
@@ -121,7 +130,6 @@ interface NoteEditorProps {
   onPrintNote: () => void;
   onOpenHistory: () => void;
   onOpenLinkPreview: (url: string, title?: string) => void;
-  onOpenWikiNote: (noteId: string, title: string, inSidebar: boolean) => void;
   onError: (message: string) => void;
 }
 
@@ -183,7 +191,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       onPrintNote,
       onOpenHistory,
       onOpenLinkPreview,
-      onOpenWikiNote,
       onError,
     },
     ref
@@ -201,8 +208,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     const [linkEditingInline, setLinkEditingInline] = useState(false);
     const [highlightMenuOpen, setHighlightMenuOpen] = useState(false);
     const [exportMenuOpen, setExportMenuOpen] = useState(false);
-    const [backlinks, setBacklinks] = useState<BacklinkItem[]>([]);
-    const [backlinksExpanded, setBacklinksExpanded] = useState(true);
     const [toolbarTick, setToolbarTick] = useState(0);
     const [highlightColour, setHighlightColour] = useState(() => localStorage.getItem(HIGHLIGHT_KEY) || DEFAULT_HIGHLIGHT);
     const [titleStyle, setTitleStyle] = useTitleStyle(note?.id, onError);
@@ -216,9 +221,13 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     const activeNoteIdRef = useRef<string | null>(note?.id ?? null);
     const titleRef = useRef(note?.title ?? "");
     const markdownRef = useRef(markdownSource);
+    const handleMarkdownChangeRef = useRef<(md: string) => void>(() => {});
     const annotationsRef = useRef(note?.annotations_json || "[]");
     const allNotesRef = useRef(allNotes);
     allNotesRef.current = allNotes;
+    // Right-click anywhere on the page: a short menu of choices.
+    type PageSpot = { x: number; y: number; host: Element; pos: number | null };
+    const [pageMenu, setPageMenu] = useState<PageSpot | null>(null);
 
     const isHydratingRef = useRef(false);
     const isSyncingFromMdRef = useRef(false);
@@ -230,8 +239,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     onSaveNoteRef.current = onSaveNote;
     const onOpenLinkPreviewRef = useRef(onOpenLinkPreview);
     onOpenLinkPreviewRef.current = onOpenLinkPreview;
-    const onOpenWikiNoteRef = useRef(onOpenWikiNote);
-    onOpenWikiNoteRef.current = onOpenWikiNote;
 
     // Action refs for SlashCommand extension
     const slashActionsRef = useRef({
@@ -245,14 +252,13 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           codeBlock: false,
         }),
         CodeBlockStyled,
-        InlineTags,
         Underline,
         ReadableHighlight.configure({
           multicolor: true,
         }),
         Typography,
         Placeholder.configure({
-          placeholder: "Start writing, or type / for blocks and [[ to link notes…",
+          placeholder: "Start writing, or type / for blocks…",
         }),
         TaskList,
         ChecklistItem.configure({
@@ -261,6 +267,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
         Link.configure({
           openOnClick: false,
           autolink: true,
+          // Links to other notes are written marginant://note/ID.
+          protocols: [{ scheme: "marginant", optionalSlashes: false }],
           HTMLAttributes: {
             rel: "noopener noreferrer",
           },
@@ -272,18 +280,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           },
         }),
         CalloutBlock,
-        createWikiLinkExtension({
-          getNotes: () =>
-            allNotesRef.current.map((n) => ({
-              id: n.id,
-              title: n.title,
-              folder_name: n.folder_name,
-              space_name: n.space_name,
-            })),
-          onOpenNote: (noteId, noteTitle, inSidebar) => {
-            onOpenWikiNoteRef.current(noteId, noteTitle, inSidebar);
-          },
-        }),
+        NoteTokens,
         createSlashCommandExtension({
           onInsertImage: () => slashActionsRef.current.onInsertImage(),
           onInsertLinkCard: () => slashActionsRef.current.onInsertLinkCard(),
@@ -432,6 +429,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       ref,
       () => ({
         flushSave: performSave,
+        getMarkdown: () => markdownRef.current,
+        setMarkdown: (md: string) => handleMarkdownChangeRef.current(md),
       }),
       [performSave]
     );
@@ -483,24 +482,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       }
     }, [note?.title]);
 
-    // Load backlinks whenever note changes
-    useEffect(() => {
-      if (!note) {
-        setBacklinks([]);
-        return;
-      }
-      let cancelled = false;
-      void getBacklinks(note.id, note.title)
-        .then((items) => {
-          if (!cancelled) setBacklinks(items);
-        })
-        .catch(() => {
-          if (!cancelled) setBacklinks([]);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }, [note?.id, note?.title]);
 
     // Close popovers on outside click
     useEffect(() => {
@@ -725,6 +706,17 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       mdSyncTimerRef.current = window.setTimeout(syncMarkdown, 160);
     };
 
+    handleMarkdownChangeRef.current = handleMarkdownChange;
+
+    const insertAtCursor = (md: string) => {
+      if (editorMode === "markdown") { insertMarkdownSnippet(md.endsWith("\n") ? md : `${md}\n`); return; }
+      editor?.chain().focus().insertContent(markdownToHtml(md)).run();
+    };
+    const insertPlainAtCursor = (text: string) => {
+      if (editorMode === "markdown") { insertMarkdownSnippet(text); return; }
+      editor?.chain().focus().insertContent(text).run();
+    };
+
     const insertMarkdownSnippet = (
       before: string,
       after = "",
@@ -774,6 +766,81 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     };
 
     // Intercept inline link clicks to open LinkPreviewSidebar
+    const openPageMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+      const target = e.target as Element;
+      // The title field and other small inputs keep the computer's own menu.
+      if (target.closest("input, select, .editor-title-row")) return;
+      e.preventDefault();
+      let pos: number | null = null;
+      if (editor && target.closest(".folio-prose")) {
+        pos = editor.view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? null;
+      }
+      setPageMenu({ x: e.clientX, y: e.clientY, host: e.currentTarget.closest(".editor-pane") ?? document.body, pos });
+    };
+    const pageMenuItems = (spot: PageSpot): MenuItem[] => {
+      const rich = editorMode !== "markdown" && !!editor;
+      const hasSelection = editorMode === "markdown"
+        ? (mdTextareaRef.current?.selectionStart ?? 0) !== (mdTextareaRef.current?.selectionEnd ?? 0)
+        : !!editor && !editor.state.selection.empty;
+      // Put the cursor where the person right-clicked before inserting anything.
+      const here = () => {
+        const chain = editor!.chain().focus();
+        return spot.pos !== null && !hasSelection ? chain.setTextSelection(spot.pos) : chain;
+      };
+      const items: MenuItem[] = [
+      ];
+      if (hasSelection) {
+        const picked = editorMode === "markdown"
+          ? (mdTextareaRef.current?.value ?? "").slice(mdTextareaRef.current?.selectionStart ?? 0, mdTextareaRef.current?.selectionEnd ?? 0)
+          : editor!.state.doc.textBetween(editor!.state.selection.from, editor!.state.selection.to, " ");
+        // Taken now, while the words are still selected: a cut-out that keeps how they look.
+        const clip = captureSelection() ?? { text: picked.trim(), html: "", width: 280 };
+        items.unshift({ section: "connect", label: "Add to Sidekick", icon: <PanelRight size={15} />, testId: "page-menu-sidekick",
+          onSelect: () => window.dispatchEvent(new CustomEvent("marginant:sidekick-open", { detail: clip })) });
+      }
+      if (rich && hasSelection) {
+        items.push(
+          { section: "format", label: "Bold", shortcut: "Ctrl B", icon: <Bold size={15} />, testId: "page-menu-bold", onSelect: () => editor!.chain().focus().toggleBold().run() },
+          { section: "format", label: "Italic", shortcut: "Ctrl I", icon: <Italic size={15} />, testId: "page-menu-italic", onSelect: () => editor!.chain().focus().toggleItalic().run() },
+          { section: "format", label: "Highlight", icon: <HighlighterIcon colour="currentColor" size={15} />, testId: "page-menu-highlight", onSelect: () => editor!.chain().focus().toggleHighlight().run() },
+        );
+      }
+      if (rich) {
+        items.push(
+          { section: "insert", label: "Heading", icon: <Heading2 size={15} />, testId: "page-menu-heading", onSelect: () => here().toggleHeading({ level: 2 }).run() },
+          { section: "insert", label: "Checklist", icon: <ListChecks size={15} />, testId: "page-menu-checklist", onSelect: () => here().toggleTaskList().run() },
+          { section: "insert", label: "Bulleted list", icon: <List size={15} />, testId: "page-menu-bullets", onSelect: () => here().toggleBulletList().run() },
+          { section: "insert", label: "Quote", icon: <Quote size={15} />, testId: "page-menu-quote", onSelect: () => here().toggleBlockquote().run() },
+          { section: "insert", label: "Callout", icon: <Info size={15} />, testId: "page-menu-callout", onSelect: () => here().insertCallout("note").run() },
+          { section: "insert", label: "Divider", icon: <Minus size={15} />, testId: "page-menu-divider", onSelect: () => here().setHorizontalRule().run() },
+          { section: "insert", label: "Picture…", icon: <ImagePlus size={15} />, testId: "page-menu-picture", onSelect: () => { here().run(); slashActionsRef.current.onInsertImage(); } },
+        );
+      }
+      if (hasSelection) {
+        items.push(
+          { section: "edit", label: "Cut", shortcut: "Ctrl X", icon: <Scissors size={15} />, testId: "page-menu-cut", onSelect: () => { document.execCommand("cut"); } },
+          { section: "edit", label: "Copy", shortcut: "Ctrl C", icon: <Copy size={15} />, testId: "page-menu-copy", onSelect: () => { document.execCommand("copy"); } },
+        );
+      }
+      items.push(
+        {
+          section: "edit", label: "Paste", shortcut: "Ctrl V", icon: <ClipboardPaste size={15} />, testId: "page-menu-paste",
+          onSelect: () => {
+            void navigator.clipboard?.readText().then((text) => {
+              if (!text) return;
+              if (editorMode === "markdown") document.execCommand("insertText", false, text);
+              else here().insertContent(text).run();
+            }).catch(() => { /* Ctrl+V still works when the clipboard can't be read here. */ });
+          },
+        },
+        {
+          section: "edit", label: "Select all", shortcut: "Ctrl A", icon: <TextSelect size={15} />, testId: "page-menu-select-all",
+          onSelect: () => { if (editorMode === "markdown") { mdTextareaRef.current?.focus(); mdTextareaRef.current?.select(); } else editor?.chain().focus().selectAll().run(); },
+        },
+      );
+      return items;
+    };
+
     const handleProseClick = (e: ReactMouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
       const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
@@ -791,36 +858,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       [editor, markdownSource, toolbarTick]
     );
 
-    const inlineTags = useMemo(() => extractTags(markdownSource), [markdownSource]);
-    const noteTags = useMemo(() => [...new Set([...manualTags, ...inlineTags])], [manualTags, inlineTags]);
-    const tagLibrary = useMemo(() => [...new Set(allNotes.flatMap(n => n.tags.map(normalizeTag)))].sort(), [allNotes]);
-
-    const changeManual = (next: string[]) => {
-      manualTagsRef.current = next;
-      setManualTags(next);
-      scheduleSave();
-    };
-    const removeTag = async (tag: string) => {
-      if(!await confirmRemoval("Remove #"+tag+"?"))return;
-      if (inlineTags.includes(tag)) {
-        const nextMd = removeTagMarkers(markdownRef.current, tag);
-        if (editorMode !== "rich") handleMarkdownChange(nextMd);
-        else if (editor) {
-          syncMarkdown();
-          const tr = editor.state.tr;
-          for (const hit of richTagRanges(tr.doc).filter(h => h.tag === tag).reverse()) {
-            tr.delete(hit.from, hit.from + 1);
-          }
-          if (tr.docChanged) {
-            editor.view.dispatch(tr);
-            // Keep the source's original formatting when removing only markers.
-            markdownRef.current = nextMd;
-            setMarkdownSource(nextMd);
-          }
-        }
-      }
-      changeManual(manualTagsRef.current.filter(t => t !== tag));
-    };
 
     if (!note) {
       return (
@@ -942,6 +979,14 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
             >
               <History size={14} />
             </button>
+
+            <NoteTools
+              noteTitle={title}
+              getMarkdown={() => markdownRef.current}
+              setMarkdown={(md) => handleMarkdownChange(md)}
+              insertMarkdown={insertAtCursor}
+              insertText={insertPlainAtCursor}
+            />
 
             <div className="export-menu-anchor" ref={exportPopoverRef}>
               <button
@@ -1325,23 +1370,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                 <button
                   type="button"
                   className="toolbar-btn"
-                  title="Link another note ([[)"
-                  aria-label="Insert Note Link"
-                  onMouseDown={keepFocusOnMouseDown}
-                  onClick={() => {
-                    if (editorMode === "markdown") {
-                      insertMarkdownSnippet("[[", "]]", "Note Title");
-                    } else {
-                      editor.chain().focus().insertContent("[[").run();
-                    }
-                  }}
-                  data-testid="toolbar-wikilink"
-                >
-                  <span style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>[[</span>
-                </button>
-                <button
-                  type="button"
-                  className="toolbar-btn"
                   title="Insert Editorial Callout"
                   aria-label="Insert Callout"
                   onMouseDown={keepFocusOnMouseDown}
@@ -1523,7 +1551,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           </div>
         ) : null}
 
-        <div className="editor-scroll scroller">
+        <div className="editor-scroll scroller" onContextMenu={openPageMenu}>
           <div
             className={`editor-document${editorMode === "split" ? " is-split" : ""}`}
           >
@@ -1547,10 +1575,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
             />
             <TitleStyleMenu style={titleStyle} onChange={setTitleStyle} />
             </div>
-            <NoteTags key={note.id} tags={noteTags} inline={inlineTags} manual={manualTags} library={tagLibrary}
-              disabled={!editor} onAssign={tag => changeManual([...new Set([...manualTagsRef.current, tag])])}
-              onRemove={removeTag} />
-
             {editorMode === "markdown" ? (
               <textarea
                 ref={mdTextareaRef}
@@ -1562,27 +1586,31 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                 spellCheck={false}
                 data-testid="editor-markdown-source"
               />
-            ) : editorMode === "split" ? (
-              <div className="editor-split-grid">
-                <div className="editor-split-pane">
-                  <div className="editor-split-label">Markdown</div>
-                  <textarea
-                    ref={mdTextareaRef}
-                    onFocus={() => { splitHighlightPane.current = "markdown"; }}
-                    className="editor-markdown-textarea scroller"
-                    value={markdownSource}
-                    onChange={(e) => handleMarkdownChange(e.target.value)}
-                    onKeyDown={handleMarkdownKeyDown}
-                    placeholder="# Write in Markdown…"
-                    spellCheck={false}
-                    data-testid="editor-markdown-source"
-                  />
-                </div>
-                <div className="editor-split-pane">
-                  <div className="editor-split-label">Preview</div>
+            ) : (
+              // Rich and Split share one tree. If the note's view is replaced instead of kept,
+              // callouts, note links, pictures and code blocks stay blank.
+              <div className={editorMode === "split" ? "editor-split-grid" : "editor-single"}>
+                {editorMode === "split" ? (
+                  <div className="editor-split-pane">
+                    <div className="editor-split-label">Markdown</div>
+                    <textarea
+                      ref={mdTextareaRef}
+                      onFocus={() => { splitHighlightPane.current = "markdown"; }}
+                      className="editor-markdown-textarea scroller"
+                      value={markdownSource}
+                      onChange={(e) => handleMarkdownChange(e.target.value)}
+                      onKeyDown={handleMarkdownKeyDown}
+                      placeholder="# Write in Markdown…"
+                      spellCheck={false}
+                      data-testid="editor-markdown-source"
+                    />
+                  </div>
+                ) : null}
+                <div className={editorMode === "split" ? "editor-split-pane" : "editor-single"}>
+                  {editorMode === "split" ? <div className="editor-split-label">Preview</div> : null}
                   <div
                     className="folio-prose"
-                    onFocusCapture={() => { splitHighlightPane.current = "rich"; syncMarkdown(); }}
+                    onFocusCapture={editorMode === "split" ? () => { splitHighlightPane.current = "rich"; syncMarkdown(); } : undefined}
                     onClick={handleProseClick}
                     data-testid="editor-content"
                   >
@@ -1590,74 +1618,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                   </div>
                 </div>
               </div>
-            ) : (
-              <>
-                <div
-                  className="folio-prose"
-                  onClick={handleProseClick}
-                  data-testid="editor-content"
-                >
-                  <EditorContent editor={editor} />
-                </div>
-              </>
             )}
 
-            {backlinks.length > 0 ? (
-              <section
-                className="backlinks-section"
-                aria-label="Backlinks"
-                data-testid="backlinks-section"
-              >
-                <button
-                  type="button"
-                  className="backlinks-toggle"
-                  onClick={() => setBacklinksExpanded((v) => !v)}
-                  aria-expanded={backlinksExpanded}
-                >
-                  {backlinksExpanded ? (
-                    <ChevronDown size={13} />
-                  ) : (
-                    <ChevronRight size={13} />
-                  )}
-                  <span>
-                    Backlinks ({backlinks.length})
-                  </span>
-                </button>
-
-                {backlinksExpanded ? (
-                  <div className="backlinks-list">
-                    {backlinks.map((bl) => (
-                      <button
-                        key={bl.note_id}
-                        type="button"
-                        className="backlink-item"
-                        onClick={(e) =>
-                          onOpenWikiNote(
-                            bl.note_id,
-                            bl.title,
-                            !(e.ctrlKey || e.metaKey)
-                          )
-                        }
-                        title="Click to open side-by-side; Ctrl+Click to open as main note"
-                        data-testid={`backlink-item-${bl.note_id}`}
-                      >
-                        <span className="backlink-item-title">
-                          {bl.title || "Untitled Note"}
-                        </span>
-                        <span className="backlink-item-meta">
-                          {bl.space_name} / {bl.folder_name}
-                        </span>
-                        {bl.snippet ? (
-                          <span className="backlink-item-snippet">
-                            {bl.snippet}
-                          </span>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </section>
+            {pageMenu ? (
+              <PopupMenu at={pageMenu} host={pageMenu.host} label="Page choices" items={pageMenuItems(pageMenu)} onClose={() => setPageMenu(null)} />
             ) : null}
+
           </div>
         </div>
 

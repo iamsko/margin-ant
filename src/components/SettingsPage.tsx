@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Archive, ArrowDownToLine, ArrowLeft, BookOpen, Database, ExternalLink, Feather, FolderOpen, Layers, Palette, RefreshCw, RotateCcw } from "lucide-react";
+import { Bot, Archive, CalendarDays, Network, Smartphone, Timer, ArrowDownToLine, ArrowLeft, BookOpen, Database, ExternalLink, Feather, FolderOpen, Layers, Palette, RefreshCw, RotateCcw } from "lucide-react";
 import type { ThemeMode } from "../types";
 import {
   APP_VERSION,
@@ -9,19 +9,23 @@ import {
   openReleasesPage,
   subscribeUpdateStore,
 } from "../lib/updater";
+import { PhoneAccessSettings } from "../phone/PhoneAccessSettings";
 import "../styles/settings.css";
 import "../styles/updater.css";
 import { applyGlassSolid, applyGlassWindow, canBlur, glassBlur, glassSolid, saveGlassBlur } from "../lib/glass";
 import { setCoversPaused, useCoversPaused } from "../lib/coverMotion";
 import { setZoomOff, useZoomOff } from "../lib/spaceZoom";
 
-export type RoomMod = "reading" | "diary" | "second-brain";
+export type RoomMod = "calendar" | "focus" | "reading" | "diary" | "skills" | "agent";
 const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
+  {id:"focus", title:"Focus", Icon:Timer, text:"A calm full-screen timer with proven work rhythms, today’s plan and pinned notes."},
+  {id:"calendar", title:"Calendar", Icon:CalendarDays, text:"Plan days, weeks and months, with repeats, reminders and quick add."},
+  {id:"agent", title:"Agent", Icon:Bot, text:"Chat with Anthropic or ChatGPT models using your own API keys."},
   {id:"reading", title:"Reading Room", Icon:BookOpen, text:"Read your books and keep bookmarks and highlights."},
   {id:"diary", title:"Sketchbook", Icon:Feather, text:"Draw, write, and paste photos into an open notebook."},
-  {id:"second-brain", title:"Second Brain", Icon:Layers, text:"Link notes in a private knowledge collection and connect an agent."},
+  {id:"skills", title:"Skill Tree", Icon:Network, text:"Name a skill, grow its tree your way, and light up what you know."},
 ];
-const sections = [{name:"Mods", Icon:Layers}, {name:"Appearance & Themes", Icon:Palette}, {name:"Vault", Icon:Database}, {name:"Updates", Icon:ArrowDownToLine}] as const;
+const sections = [{name:"Mods", Icon:Layers}, {name:"Appearance & Themes", Icon:Palette}, {name:"Phone access", Icon:Smartphone}, {name:"Vault", Icon:Database}, {name:"Updates", Icon:ArrowDownToLine}] as const;
 type Props = {enabledMods:Record<RoomMod,boolean>; modBusy:boolean; modError:string; onToggleMod:(id:RoomMod)=>void; theme: ThemeMode; onSetTheme: (theme: ThemeMode) => void; onBack: () => void; roomName: string; onOpenVaultFolder: () => void; onBackupVault: () => void; onRestoreVault: () => void};
 export function SettingsPage(props: Props) {
   const [section,setSection] = useState<typeof sections[number]["name"]>("Mods");
@@ -88,7 +92,7 @@ export function SettingsPage(props: Props) {
             <input type="range" min={0} max={90} step={5} value={solid} data-testid="glass-solid"
               onChange={(e) => { const next = Number(e.target.value); setSolid(next); applyGlassSolid(next); }} />
           </label>}
-        </>:section==="Vault"?<>
+        </>:section==="Phone access"?<PhoneAccessSettings/>:section==="Vault"?<>
           <p className="fs-intro">Manage the local files and backups for your workspace.</p>
           <div className="fs-vault">{[{title:"Open vault folder",text:"View your workspace files in Explorer.",Icon:FolderOpen,action:props.onOpenVaultFolder},{title:"Back up vault",text:"Export a backup to a location you choose.",Icon:Archive,action:props.onBackupVault},{title:"Restore backup",text:"Choose a backup to restore your workspace.",Icon:RotateCcw,action:props.onRestoreVault}].map(({title,text,Icon,action})=><button key={title} onClick={action}><Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span></button>)}</div>
         </>:<>

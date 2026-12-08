@@ -1,12 +1,14 @@
 import { confirmRemoval } from "../components/HoldDelete";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, BookMarked, ChevronLeft, ChevronRight, Highlighter, List, Minus, Plus, Scan, Search, PanelRightOpen, Headphones, Trash2, X } from "lucide-react";
+import { ArrowLeft, BookMarked, ChevronLeft, ChevronRight, Highlighter, List, Minus, Plus, Scan, Search, PanelRightOpen, SendHorizontal, Headphones, Trash2, X } from "lucide-react";
 import { deleteBookMark, listBookMarks, saveBookMark, saveBookProgress, type Book, type BookMark } from "./books";
 import { getPdfInfo, getPdfPage, isPdfPasswordError, releasePdf } from "./pdfEngine";
 import { readReflow, type ReflowDocument, type ReflowPage } from "./reflow";
 import { bookmarkPreview, excerpt, paintMarks, parsePlace, rangeAt, samePlace, scrollPlace, selectedText, visiblePlace, type Place } from "./locations";
 import { useWindowCloseSave } from "../lib/windowCloseSave";
 import { BookmarkRibbon } from "./BookmarkRibbon";
+import { SIDEKICK_OPEN } from "../sidekick/SidekickPane";
+import { setBookContext } from "../agent/liveContext";
 import { EditionSettings, usePrintEdition, type EditionPreferences } from "./printEdition";
 import { measureSpread, printedLeaf, turnToSpread } from "./printPagination";
 import { BookNavigation, type NavigationTab } from "./BookNavigation";
@@ -84,6 +86,12 @@ function ReaderSession({book,onClose}:{book:Book;onClose:()=>void}) {
   const searchButton=useRef<HTMLButtonElement>(null);
   const [zoom,setZoom]=useState(1);
   const [choice,setChoice]=useState<ReturnType<typeof selectedText>>(null);
+  // Highlights and selections go to the Sidekick of the note you have open in Notes.
+  const sendToSidekick=(quote:string)=>{
+    const text=quote.trim();if(!text)return;
+    const html="<p>"+text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+"</p>";
+    window.dispatchEvent(new CustomEvent(SIDEKICK_OPEN,{detail:{text,html,width:Math.round(Math.min(440,Math.max(240,text.length*2.2)))}}));
+  };
   const [color,setColor]=useState("amber");
   const [areaMode,setAreaMode]=useState(false);
   const [area,setArea]=useState<number[]|null>(null);
@@ -360,6 +368,7 @@ function ReaderSession({book,onClose}:{book:Book;onClose:()=>void}) {
       const saved=await saveBookMark(book.id,input);
       setMarks(old=>[...old.filter(m=>m.id!==saved.id),saved]);
       setRemovedMark(null);
+      if(kind==="highlight" && quote)sendToSidekick(quote);
       setFeedback(kind==="bookmark"?"Place saved in Bookmarks.":"Highlight saved.");setTools(null);setChoice(null);window.getSelection()?.removeAllRanges();
       if(kind==="bookmark"){
         if(where.section===sectionRef.current && viewport.current && Math.abs(viewportOffset()-originalTop)<=1){
@@ -404,6 +413,16 @@ function ReaderSession({book,onClose}:{book:Book;onClose:()=>void}) {
     setRequest(r=>({place:location,serial:r.serial+1,preserveProgress:true}));
     setZoom(z=>cap(Math.round((z+by)*10)/10,.7,2));
   };
+  // Tell the Sidekick's AI which page is open and what is selected on it.
+  const keptWords=useRef("");
+  useEffect(()=>{keptWords.current="";},[section]);
+  useEffect(()=>{if(choice)keptWords.current=choice.quote;},[choice]);
+  useEffect(()=>{
+    if(!currentPage){setBookContext(null);return;}
+    setBookContext({title:book.title,place:titles[section]||"",selection:choice?.quote||keptWords.current,
+      readText:()=>(article.current?.innerText||"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,40000)});
+  },[currentPage,choice,section,titles,book.title]);
+  useEffect(()=>()=>setBookContext(null),[]);
   const addHighlight=(passage?:Passage)=>{const range=passage ?? choice ?? (article.current && selectedText(article.current));if(range)void add("highlight",{...here(),start:range.start,end:range.end},range.quote);};
   const bookmarks=marks.filter(m=>m.kind==="bookmark");
   const highlights=marks.filter(m=>m.kind==="highlight");
@@ -526,6 +545,7 @@ function ReaderSession({book,onClose}:{book:Book;onClose:()=>void}) {
         {isPdf && <button type="button" data-testid="reader-pin-page" aria-label="Pin this page as a foldout" title="Pin this page as a foldout"
           disabled={!currentPage?.pdf} onClick={()=>foldout.pinPage()}><PanelRightOpen size={16}/></button>}
         <button type="button" data-testid="reader-highlight" disabled={!choice||markBusy||marksStatus!=="ready"} onMouseDown={e=>e.preventDefault()} onClick={()=>addHighlight()} title="Highlight selected text" aria-label="Highlight selected text"><Highlighter size={16}/></button>
+        <button type="button" data-testid="reader-send-sidekick" disabled={!choice} onMouseDown={e=>e.preventDefault()} onClick={()=>{if(choice){sendToSidekick(choice.quote);window.getSelection()?.removeAllRanges();}}} title="Send selected text to the Sidekick" aria-label="Send selection to the Sidekick"><SendHorizontal size={16}/></button>
         {isPdf && <button type="button" aria-pressed={areaMode} data-testid="reader-area" disabled={!currentPage||markBusy} onClick={()=>{setAreaMode(!areaMode);setArea(null);setFeedback(areaMode?"":"Drag across the page to highlight an area.");}} title="Highlight a page area" aria-label="Highlight a page area"><Scan size={16}/></button>}
         <button type="button" data-testid="reader-marks" aria-expanded={panel==="bookmarks"} aria-controls="reader-navigation" onClick={e=>openPanel("bookmarks",e.currentTarget)} title="View bookmarks" aria-label="Bookmarks"><BookMarked size={16}/><span>Bookmarks</span>{bookmarks.length>0&&<small className="reader-saved-count">{bookmarks.length}</small>}</button>
         {isEpub && <EditionSettings settings={edition.settings} onChange={changeEdition}/>}

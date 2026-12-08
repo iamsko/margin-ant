@@ -27,11 +27,6 @@
   --callout-quote-border: rgba(104, 100, 92, 0.26);
   --callout-quote-accent: #5f5b53;
 
-  /* Wiki-Link pill */
-  --wikilink-bg: rgba(47, 90, 110, 0.08);
-  --wikilink-bg-hover: rgba(47, 90, 110, 0.14);
-  --wikilink-border: rgba(47, 90, 110, 0.22);
-  --wikilink-ink: #254b5d;
 
   /* Styled Code Block */
   --codeblock-bg: #f6f4ee;
@@ -70,11 +65,6 @@
   --callout-quote-border: rgba(100, 116, 139, 0.24);
   --callout-quote-accent: #475569;
 
-  --wikilink-bg: rgba(51, 92, 103, 0.075);
-  --wikilink-bg-hover: rgba(51, 92, 103, 0.14);
-  --wikilink-border: rgba(51, 92, 103, 0.22);
-  --wikilink-ink: #274952;
-
   --codeblock-bg: #f8fafc;
   --codeblock-header-bg: #f1f5f9;
   --codeblock-border: #e2e8f0;
@@ -109,11 +99,6 @@
   --callout-quote-bg: rgba(160, 156, 148, 0.08);
   --callout-quote-border: rgba(160, 156, 148, 0.24);
   --callout-quote-accent: #b8b3aa;
-
-  --wikilink-bg: rgba(107, 163, 190, 0.13);
-  --wikilink-bg-hover: rgba(107, 163, 190, 0.22);
-  --wikilink-border: rgba(107, 163, 190, 0.3);
-  --wikilink-ink: #92c5de;
 
   /* Styled Code Block */
   --codeblock-bg: #1a1a18;
@@ -359,57 +344,6 @@ div[data-callout="quote"] {
 }
 
 /* ============================================================================
-   2. Inline Wiki-Link Pill (WikiLink.tsx + static HTML preview)
-   ============================================================================ */
-
-.folio-wikilink-pill,
-span[data-wiki-link]:not(.folio-wikilink-pill) {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  vertical-align: baseline;
-  margin: 0 1px;
-  padding: 1px 7px 1px 6px;
-  border-radius: 5px;
-  border: 1px solid var(--wikilink-border);
-  background: var(--wikilink-bg);
-  color: var(--wikilink-ink);
-  font-size: 0.91em;
-  font-weight: 500;
-  line-height: 1.45;
-  text-decoration: none;
-  cursor: pointer;
-  user-select: none;
-  transition: background-color 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    border-color 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    transform 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
-}
-
-.folio-wikilink-pill:hover,
-span[data-wiki-link]:not(.folio-wikilink-pill):hover {
-  background: var(--wikilink-bg-hover);
-  border-color: var(--accent);
-}
-
-.folio-wikilink-pill.is-selected {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.folio-wikilink-icon {
-  flex-shrink: 0;
-  opacity: 0.85;
-}
-
-.folio-wikilink-label {
-  max-width: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ============================================================================
    3. Styled Code Block (CodeBlockStyled.tsx)
    ============================================================================ */
 
@@ -542,7 +476,7 @@ span[data-wiki-link]:not(.folio-wikilink-pill):hover {
 }
 
 /* ============================================================================
-   4. Floating Slash Command Palette & [[Wiki-Link]] Autocomplete Popover
+   4. Floating Slash Command Palette
    ============================================================================ */
 
 .folio-floating-menu {
@@ -734,3 +668,4 @@ span[data-wiki-link]:not(.folio-wikilink-pill):hover {
     break-inside: avoid;
   }
 }
+

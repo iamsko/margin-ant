@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FilePlus2, FolderPlus, Workflow } from "lucide-react";
+import { FilePlus2, FolderPlus } from "lucide-react";
 import "./pane-create-menu.css";
 
 type Props = {
@@ -7,31 +7,28 @@ type Props = {
   folders: {id: string; name: string}[];
   canCreateFolder: boolean;
   onNote: (folderId: string) => void;
-  onGraph: (folderId: string) => void;
   onFolder: () => void;
 };
 type Anchor = { x: number; y: number; folderId: string | null; origin: HTMLElement | null };
 
-export function PaneCreateMenu({activeFolderId, folders, canCreateFolder, onNote, onFolder, onGraph}: Props) {
+export function PaneCreateMenu({activeFolderId, folders, canCreateFolder, onNote, onFolder}: Props) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     function open(event: MouseEvent) {
       const el = event.target;
       if (!(el instanceof Element) || event.defaultPrevented || el.closest("input,textarea,[contenteditable=true],.pane-create-menu")) return;
-      const context = event.type === "contextmenu";
-      if (context) event.preventDefault();
-      if (!el.closest(".folders-section,.notes-pane")) return;
-      if (!context && (event.button !== 0 || el.closest("button,a,select,[role=button],.folder-row,.note-card,.search-area"))) return;
+      event.preventDefault();
+      // Right-click only, and only inside the notes list.
+      if (!el.closest(".notes-pane")) return;
       const row = el.closest<HTMLElement>("[data-create-folder]");
       const rect = el.getBoundingClientRect();
-      const keyboard = context && !event.clientX && !event.clientY;
+      const keyboard = !event.clientX && !event.clientY;
       setAnchor({x: keyboard ? rect.left : event.clientX, y: keyboard ? rect.bottom : event.clientY,
         folderId: row?.dataset.createFolder || activeFolderId, origin: document.activeElement as HTMLElement | null});
     }
-    document.addEventListener("click", open);
     document.addEventListener("contextmenu", open);
-    return () => { document.removeEventListener("click", open); document.removeEventListener("contextmenu", open); };
+    return () => { document.removeEventListener("contextmenu", open); };
   }, [activeFolderId]);
   useLayoutEffect(() => {
     if (!anchor || !panel.current) return;
@@ -59,7 +56,6 @@ export function PaneCreateMenu({activeFolderId, folders, canCreateFolder, onNote
   }}>
     {folder && <small>{folder.name}</small>}
     <button role="menuitem" disabled={!folder} onClick={()=>{setAnchor(null);if(folder)onNote(folder.id);}}><FilePlus2 size={16}/>New note</button>
-    <button role="menuitem" disabled={!folder} onClick={()=>{setAnchor(null);if(folder)onGraph(folder.id);}}><Workflow size={16}/>New graph</button>
     <button role="menuitem" disabled={!canCreateFolder} onClick={()=>{setAnchor(null);onFolder();}}><FolderPlus size={16}/>New folder</button>
   </div>;
 }

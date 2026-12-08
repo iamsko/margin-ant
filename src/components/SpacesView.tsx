@@ -1,23 +1,30 @@
 import { useCoversPaused } from "../lib/coverMotion";
 import { SpacesGrid, type SpaceActions } from "./SpacesGrid";
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Plus, Search, Settings, X } from "lucide-react";
-import type { Folder, Space, SpaceStack, ThemeMode } from "../types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronDown, Plus, Search, Settings, X } from "lucide-react";
+import type { Folder, NoteSummary, SearchResult, Space, SpaceStack, ThemeMode } from "../types";
+import { searchNotes } from "../lib/api";
+import { ago, recentNotes, spaceFacts } from "../lib/spaceTile";
 import { DiaryRoom } from "../diary/DiaryRoom";
+import { CalendarRoom } from "../calendar/CalendarRoom";
+import { modOn } from "../mods/modStore";
+import { SkillTreeRoom } from "../mods/SkillTreeRoom";
+import { AgentRoom } from "../agent/AgentRoom";
+import { FocusRoom } from "../focus/FocusRoom";
 import { ReadingRoom } from "../reading/ReadingRoom";
-import { SecondBrainRoom } from "../second-brain/SecondBrainRoom";
 import { LibraryRoomSwitch, ROOM_ORDER, ROOM_PREFERENCE, type LibraryRoom } from "./LibraryRoomSwitch";
 import "../styles/spaces.css";
-import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SettingsPage, type RoomMod } from "./SettingsPage";
 
 interface SpacesViewProps extends SpaceActions {
   spaces: Space[];
   stacks: SpaceStack[];
   allFolders: Folder[];
+  allNotes: NoteSummary[];
   activeSpaceId: string | null;
   theme: ThemeMode;
+  onOpenNote: (noteId: string) => void;
   onSetTheme: (theme: ThemeMode) => void;
   onBackToNotes: () => void;
   onOpenVaultFolder: () => void;
@@ -26,43 +33,30 @@ interface SpacesViewProps extends SpaceActions {
 }
 
 const fold = (value: string) => value.normalize("NFC").toLocaleLowerCase();
-/** The search box appears once there are more squares than a glance can take in. */
-const SEARCH_FROM = 9;
+const ARCHIVE_OPEN = "marginant.spaces.archiveOpen";
 
 export function SpacesView(props: SpacesViewProps) {
   const { spaces, allFolders, activeSpaceId } = props;
   const coversPaused = useCoversPaused();
-  const [brainEnabled, setBrainEnabled] = useState<boolean | null>(null);
   const [extraRooms, setExtraRooms] = useState(() => {
     try {
       return {
         reading: localStorage.getItem("folio.reading-mod") === "on",
+        agent: localStorage.getItem("folio.agent-mod") !== "off",
         diary: localStorage.getItem("folio.diary-mod") === "on",
+        // The calendar is on unless it was turned off.
+        calendar: localStorage.getItem("folio.calendar-mod") !== "off",
+        focus: localStorage.getItem("folio.focus-mod") !== "off",
+        skills: modOn("skills"),
       };
     } catch {
-      return { reading: false, diary: false };
+      return { reading: false, agent: true, diary: false, calendar: true, focus: true, skills: true };
     }
   });
-  const enabledMods = { ...extraRooms, "second-brain": brainEnabled === true };
+  const enabledMods = extraRooms;
   const rooms = ROOM_ORDER.filter(id => id === "spaces" || enabledMods[id]);
   const [modBusy, setModBusy] = useState(false);
   const [modError, setModError] = useState("");
-
-  useEffect(() => {
-    let mounted = true;
-    async function load() {
-      try {
-        const enabled = isTauri()
-          ? await invoke<boolean>("get_brain_mod_enabled")
-          : localStorage.getItem("folio.brain-mod") === "on";
-        if (mounted) setBrainEnabled(enabled);
-      } catch (err) {
-        if (mounted) setModError(String(err));
-      }
-    }
-    void load();
-    return () => { mounted = false; };
-  }, []);
 
   async function toggleMod(id: RoomMod) {
     if (modBusy) return;
@@ -70,14 +64,8 @@ export function SpacesView(props: SpacesViewProps) {
     setModBusy(true);
     setModError("");
     try {
-      if (id === "second-brain") {
-        if (isTauri()) await invoke("set_brain_mod_enabled", { enabled });
-        else localStorage.setItem("folio.brain-mod", enabled ? "on" : "off");
-        setBrainEnabled(enabled);
-      } else {
-        localStorage.setItem("folio." + id + "-mod", enabled ? "on" : "off");
-        setExtraRooms(previous => ({ ...previous, [id]: enabled }));
-      }
+      localStorage.setItem("folio." + id + "-mod", enabled ? "on" : "off");
+      setExtraRooms(previous => ({ ...previous, [id]: enabled }));
       if (!enabled && requestedRoom === id) selectRoom("spaces");
     } catch (err) {
       setModError(String(err));
@@ -89,7 +77,7 @@ export function SpacesView(props: SpacesViewProps) {
   const [requestedRoom, setRoom] = useState<LibraryRoom>(() => {
     try {
       const stored = localStorage.getItem(ROOM_PREFERENCE);
-      if (stored === "diary" || stored === "reading" || stored === "second-brain") return stored;
+      if (ROOM_ORDER.includes(stored as LibraryRoom)) return stored as LibraryRoom;
       return "spaces";
     } catch {
       return "spaces";
@@ -100,7 +88,6 @@ export function SpacesView(props: SpacesViewProps) {
   const room = rooms.includes(requestedRoom) ? requestedRoom : "spaces";
 
   const [readerOpen, setReaderOpen] = useState(false);
-  const [brainOpen, setBrainOpen] = useState(false);
   const motion = useRef<ViewTransition | null>(null);
   const selectRoom = useCallback((next: LibraryRoom, direction = 1) => {
     function change() {
@@ -146,14 +133,43 @@ export function SpacesView(props: SpacesViewProps) {
     return () => window.removeEventListener("keydown", focusSearch, true);
   }, [room, settingsOpen]);
 
-  const searchable = spaces.length >= SEARCH_FROM;
-  const query = searchable ? fold(search.trim()) : "";
+  const query = fold(search.trim());
   const matches = query
     ? spaces.filter(space =>
         fold(space.name).includes(query) ||
         allFolders.some(folder => folder.space_id === space.id && fold(folder.name).includes(query))
       )
     : null;
+  const shown = spaces.filter(space => !space.archived);
+  const putAway = spaces.filter(space => space.archived);
+  const facts = useMemo(() => spaceFacts(props.allNotes), [props.allNotes]);
+  const recent = useMemo(() => recentNotes(props.allNotes, 3, new Set(putAway.map(space => space.id))), [props.allNotes, putAway]);
+  const [archiveOpen, setArchiveOpen] = useState(() => { try { return localStorage.getItem(ARCHIVE_OPEN) === "1"; } catch { return false; } });
+  const toggleArchive = () => setArchiveOpen(was => { try { localStorage.setItem(ARCHIVE_OPEN, was ? "0" : "1"); } catch { /* session only */ } return !was; });
+
+  // Notes whose titles or words match, found by the vault's own search.
+  const [hits, setHits] = useState<SearchResult[] | null>(null);
+  useEffect(() => {
+    const words = search.trim();
+    if (words.length < 2 || room !== "spaces") { setHits(null); return; }
+    let live = true;
+    const wait = window.setTimeout(() => {
+      searchNotes(words).then(found => { if (live) setHits(found.slice(0, 12)); }).catch(() => { if (live) setHits([]); });
+    }, 140);
+    return () => { live = false; window.clearTimeout(wait); };
+  }, [search, room]);
+
+  if (room === "agent") return <AgentRoom rooms={rooms} onNavigate={selectRoom} />;
+
+  if (room === "skills") return <SkillTreeRoom rooms={rooms} onNavigate={selectRoom} />;
+
+  if (room === "focus") {
+    return <FocusRoom rooms={rooms} onNavigate={selectRoom} />;
+  }
+
+  if (room === "calendar") {
+    return <CalendarRoom rooms={rooms} onNavigate={selectRoom} />;
+  }
 
   if (room === "diary") {
     return <DiaryRoom rooms={rooms} onNavigate={selectRoom} onExit={() => selectRoom("spaces")} />;
@@ -166,17 +182,16 @@ export function SpacesView(props: SpacesViewProps) {
       data-library-room={room}
       data-room={room}
       data-reader-open={room === "reading" && readerOpen}
-      data-brain-open={room === "second-brain" && brainOpen}
     >
       {settingsOpen && (
         <SettingsPage
           {...props}
           enabledMods={enabledMods}
-          modBusy={modBusy || (brainEnabled === null && !modError)}
+          modBusy={modBusy}
           modError={modError}
           onToggleMod={toggleMod}
           roomName={
-            room === "reading" ? "Reading Room" : room === "second-brain" ? "Second Brain" : "Spaces"
+            room === "reading" ? "Reading Room" : "Spaces"
           }
           onBack={() => {
             setSettingsOpen(false);
@@ -185,7 +200,7 @@ export function SpacesView(props: SpacesViewProps) {
         />
       )}
 
-      <header hidden={settingsOpen} className="library-bar">
+      <header hidden={settingsOpen || room === "spaces"} className="library-bar">
         <div className="library-bar-inner">
           {activeSpaceId && (
             <button
@@ -199,7 +214,7 @@ export function SpacesView(props: SpacesViewProps) {
           )}
           <div className="library-tools">
             <button
-              ref={settingsButton}
+              ref={room === "spaces" ? undefined : settingsButton}
               type="button"
               className="library-back"
               onClick={() => setSettingsOpen(true)}
@@ -218,17 +233,19 @@ export function SpacesView(props: SpacesViewProps) {
         <div className="library-frame">
           <header className="library-masthead">
             <LibraryRoomSwitch rooms={rooms} room={room} onSelect={selectRoom} onAddRooms={() => setSettingsOpen(true)} />
-            {room === "spaces" && searchable && (
+            {room === "spaces" && (
+              <div className="library-actions">
               <div className="library-filter">
                 <Search size={14} aria-hidden="true" />
                 <input
                   ref={searchRef}
                   type="search"
-                  aria-label="Search spaces and folders"
-                  placeholder="Find a space…"
+                  aria-label="Search spaces and notes"
+                  placeholder="Search"
                   data-testid="spaces-search"
                   value={search}
                   onChange={event => setSearch(event.target.value)}
+                  onKeyDown={event => { if (event.key === "Escape" && search) { event.preventDefault(); setSearch(""); } }}
                 />
                 {search && (
                   <button
@@ -243,6 +260,18 @@ export function SpacesView(props: SpacesViewProps) {
                   </button>
                 )}
               </div>
+              <button type="button" className="library-quiet" onClick={props.onOpenCreateSpace} data-testid="space-tile-new">
+                <Plus size={15} aria-hidden="true" /> New space
+              </button>
+              {activeSpaceId && (
+                <button type="button" className="library-quiet" onClick={props.onBackToNotes} data-testid="spaces-view-back-btn">
+                  <ArrowLeft size={15} aria-hidden="true" /> Notes
+                </button>
+              )}
+              <button ref={settingsButton} type="button" className="library-quiet is-icon" onClick={() => setSettingsOpen(true)} aria-label="Settings" title="Settings">
+                <Settings size={16} aria-hidden="true" />
+              </button>
+              </div>
             )}
           </header>
 
@@ -254,19 +283,48 @@ export function SpacesView(props: SpacesViewProps) {
                 inert={room !== "spaces"}
                 aria-hidden={room !== "spaces"}
               >
+                {!query && recent.length > 0 && (
+                  <section className="space-recent" aria-label="Recent notes">
+                    {recent.map(n => (
+                      <button key={n.id} type="button" onClick={() => props.onOpenNote(n.id)} data-testid={`recent-${n.id}`}>
+                        <b dir="auto">{n.title.trim() || "Untitled"}</b>
+                        <span dir="auto">{n.space_name} · {ago(n.updated_at)}</span>
+                      </button>
+                    ))}
+                  </section>
+                )}
                 <section aria-label="Your spaces">
-                  {spaces.length > 0 && (matches === null || matches.length > 0) ? (
+                  {query && hits && hits.length > 0 && (
+                    <div className="space-hits" aria-label="Notes">
+                      <h2>Notes</h2>
+                      <ul>
+                        {hits.map(hit => (
+                          <li key={hit.note_id}>
+                            <button type="button" onClick={() => props.onOpenNote(hit.note_id)}>
+                              <b dir="auto">{hit.title.trim() || "Untitled"}</b>
+                              <small dir="auto">{hit.space_name} · {hit.folder_name}</small>
+                              {hit.snippet && <span dir="auto">{hit.snippet.replace(/<\/?mark>/g, "")}</span>}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      {matches && matches.length > 0 && <h2>Spaces</h2>}
+                    </div>
+                  )}
+                  {(query ? matches!.length > 0 : shown.length > 0) ? (
                     <SpacesGrid
                       {...props}
+                      spaces={shown}
                       folders={allFolders}
                       matches={matches}
+                      facts={facts}
                       playing={!coversPaused}
                     />
-                  ) : query ? (
+                  ) : query ? (hits && hits.length > 0 ? null : (
                     <div className="library-empty" data-testid="spaces-no-matches">
                       <div className="library-empty-body">
-                        <h3>No matching spaces</h3>
-                        <p>No space or folder matched &ldquo;{search.trim()}&rdquo;.</p>
+                        <h3>Nothing found</h3>
+                        <p>No space, folder or note matched &ldquo;{search.trim()}&rdquo;.</p>
                         <button
                           type="button"
                           className="library-empty-reset"
@@ -279,7 +337,7 @@ export function SpacesView(props: SpacesViewProps) {
                         </button>
                       </div>
                     </div>
-                  ) : (
+                  )) : putAway.length > 0 ? null : (
                     <div className="library-empty is-blank-slate" data-testid="spaces-no-matches">
                       <div className="library-empty-body">
                         <h3>Begin your first space</h3>
@@ -299,6 +357,16 @@ export function SpacesView(props: SpacesViewProps) {
                     </div>
                   )}
                 </section>
+                {!query && putAway.length > 0 && (
+                  <section className="space-archive" aria-label="Archived spaces">
+                    <button type="button" className="space-archive-toggle" aria-expanded={archiveOpen} onClick={toggleArchive}>
+                      <ChevronDown size={15} aria-hidden="true" /> Archived <span>{putAway.length}</span>
+                    </button>
+                    {archiveOpen && (
+                      <SpacesGrid {...props} spaces={putAway} folders={allFolders} matches={null} facts={facts} archived playing={!coversPaused} />
+                    )}
+                  </section>
+                )}
               </div>
             )}
 
@@ -310,17 +378,6 @@ export function SpacesView(props: SpacesViewProps) {
                 aria-hidden={room !== "reading"}
               >
                 <ReadingRoom active={room === "reading"} onReaderOpenChange={setReaderOpen} />
-              </div>
-            )}
-
-            {brainEnabled && room === "second-brain" && (
-              <div
-                className="library-room-pane is-second-brain"
-                data-active={room === "second-brain"}
-                inert={room !== "second-brain"}
-                aria-hidden={room !== "second-brain"}
-              >
-                <SecondBrainRoom active={room === "second-brain"} onBrainOpenChange={setBrainOpen} />
               </div>
             )}
           </div>

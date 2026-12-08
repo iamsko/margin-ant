@@ -44,3 +44,11 @@
   height: 15px;
   flex-shrink: 0;
 }
+
+.popup-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.popup-menu-shortcut {
+  margin-left: 16px; padding: 0; border: 0; background: none;
+  font: 11.5px var(--font-sans); color: var(--ink-muted); letter-spacing: .02em;
+}
+.popup-menu-rule { height: 1px; margin: 5px 8px; background: var(--border-subtle); }
+.popup-menu button:disabled { opacity: .4; pointer-events: none; }
