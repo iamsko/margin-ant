@@ -408,10 +408,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     }, [performSave]);
     useDocumentSaveShortcut(saveNow, Boolean(note));
     useWindowCloseSave(async () => {
-      while (isDirtyRef.current || inFlightSave.current) {
+      // A few tries at most, so closing can never hang on a save that will not finish.
+      for (let tries = 0; tries < 5 && (isDirtyRef.current || inFlightSave.current); tries++) {
         if (!editor || !activeNoteIdRef.current) return false;
         await performSave();
       }
+      return !isDirtyRef.current;
     });
 
     const scheduleSave = useCallback(() => {

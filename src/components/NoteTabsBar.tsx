@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, PanelRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, List, PanelLeft, PanelRight, X } from "lucide-react";
 import type { OpenTab, Space } from "../types";
 import "../styles/note-bar.css";
 
@@ -18,6 +18,11 @@ interface NoteTabsBarProps {
   canGoForward: boolean;
   sidekickOpen: boolean;
   onToggleSidekick: () => void;
+  /** The folders rail and the notes list can each be closed, to leave only the note. */
+  railOpen: boolean;
+  listOpen: boolean;
+  onToggleRail: () => void;
+  onToggleList: () => void;
   onBack: () => void;
   onForward: () => void;
   onSelectTab: (tab: OpenTab) => void;
@@ -30,7 +35,7 @@ interface NoteTabsBarProps {
  * note (from any space), a colour for each tab, and the Sidekick.
  */
 export function NoteTabsBar({
-  tabs, spaces, activeSpaceId, activeNoteId, canGoBack, canGoForward, sidekickOpen, onToggleSidekick,
+  tabs, spaces, activeSpaceId, activeNoteId, canGoBack, canGoForward, sidekickOpen, onToggleSidekick, railOpen, listOpen, onToggleRail, onToggleList,
   onBack, onForward, onSelectTab, onCloseTab, onColorTab,
 }: NoteTabsBarProps) {
   const [palette, setPalette] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -55,6 +60,10 @@ export function NoteTabsBar({
 
   return (
     <div className="note-bar" data-testid="note-tabs-bar">
+      <div className="note-bar-panes" role="group" aria-label="Side panels">
+        <button type="button" aria-pressed={railOpen} onClick={onToggleRail} title={railOpen ? "Hide folders" : "Show folders"} aria-label="Folders" data-testid="toggle-rail"><PanelLeft size={15} /></button>
+        <button type="button" aria-pressed={listOpen} onClick={onToggleList} title={listOpen ? "Hide the notes list" : "Show the notes list"} aria-label="Notes list" data-testid="toggle-list"><List size={15} /></button>
+      </div>
       <div className="note-bar-nav">
         <button type="button" onClick={onBack} disabled={!canGoBack} title="Back (Alt+Left)" aria-label="Go back" data-testid="note-tab-back">
           <ArrowLeft size={15} />

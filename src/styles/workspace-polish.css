@@ -123,16 +123,8 @@
   background: transparent;
 }
 
-html[data-theme="dark"] .folder-count {
-  background: transparent;
-}
-
 .folder-row.is-active .folder-count {
   color: var(--accent);
-  background: transparent;
-}
-
-html[data-theme="dark"] .folder-row.is-active .folder-count {
   background: transparent;
 }
 
@@ -275,10 +267,6 @@ html[data-theme="dark"] .folder-row.is-active .folder-count {
 .note-card.is-active {
   background: var(--accent-tint);
   border-color: var(--accent-border);
-  box-shadow: none;
-}
-
-html[data-theme="dark"] .note-card.is-active {
   box-shadow: none;
 }
 
@@ -466,10 +454,6 @@ html[data-theme="dark"] .note-card.is-active {
   box-shadow: none;
 }
 
-html[data-theme="dark"] .space-card:hover {
-  box-shadow: none;
-}
-
 .space-card.is-active {
   border-color: var(--accent-border);
   box-shadow: none;
@@ -481,14 +465,6 @@ html[data-theme="dark"] .space-card:hover {
 }
 
 .space-card-cover-placeholder {
-  background: var(--accent-tint);
-}
-
-html[data-theme="light"] .space-card-cover-placeholder {
-  background: var(--accent-tint);
-}
-
-html[data-theme="dark"] .space-card-cover-placeholder {
   background: var(--accent-tint);
 }
 
@@ -505,10 +481,6 @@ html[data-theme="dark"] .space-card-cover-placeholder {
   color: var(--accent);
 }
 
-html[data-theme="dark"] .space-card-monogram {
-  color: var(--accent);
-}
-
 .space-card-active-pill {
   right: 12px;
   left: auto;
@@ -520,16 +492,6 @@ html[data-theme="dark"] .space-card-monogram {
   font-weight: 550;
   letter-spacing: 0;
   box-shadow: none;
-}
-
-html[data-theme="light"] .space-card-active-pill {
-  color: var(--accent);
-  background: var(--bg-surface);
-}
-
-html[data-theme="dark"] .space-card-active-pill {
-  color: var(--accent);
-  background: var(--bg-surface);
 }
 
 .space-card-actions {
@@ -726,7 +688,7 @@ html[data-theme="dark"] .space-card-active-pill {
   border: 1.5px solid var(--ink-secondary);
   border-radius: 3px;
   background: var(--bg-surface);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .link-preview-note-body ul[data-type="taskList"] li > label input[type="checkbox"]::before {
@@ -849,10 +811,7 @@ html[data-theme="dark"] .space-card-active-pill {
 .link-preview-note-body mark {
   border-radius: 3px;
   padding: 0.04em 0;
-}
-
-html[data-theme="dark"] .link-preview-note-body mark {
-  color: #1d1c19;
+  color: var(--highlight-ink);
 }
 
 /* ----------------------------------------------------------------------------
@@ -1004,17 +963,12 @@ dialog.folio-dialog {
   box-shadow: 0 0 0 3px var(--accent-tint);
 }
 
-/* Dark theme high-contrast text on bright accent pills/buttons */
-html[data-theme="dark"] .btn-primary,
-html[data-theme="dark"] .new-note-btn,
-html[data-theme="dark"] .tag-filter-chip.is-active,
-html[data-theme="dark"] .space-card-action-btn.is-primary:hover {
+/* High-contrast text on accent pills/buttons */
+.btn-primary,
+.new-note-btn,
+.tag-filter-chip.is-active,
+.space-card-action-btn.is-primary:hover {
   color: var(--on-accent);
-  font-weight: 600;
-}
-
-html[data-theme="dark"] .btn-danger {
-  color: #1a0d0d;
   font-weight: 600;
 }
 
@@ -1246,7 +1200,7 @@ dialog.command-palette-dialog {
 }
 
 dialog.folio-dialog::backdrop {
-  background: rgb(23 24 36 / 30%);
+  background: var(--bg-overlay);
   backdrop-filter: none;
 }
 

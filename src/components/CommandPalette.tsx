@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { THEMES } from "../lib/themes";
 import {
   Archive,
   Columns2,
@@ -174,39 +175,15 @@ export function CommandPalette({
         icon: "mode",
         run: () => onSetEditorMode("split"),
       },
-      {
-        id: "act-theme-warm",
-        group: "Actions",
-        title: "Theme: Warm Paper",
-        subtitle: theme === "warm" ? "Active" : undefined,
-        keywords: "theme warm paper editorial",
-        icon: "theme",
-        run: () => onSetTheme("warm"),
-      },
-      {
-        id: "act-theme-light",
-        group: "Actions",
-        title: "Theme: Crisp Light",
-        subtitle: theme === "light" ? "Active" : undefined,
-        keywords: "theme crisp light daylight white",
-        icon: "theme",
-        run: () => onSetTheme("light"),
-      },
-      {
-        id: "act-theme-dark",
-        group: "Actions",
-        title: "Theme: Quiet Dark",
-        subtitle: theme === "dark" ? "Active" : undefined,
-        keywords: "theme quiet dark night obsidian",
-        icon: "theme",
-        run: () => onSetTheme("dark"),
-      },
-      {
-        id: "act-theme-glass", group: "Actions", title: "Theme: Glass",
-        subtitle: theme === "glass" ? "Active" : undefined,
-        keywords: "transparent translucent frosted window", icon: "theme",
-        run: () => onSetTheme("glass"),
-      },
+      ...THEMES.map((t) => ({
+        id: `act-theme-${t.id}`,
+        group: "Actions" as const,
+        title: `Theme: ${t.name}`,
+        subtitle: theme === t.id ? "Active" : t.detail,
+        keywords: `theme ${t.name} ${t.scheme} ${t.detail}`.toLowerCase(),
+        icon: "theme" as const,
+        run: () => onSetTheme(t.id),
+      })),
       {
         id: "act-spaces",
         group: "Actions",
@@ -215,6 +192,15 @@ export function CommandPalette({
         keywords: "spaces gallery overview all spaces",
         icon: "space",
         run: onOpenSpacesGallery,
+      },
+      {
+        id: "act-board",
+        group: "Actions",
+        title: "Open Whiteboard",
+        subtitle: "Endless canvas · Ctrl Shift B",
+        keywords: "whiteboard board canvas draw sketch sticky notes infinite",
+        icon: "action",
+        run: () => window.dispatchEvent(new CustomEvent("marginant:board-open")),
       },
       {
         id: "act-vault-folder",

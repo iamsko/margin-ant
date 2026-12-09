@@ -1,4 +1,5 @@
 import { confirmRemoval } from "../components/HoldDelete";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Node, mergeAttributes, wrappingInputRule } from "@tiptap/core";
 import { Selection } from "@tiptap/pm/state";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@tiptap/react";
 import {
   AlertTriangle,
+  Check,
   Flag,
   Info,
   Lightbulb,
@@ -69,6 +71,20 @@ function CalloutBlockView({
   const activeMeta =
     CALLOUT_VARIANTS.find((v) => v.id === variant) ?? CALLOUT_VARIANTS[0];
   const ActiveIcon = activeMeta.Icon;
+  const [open, setOpen] = useState(false);
+  const gutter = useRef<HTMLDivElement>(null);
+
+  // The style menu closes when you click elsewhere or press Escape.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!gutter.current?.contains(e.target as Element)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", key); };
+  }, [open]);
+
+  const hold = (e: ReactMouseEvent) => { e.preventDefault(); e.stopPropagation(); };
 
   return (
     <NodeViewWrapper
@@ -76,73 +92,60 @@ function CalloutBlockView({
       data-callout-variant={variant}
       data-testid={`callout-block-${variant}`}
     >
-      <div
-        className="folio-callout-header"
-        contentEditable={false}
-        onMouseDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-      >
-        <div className="folio-callout-badge">
-          <span className="folio-callout-icon-wrap" aria-hidden="true">
-            <ActiveIcon size={14} strokeWidth={1.85} />
-          </span>
-          <span className="folio-callout-active-label">{activeMeta.label}</span>
-        </div>
+      <div className="folio-callout-gutter" ref={gutter} contentEditable={false} onMouseDown={hold}>
+        <button
+          type="button"
+          className="folio-callout-glyph"
+          onMouseDown={hold}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          title={`${activeMeta.label}. Click to change.`}
+          aria-label={`${activeMeta.label} callout. Change style`}
+        >
+          <ActiveIcon size={17} strokeWidth={1.7} aria-hidden="true" />
+        </button>
 
-        <div className="folio-callout-controls">
-          <div
-            className="folio-callout-switcher"
-            role="group"
-            aria-label="Callout variant"
-            data-testid="callout-variant-switcher"
-          >
+        {open ? (
+          <div className="folio-callout-menu" role="menu" aria-label="Callout style" data-testid="callout-variant-switcher">
             {CALLOUT_VARIANTS.map((item) => {
+              const ItemIcon = item.Icon;
               const isActive = item.id === variant;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  className={`folio-callout-pill${isActive ? " is-active" : ""}`}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    updateAttributes({ variant: item.id });
-                  }}
-                  aria-pressed={isActive}
-                  title={`Switch to ${item.label} callout`}
+                  role="menuitemradio"
+                  aria-checked={isActive}
+                  className={`folio-callout-option folio-callout-option--${item.id}${isActive ? " is-active" : ""}`}
+                  onMouseDown={hold}
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); updateAttributes({ variant: item.id }); setOpen(false); }}
                   data-testid={`callout-variant-${item.id}`}
                 >
-                  {item.label}
+                  <ItemIcon size={15} strokeWidth={1.7} aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {isActive ? <Check size={13} strokeWidth={2} aria-hidden="true" /> : null}
                 </button>
               );
             })}
+            <div className="folio-callout-sep" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              className="folio-callout-option is-danger"
+              onMouseDown={hold}
+              onClick={(e) => {
+                e.preventDefault(); e.stopPropagation();
+                setOpen(false);
+                void confirmRemoval("Delete callout?").then((ok) => { if (ok) deleteNode(); });
+              }}
+              data-testid="callout-delete-btn"
+            >
+              <Trash2 size={15} strokeWidth={1.7} aria-hidden="true" />
+              <span>Remove</span>
+            </button>
           </div>
-
-          <button
-            type="button"
-            className="folio-callout-delete"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              void confirmRemoval("Delete callout?").then(ok=>{if(ok)deleteNode();});
-            }}
-            title="Remove callout"
-            aria-label="Remove callout"
-            data-testid="callout-delete-btn"
-          >
-            <Trash2 size={13} strokeWidth={1.75} />
-          </button>
-        </div>
+        ) : null}
       </div>
 
       <NodeViewContent className="folio-callout-content" />
@@ -284,7 +287,7 @@ export const CalloutBlock = Node.create({
           raw instanceof HTMLElement ? raw : raw?.parentElement ?? null;
         return Boolean(
           el?.closest(
-            ".folio-callout-header, .folio-callout-switcher, .folio-callout-pill, .folio-callout-delete, .callout-header, .callout-variant-btn, .callout-delete-btn, button"
+            ".folio-callout-gutter, .folio-callout-menu, .folio-callout-glyph, button"
           )
         );
       },

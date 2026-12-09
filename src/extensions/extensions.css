@@ -1,121 +1,48 @@
 /* ============================================================================
    Folio Notes v3 — Rich Block Extensions & Floating Menus Stylesheet
-   Supports Warm Paper (:root / [data-theme="warm"]), Crisp Light ([data-theme="light"]),
-   and Quiet Dark ([data-theme="dark"]), plus clean @media print output.
+   Every colour comes from the global theme tokens (styles/themes.css), plus
+   clean @media print output.
    ============================================================================ */
 
-:root,
-[data-theme="warm"] {
-  /* Callout palette — Warm Paper */
-  --callout-note-bg: rgba(47, 90, 110, 0.055);
-  --callout-note-border: rgba(47, 90, 110, 0.24);
-  --callout-note-accent: #2f5a6e;
+:root {
+  /* Callout palette — derived from the status tokens */
+  --callout-note-bg: color-mix(in srgb, var(--info) 8%, transparent);
+  --callout-note-border: color-mix(in srgb, var(--info) 28%, transparent);
+  --callout-note-accent: var(--info);
 
-  --callout-tip-bg: rgba(43, 107, 79, 0.055);
-  --callout-tip-border: rgba(43, 107, 79, 0.24);
-  --callout-tip-accent: #2b6b4f;
+  --callout-tip-bg: color-mix(in srgb, var(--success) 8%, transparent);
+  --callout-tip-border: color-mix(in srgb, var(--success) 28%, transparent);
+  --callout-tip-accent: var(--success);
 
-  --callout-important-bg: rgba(88, 72, 148, 0.055);
-  --callout-important-border: rgba(88, 72, 148, 0.24);
-  --callout-important-accent: #554696;
+  --callout-important-bg: color-mix(in srgb, var(--accent) 8%, transparent);
+  --callout-important-border: color-mix(in srgb, var(--accent) 28%, transparent);
+  --callout-important-accent: var(--accent);
 
-  --callout-warning-bg: rgba(178, 106, 28, 0.065);
-  --callout-warning-border: rgba(178, 106, 28, 0.28);
-  --callout-warning-accent: #a66016;
+  --callout-warning-bg: color-mix(in srgb, var(--warning) 9%, transparent);
+  --callout-warning-border: color-mix(in srgb, var(--warning) 30%, transparent);
+  --callout-warning-accent: var(--warning);
 
-  --callout-quote-bg: rgba(104, 100, 92, 0.055);
-  --callout-quote-border: rgba(104, 100, 92, 0.26);
-  --callout-quote-accent: #5f5b53;
-
+  --callout-quote-bg: color-mix(in srgb, var(--ink-muted) 8%, transparent);
+  --callout-quote-border: color-mix(in srgb, var(--ink-muted) 28%, transparent);
+  --callout-quote-accent: var(--ink-secondary);
 
   /* Styled Code Block */
-  --codeblock-bg: #f6f4ee;
-  --codeblock-header-bg: #efece4;
-  --codeblock-border: #e3dfd5;
-  --codeblock-ink: #22201c;
-  --codeblock-muted: #6f6a60;
+  --codeblock-bg: var(--bg-code);
+  --codeblock-header-bg: var(--bg-table-head);
+  --codeblock-border: var(--border-hairline);
+  --codeblock-ink: var(--ink-primary);
+  --codeblock-muted: var(--ink-muted);
 
   /* Floating Command & Autocomplete Menus */
-  --floating-bg: #ffffff;
-  --floating-header-bg: #faf9f6;
-  --floating-border: #e2dfd7;
-  --floating-item-hover: #f2f0ea;
-  --floating-item-active: #eaf0f3;
-  --floating-kbd-bg: #f3f1eb;
+  --floating-bg: var(--bg-raised);
+  --floating-header-bg: var(--bg-table-head);
+  --floating-border: var(--border-hairline);
+  --floating-item-hover: var(--bg-hover);
+  --floating-item-active: var(--accent-tint);
+  --floating-kbd-bg: var(--bg-sunken);
+  --floating-shadow: var(--shadow-popover);
 }
 
-[data-theme="light"] {
-  --callout-note-bg: rgba(51, 92, 103, 0.05);
-  --callout-note-border: rgba(51, 92, 103, 0.22);
-  --callout-note-accent: #335c67;
-
-  --callout-tip-bg: rgba(21, 115, 79, 0.05);
-  --callout-tip-border: rgba(21, 115, 79, 0.22);
-  --callout-tip-accent: #187250;
-
-  --callout-important-bg: rgba(79, 70, 165, 0.05);
-  --callout-important-border: rgba(79, 70, 165, 0.22);
-  --callout-important-accent: #4c43a3;
-
-  --callout-warning-bg: rgba(180, 98, 18, 0.06);
-  --callout-warning-border: rgba(180, 98, 18, 0.25);
-  --callout-warning-accent: #a85b10;
-
-  --callout-quote-bg: rgba(100, 116, 139, 0.055);
-  --callout-quote-border: rgba(100, 116, 139, 0.24);
-  --callout-quote-accent: #475569;
-
-  --codeblock-bg: #f8fafc;
-  --codeblock-header-bg: #f1f5f9;
-  --codeblock-border: #e2e8f0;
-  --codeblock-ink: #1e293b;
-  --codeblock-muted: #64748b;
-
-  --floating-bg: #ffffff;
-  --floating-header-bg: #f8fafc;
-  --floating-border: #e2e8f0;
-  --floating-item-hover: #f1f5f9;
-  --floating-item-active: #e8f1f4;
-  --floating-kbd-bg: #f1f5f9;
-}
-
-[data-theme="dark"] {
-  --callout-note-bg: rgba(107, 163, 190, 0.085);
-  --callout-note-border: rgba(107, 163, 190, 0.26);
-  --callout-note-accent: #7cb4cf;
-
-  --callout-tip-bg: rgba(88, 178, 136, 0.085);
-  --callout-tip-border: rgba(88, 178, 136, 0.26);
-  --callout-tip-accent: #6ec49b;
-
-  --callout-important-bg: rgba(154, 140, 226, 0.09);
-  --callout-important-border: rgba(154, 140, 226, 0.28);
-  --callout-important-accent: #afa1ee;
-
-  --callout-warning-bg: rgba(226, 160, 78, 0.09);
-  --callout-warning-border: rgba(226, 160, 78, 0.28);
-  --callout-warning-accent: #e5ad63;
-
-  --callout-quote-bg: rgba(160, 156, 148, 0.08);
-  --callout-quote-border: rgba(160, 156, 148, 0.24);
-  --callout-quote-accent: #b8b3aa;
-
-  /* Styled Code Block */
-  --codeblock-bg: #1a1a18;
-  --codeblock-header-bg: #22211f;
-  --codeblock-border: #302f2b;
-  --codeblock-ink: #ece9e2;
-  --codeblock-muted: #a09c94;
-
-  /* Floating Command & Autocomplete Menus */
-  --floating-bg: #201f1d;
-  --floating-header-bg: #262522;
-  --floating-border: #34322e;
-  --floating-item-hover: #2b2a27;
-  --floating-item-active: rgba(107, 163, 190, 0.16);
-  --floating-kbd-bg: #2c2b28;
-  --floating-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.32);
-}
 
 /* ============================================================================
    1. Editorial Callout Block (CalloutBlock.tsx + static HTML preview)
@@ -123,224 +50,126 @@
 
 .folio-callout,
 div[data-callout]:not(.folio-callout) {
-  --cb-bg: var(--callout-note-bg);
-  --cb-border: var(--callout-note-border);
   --cb-accent: var(--callout-note-accent);
 
   position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 8px;
   box-sizing: border-box;
   max-width: 100%;
   min-width: 0;
-  margin: 16px 0;
-  padding: 12px 14px 12px 16px;
-  background: var(--cb-bg);
-  border: 1px solid var(--cb-border);
-  border-left: 3px solid var(--cb-accent);
-  border-radius: var(--radius-md, 6px);
-  container-type: inline-size;
-  transition: border-color 180ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    background-color 180ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
-}
-
-div[data-callout]:not(.folio-callout)::before {
-  content: attr(data-callout);
-  display: block;
-  margin-bottom: 6px;
-  color: var(--cb-accent);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  margin: 18px 0;
+  padding: 12px 18px 12px 10px;
+  background: color-mix(in srgb, var(--cb-accent) 8%, transparent);
+  border-radius: 14px;
+  transition: background-color 180ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 .folio-callout--tip,
-div[data-callout="tip"] {
-  --cb-bg: var(--callout-tip-bg);
-  --cb-border: var(--callout-tip-border);
-  --cb-accent: var(--callout-tip-accent);
-}
-
+div[data-callout="tip"] { --cb-accent: var(--callout-tip-accent); }
 .folio-callout--important,
-div[data-callout="important"] {
-  --cb-bg: var(--callout-important-bg);
-  --cb-border: var(--callout-important-border);
-  --cb-accent: var(--callout-important-accent);
-}
-
+div[data-callout="important"] { --cb-accent: var(--callout-important-accent); }
 .folio-callout--warning,
-div[data-callout="warning"] {
-  --cb-bg: var(--callout-warning-bg);
-  --cb-border: var(--callout-warning-border);
-  --cb-accent: var(--callout-warning-accent);
-}
-
+div[data-callout="warning"] { --cb-accent: var(--callout-warning-accent); }
 .folio-callout--quote,
-div[data-callout="quote"] {
-  --cb-bg: var(--callout-quote-bg);
-  --cb-border: var(--callout-quote-border);
-  --cb-accent: var(--callout-quote-accent);
-}
+div[data-callout="quote"] { --cb-accent: var(--callout-quote-accent); }
 
-.folio-callout.is-selected {
-  box-shadow: 0 0 0 2px var(--accent-tint, rgba(47, 90, 110, 0.16));
+/* Saved and exported callouts have no controls: a small dot stands where the icon would be. */
+div[data-callout]:not(.folio-callout)::before {
+  content: "";
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+  width: 8px;
+  height: 8px;
+  margin-top: 9px;
+  border-radius: 50%;
+  background: var(--cb-accent);
 }
+div[data-callout]:not(.folio-callout) > * { grid-column: 2; }
 
-.folio-callout-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-  min-width: 0;
-  max-width: 100%;
-  margin-bottom: 8px;
-  user-select: none;
-}
+.folio-callout.is-selected { box-shadow: 0 0 0 2px color-mix(in srgb, var(--cb-accent) 32%, transparent); }
 
-.folio-callout-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  color: var(--cb-accent);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-.folio-callout-icon-wrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--cb-accent);
-}
-
-.folio-callout-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-  margin-left: auto;
-}
-
-.folio-callout-switcher {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 2px;
-  border-radius: 5px;
-  background: transparent;
-  opacity: 0.78;
-  pointer-events: auto;
-  transition: opacity 160ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
-}
-
-.folio-callout:hover .folio-callout-switcher,
-.folio-callout:focus-within .folio-callout-switcher,
-.folio-callout.is-selected .folio-callout-switcher {
-  opacity: 1;
-}
-
-.folio-callout-pill {
-  appearance: none;
-  flex-shrink: 0;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ink-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  padding: 4px 7px;
-  border-radius: 4px;
-  white-space: nowrap;
-  transition: background-color 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    color 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    border-color 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
-}
-
-.folio-callout-pill:hover {
-  background: var(--bg-hover);
-  color: var(--ink-primary);
-}
-
-.folio-callout-pill.is-active {
-  background: var(--bg-surface);
-  border-color: var(--cb-border);
-  color: var(--cb-accent);
-  font-weight: 600;
-}
-
-.folio-callout-delete {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
+/* The icon is the whole header: it names the kind of callout and opens the menu to change it. */
+.folio-callout-gutter { position: relative; grid-column: 1; align-self: start; user-select: none; }
+.folio-callout-glyph {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: none;
-  border-radius: 4px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
-  color: var(--ink-muted);
-  opacity: 0.65;
-  pointer-events: auto;
-  transition: opacity 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    background-color 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    color 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+  color: var(--cb-accent);
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
+.folio-callout-glyph:hover,
+.folio-callout-glyph[aria-expanded="true"] { background: color-mix(in srgb, var(--cb-accent) 16%, transparent); }
+.folio-callout-glyph:active { transform: scale(0.94); }
+.folio-callout-glyph:focus-visible { outline: 2px solid color-mix(in srgb, var(--cb-accent) 55%, transparent); outline-offset: 1px; }
 
-.folio-callout:hover .folio-callout-delete,
-.folio-callout:focus-within .folio-callout-delete,
-.folio-callout.is-selected .folio-callout-delete {
-  opacity: 1;
+.folio-callout-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: -2px;
+  min-width: 176px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-popover), 0 0 0 1px var(--border-hairline);
+  transform-origin: top left;
+  animation: folio-callout-menu-in 140ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
+@keyframes folio-callout-menu-in { from { opacity: 0; transform: scale(0.97) translateY(-3px); } }
 
-.folio-callout-delete:hover {
-  background: var(--danger-tint);
-  color: var(--danger);
+.folio-callout-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
 }
+.folio-callout-option > span { flex: 1; }
+.folio-callout-option:hover { background: var(--bg-hover); }
+.folio-callout-option.is-active { font-weight: 600; }
+.folio-callout-option--note > svg:first-child { color: var(--callout-note-accent); }
+.folio-callout-option--tip > svg:first-child { color: var(--callout-tip-accent); }
+.folio-callout-option--important > svg:first-child { color: var(--callout-important-accent); }
+.folio-callout-option--warning > svg:first-child { color: var(--callout-warning-accent); }
+.folio-callout-option--quote > svg:first-child { color: var(--callout-quote-accent); }
+.folio-callout-option.is-danger { color: var(--danger); }
+.folio-callout-option.is-danger:hover { background: var(--danger-tint); }
+.folio-callout-sep { height: 1px; margin: 4px 6px; background: var(--border-subtle); }
 
-@container (max-width: 460px) {
-  .folio-callout-header {
-    gap: 5px 6px;
-  }
-
-  .folio-callout-controls {
-    width: 100%;
-    margin-left: 0;
-    justify-content: space-between;
-  }
-
-  .folio-callout-pill {
-    font-size: 10.5px;
-    padding: 3px 5.5px;
-  }
-
-  .folio-callout-delete {
-    width: 22px;
-    height: 22px;
-  }
-}
-
+.folio-callout-content,
+div[data-callout]:not(.folio-callout) { line-height: 1.6; }
+.folio-callout-content { grid-column: 2; min-width: 0; padding-top: 3px; }
 .folio-callout-content > :first-child,
-div[data-callout]:not(.folio-callout) > :first-child {
-  margin-top: 0;
-}
-
+div[data-callout]:not(.folio-callout) > :first-child { margin-top: 0; }
 .folio-callout-content > :last-child,
-div[data-callout]:not(.folio-callout) > :last-child {
-  margin-bottom: 0;
-}
+div[data-callout]:not(.folio-callout) > :last-child { margin-bottom: 0; }
 
+/* A quote is set like a pull quote: no tint, a larger serif voice. */
+.folio-callout--quote,
+div[data-callout="quote"] { background: transparent; }
 .folio-callout--quote .folio-callout-content,
-div[data-callout="quote"] {
+div[data-callout="quote"] > * {
+  font-family: Georgia, "Times New Roman", serif;
   font-style: italic;
+  font-size: 1.12em;
+  line-height: 1.55;
 }
 
 /* ============================================================================
@@ -487,7 +316,7 @@ div[data-callout="quote"] {
   background: var(--floating-bg);
   border: 1px solid var(--floating-border);
   border-radius: var(--radius-lg, 10px);
-  box-shadow: var(--floating-shadow, var(--shadow-popover, 0 10px 28px rgba(0, 0, 0, 0.14)));
+  box-shadow: var(--floating-shadow);
   overflow: hidden;
   animation: folioMenuEnter 150ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
@@ -655,8 +484,7 @@ div[data-callout="quote"] {
    ============================================================================ */
 
 @media print {
-  .folio-callout-switcher,
-  .folio-callout-delete,
+  .folio-callout-menu,
   .folio-code-copy-btn,
   .folio-code-select-chevron,
   .folio-floating-menu {

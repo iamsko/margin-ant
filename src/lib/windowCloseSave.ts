@@ -10,9 +10,11 @@ let closing = false;
 
 async function flushEditors(retry = false) {
   let saved = true;
+  const patience = new Promise<false>(resolve => window.setTimeout(() => resolve(false), 10_000));
   for (const save of editors) {
     try {
-      if (await save(retry) === false) saved = false;
+      // Waiting for ever would leave the window stuck open; after ten seconds say it was not saved.
+      if (await Promise.race([save(retry), patience]) === false) saved = false;
     } catch {
       saved = false;
     }

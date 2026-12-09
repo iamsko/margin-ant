@@ -171,6 +171,19 @@ export function openSpot(s: Skill, parent: Step | null): Point {
   }
   return snap({ x, y: y0 + CENTRE.h });
 }
+/** A skill built from what the helper sends: each step lists the steps it needs. The first need is what it grows from, the rest become lines. */
+export function skillFromAi(name: string, nodes: { id: string; label: string; needs?: string[] }[], makeId: () => string): Skill {
+  const ids = new Map(nodes.map(n => [n.id, makeId()]));
+  const sk = emptySkill(makeId(), name.trim() || "New skill");
+  const links: [string, string][] = [];
+  const steps: Step[] = nodes.map(n => {
+    const needs = (n.needs ?? []).filter(i => ids.has(i) && i !== n.id);
+    for (const extra of needs.slice(1)) links.push([ids.get(extra)!, ids.get(n.id)!]);
+    return { id: ids.get(n.id)!, title: n.label.trim(), parent: needs.length ? ids.get(needs[0])! : null, done: false, note: "", x: 0, y: 0, icon: "", color: null };
+  });
+  return tidy({ ...sk, steps, links });
+}
+
 /** Adds an outline, each step in a free spot. */
 export function addOutline(s: Skill, text: string, parent: string | null, makeId: () => string): Skill {
   const fresh = stepsFromOutline(text, parent, makeId);

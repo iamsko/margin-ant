@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import "./styles/themes.css";
 import "./styles/app.css";
 import App from "./App";
 import "./styles/workspace-polish.css";

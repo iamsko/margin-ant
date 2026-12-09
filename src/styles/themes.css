@@ -1,0 +1,306 @@
+/* The five themes. One file owns every colour role; nothing else in the app should hold a colour of its own.
+
+   <html data-theme="linen|studio|dusk|graphite|obsidian" data-scheme="light|dark">
+   data-scheme says whether the page is light or dark, for the few rules that differ by scheme only.
+   Every role below is defined in every theme, so a component can use any of them anywhere.
+
+   Roles
+   --bg-canvas       the page behind everything
+   --bg-surface      paper: the editor, cards, panels that sit on the canvas
+   --bg-list         list columns (notes list)
+   --bg-sidebar      the side rail
+   --bg-raised       things floating above the page: menus, popovers, dialogs, tooltips
+   --bg-sunken       wells: inputs, search fields, tracks, empty slots
+   --bg-hover        a row or button under the pointer
+   --bg-active-list  the selected row
+   --bg-code / --bg-table-head / --bg-card-footer   small fills
+   --bg-overlay      the scrim behind a dialog
+   --border-subtle / --border-hairline / --border-strong   faint, normal, firm lines
+   --ink-primary / --ink-secondary / --ink-muted / --ink-faint   text, strongest to weakest (faint is for placeholders and disabled)
+   --accent / --accent-hover / --accent-tint / --accent-border / --on-accent   the one brand colour, its wash, its line, text on it
+   --danger / --danger-hover / --danger-tint, --success / --success-tint, --warning / --warning-tint, --info / --info-tint
+   --highlight       marker pen behind text, with --highlight-ink on it
+   --selection       text selection
+   --shadow-card / --shadow-popover / --shadow-dialog
+   --scrollbar-thumb / --scrollbar-track / --focus-ring
+*/
+
+:root {
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "Consolas", "Courier New", monospace;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 12px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --scrollbar-track: transparent;
+  --icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'></polyline></svg>");
+}
+
+/* ---------- Linen: the comfortable one. Warm paper, soft contrast, no glare. ---------- */
+:root,
+html[data-theme="linen"] {
+  color-scheme: light;
+  --bg-canvas: #f3eee3;
+  --bg-surface: #faf6ee;
+  --bg-list: #efe9dc;
+  --bg-sidebar: #e8e1d2;
+  --bg-raised: #fcf9f3;
+  --bg-sunken: #ebe5d7;
+  --bg-hover: #e2dac8;
+  --bg-active-list: #dde7de;
+  --bg-code: #ece6d8;
+  --bg-table-head: #efe9dc;
+  --bg-card-footer: #f1ebdf;
+  --bg-overlay: rgba(46, 38, 24, 0.38);
+
+  --border-subtle: #e4dccb;
+  --border-hairline: #d6ccb7;
+  --border-strong: #ada083;
+
+  --ink-primary: #2b2620;
+  --ink-secondary: #574e41;
+  --ink-muted: #72685a;
+  --ink-faint: #9a8f7c;
+
+  --accent: #3d6a5c;
+  --accent-hover: #2f5548;
+  --accent-tint: #dfeae2;
+  --accent-border: #b3cabc;
+  --on-accent: #fbf8f1;
+
+  --danger: #a8392f;
+  --danger-hover: #8a2d25;
+  --danger-tint: #f4e0db;
+  --success: #3b7a4d;
+  --success-tint: #dcebdd;
+  --warning: #96660e;
+  --warning-tint: #f3e5c6;
+  --info: #346b9f;
+  --info-tint: #dce8f2;
+
+  --highlight: #f3df9a;
+  --highlight-ink: #2b2620;
+  --selection: #c8dccf;
+
+  --shadow-card: 0 1px 2px rgba(60, 46, 20, 0.08), 0 1px 1px rgba(60, 46, 20, 0.04);
+  --shadow-popover: 0 8px 24px rgba(60, 46, 20, 0.14), 0 1px 3px rgba(60, 46, 20, 0.08);
+  --shadow-dialog: 0 18px 48px rgba(60, 46, 20, 0.22), 0 2px 6px rgba(60, 46, 20, 0.1);
+
+  --scrollbar-thumb: #b0a48c;
+  --focus-ring: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* ---------- Studio: the clean one. White, neutral, one blue. ---------- */
+html[data-theme="studio"] {
+  color-scheme: light;
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-list: #fafafa;
+  --bg-sidebar: #f4f4f3;
+  --bg-raised: #ffffff;
+  --bg-sunken: #f2f2f1;
+  --bg-hover: #ebebea;
+  --bg-active-list: #e8eefc;
+  --bg-code: #f3f3f2;
+  --bg-table-head: #f7f7f6;
+  --bg-card-footer: #fafafa;
+  --bg-overlay: rgba(20, 20, 24, 0.4);
+
+  --border-subtle: #eeeeec;
+  --border-hairline: #e1e1df;
+  --border-strong: #b8b8b4;
+
+  --ink-primary: #18181a;
+  --ink-secondary: #47474b;
+  --ink-muted: #66666b;
+  --ink-faint: #9a9a9f;
+
+  --accent: #2456d4;
+  --accent-hover: #1a43ad;
+  --accent-tint: #e8eefc;
+  --accent-border: #bccdf3;
+  --on-accent: #ffffff;
+
+  --danger: #c0332b;
+  --danger-hover: #9d2821;
+  --danger-tint: #fbe9e7;
+  --success: #1f7a45;
+  --success-tint: #e1f3e8;
+  --warning: #9a6200;
+  --warning-tint: #fbefd2;
+  --info: #2456d4;
+  --info-tint: #e8eefc;
+
+  --highlight: #fbe58a;
+  --highlight-ink: #18181a;
+  --selection: #c9d9f8;
+
+  --shadow-card: 0 1px 2px rgba(20, 20, 30, 0.07), 0 0 0 1px rgba(20, 20, 30, 0.03);
+  --shadow-popover: 0 8px 24px rgba(20, 20, 30, 0.12), 0 1px 3px rgba(20, 20, 30, 0.08);
+  --shadow-dialog: 0 18px 48px rgba(20, 20, 30, 0.2), 0 2px 6px rgba(20, 20, 30, 0.1);
+
+  --scrollbar-thumb: #b4b4b8;
+  --focus-ring: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* ---------- Graphite: the quiet dark one. Neutral charcoal, soft type. ---------- */
+html[data-theme="graphite"] {
+  color-scheme: dark;
+  --bg-canvas: #191a1c;
+  --bg-surface: #202225;
+  --bg-list: #1c1d1f;
+  --bg-sidebar: #151617;
+  --bg-raised: #272a2e;
+  --bg-sunken: #141516;
+  --bg-hover: #2d3034;
+  --bg-active-list: #2a2f3a;
+  --bg-code: #26282c;
+  --bg-table-head: #232528;
+  --bg-card-footer: #1e2023;
+  --bg-overlay: rgba(0, 0, 0, 0.58);
+
+  --border-subtle: #2b2d31;
+  --border-hairline: #36383d;
+  --border-strong: #4d5057;
+
+  --ink-primary: #ececee;
+  --ink-secondary: #babcc2;
+  --ink-muted: #9a9da5;
+  --ink-faint: #6d707a;
+
+  --accent: #8aadf3;
+  --accent-hover: #a7c2f7;
+  --accent-tint: #243049;
+  --accent-border: #3d5280;
+  --on-accent: #0f1626;
+
+  --danger: #f08a82;
+  --danger-hover: #f5a39d;
+  --danger-tint: rgba(240, 138, 130, 0.14);
+  --success: #7fcb98;
+  --success-tint: rgba(127, 203, 152, 0.14);
+  --warning: #e5b457;
+  --warning-tint: rgba(229, 180, 87, 0.15);
+  --info: #86b4ee;
+  --info-tint: rgba(134, 180, 238, 0.14);
+
+  --highlight: rgba(229, 180, 87, 0.34);
+  --highlight-ink: #f6efe0;
+  --selection: #34456b;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.5), 0 1px 4px rgba(0, 0, 0, 0.35);
+  --shadow-dialog: 0 22px 56px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.4);
+
+  --scrollbar-thumb: #5a5d66;
+  --focus-ring: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+/* ---------- Obsidian: the very dark one. True black, thin lines, one cool light. ---------- */
+html[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg-canvas: #050506;
+  --bg-surface: #0c0c0e;
+  --bg-list: #08080a;
+  --bg-sidebar: #000000;
+  --bg-raised: #151519;
+  --bg-sunken: #000000;
+  --bg-hover: #1a1a1f;
+  --bg-active-list: #16221f;
+  --bg-code: #111114;
+  --bg-table-head: #0f0f12;
+  --bg-card-footer: #0a0a0c;
+  --bg-overlay: rgba(0, 0, 0, 0.72);
+
+  --border-subtle: #17171b;
+  --border-hairline: #222227;
+  --border-strong: #3a3a42;
+
+  --ink-primary: #f1f1f3;
+  --ink-secondary: #b5b5be;
+  --ink-muted: #8f8f9a;
+  --ink-faint: #5e5e69;
+
+  --accent: #6fe0cb;
+  --accent-hover: #96ead9;
+  --accent-tint: #0e2723;
+  --accent-border: #1f5249;
+  --on-accent: #02110e;
+
+  --danger: #f2837c;
+  --danger-hover: #f7a09a;
+  --danger-tint: rgba(242, 131, 124, 0.14);
+  --success: #6fe0a0;
+  --success-tint: rgba(111, 224, 160, 0.13);
+  --warning: #ecbc5a;
+  --warning-tint: rgba(236, 188, 90, 0.14);
+  --info: #7fb6f2;
+  --info-tint: rgba(127, 182, 242, 0.13);
+
+  --highlight: rgba(236, 188, 90, 0.32);
+  --highlight-ink: #f6efe0;
+  --selection: #1d4a42;
+
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-popover: 0 12px 34px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
+
+  --scrollbar-thumb: #3a3a43;
+  --focus-ring: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* ---------- Dusk: the fashionable one. Aubergine ink with a rose-gold light. ---------- */
+html[data-theme="dusk"] {
+  color-scheme: dark;
+  --bg-canvas: #1c1722;
+  --bg-surface: #251e2d;
+  --bg-list: #201a27;
+  --bg-sidebar: #16111b;
+  --bg-raised: #2e2638;
+  --bg-sunken: #17121c;
+  --bg-hover: #352b40;
+  --bg-active-list: #3a2d47;
+  --bg-code: #2a2233;
+  --bg-table-head: #281f30;
+  --bg-card-footer: #221b29;
+  --bg-overlay: rgba(10, 6, 16, 0.64);
+
+  --border-subtle: #30283a;
+  --border-hairline: #3d3349;
+  --border-strong: #5a4b6e;
+
+  --ink-primary: #f4eef8;
+  --ink-secondary: #cdc1d9;
+  --ink-muted: #a899b9;
+  --ink-faint: #7a6b8c;
+
+  --accent: #f1b69c;
+  --accent-hover: #f7cbb8;
+  --accent-tint: #43303b;
+  --accent-border: #70505a;
+  --on-accent: #2a1713;
+
+  --danger: #f28b8b;
+  --danger-hover: #f6a6a6;
+  --danger-tint: rgba(242, 139, 139, 0.15);
+  --success: #8ad3a4;
+  --success-tint: rgba(138, 211, 164, 0.14);
+  --warning: #eec06a;
+  --warning-tint: rgba(238, 192, 106, 0.15);
+  --info: #9bbcf2;
+  --info-tint: rgba(155, 188, 242, 0.14);
+
+  --highlight: rgba(241, 182, 156, 0.3);
+  --highlight-ink: #f8eee8;
+  --selection: #54405f;
+
+  --shadow-card: 0 1px 2px rgba(8, 4, 14, 0.4);
+  --shadow-popover: 0 10px 30px rgba(8, 4, 14, 0.55), 0 1px 4px rgba(8, 4, 14, 0.4);
+  --shadow-dialog: 0 22px 56px rgba(8, 4, 14, 0.68), 0 2px 8px rgba(8, 4, 14, 0.45);
+
+  --scrollbar-thumb: #62537a;
+  --focus-ring: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+html { caret-color: var(--accent); accent-color: var(--accent); }
+::selection { background: var(--selection); color: var(--ink-primary); }

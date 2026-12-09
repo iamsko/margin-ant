@@ -1,0 +1,18 @@
+/* Settings > Appearance: one card per theme, each a small picture of the app in that theme. */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; max-width: 760px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.theme-card { position: relative; display: grid; gap: 3px; padding: 10px 10px 12px; border: 1px solid var(--border-hairline); border-radius: 10px; background: var(--bg-surface); color: var(--ink-primary); cursor: pointer; transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms var(--ease-out); }
+.theme-card:hover { border-color: var(--border-strong); }
+.theme-card:active { transform: scale(0.985); }
+.theme-card[data-on] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme-card input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.theme-card:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.theme-card strong { margin-top: 8px; font-size: 14px; font-weight: 600; }
+.theme-card small { color: var(--ink-muted); font-size: 12px; line-height: 1.4; }
+.theme-preview { display: flex; height: 92px; overflow: hidden; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.28); }
+.theme-preview i { display: block; font-style: normal; }
+.tp-rail { flex: 0 0 22%; background: var(--tp-rail); }
+.tp-paper { flex: 1; display: grid; align-content: center; gap: 6px; padding: 0 12px; background: var(--tp-paper); }
+.tp-paper b { display: block; height: 5px; border-radius: 3px; background: var(--tp-ink); opacity: 0.78; }
+.tp-paper b:nth-child(1) { width: 62%; height: 7px; opacity: 0.95; }
+.tp-paper b:nth-child(3) { width: 80%; opacity: 0.45; }
+.tp-paper em { display: block; width: 26px; height: 8px; border-radius: 4px; background: var(--tp-accent); }

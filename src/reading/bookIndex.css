@@ -4,10 +4,10 @@
   --index-quiet: var(--reader-muted);
   --index-line: color-mix(in srgb, var(--reader-rule) 78%, var(--index-sheet));
   --index-wash: color-mix(in srgb, var(--reader-accent) 5%, var(--index-sheet));
-  --index-head: #343330;
-  --index-head-ink: #fff9ee;
-  --index-head-quiet: #ded8ca;
-  --index-ribbon: #944a43;
+  --index-head: var(--bg-sidebar);
+  --index-head-ink: var(--ink-primary);
+  --index-head-quiet: var(--ink-secondary);
+  --index-ribbon: var(--accent);
   --index-amber: #cc982f;
   --index-mint: #4b896c;
   --index-rose: #b66d83;
@@ -23,16 +23,7 @@
   font: 400 14px/1.45 var(--font-sans);
 }
 
-[data-theme="light"] .book-index {
-  --index-head: #34383a;
-  --index-head-ink: #fff;
-  --index-head-quiet: #d8dcda;
-}
-[data-theme="dark"] .book-index {
-  --index-head: #1d1f20;
-  --index-head-ink: #f8f1e6;
-  --index-head-quiet: #c1bbb0;
-  --index-ribbon: #e6a295;
+[data-scheme="dark"] .book-index {
   --index-amber: #dab256;
   --index-mint: #88b69b;
   --index-rose: #d492a6;
@@ -64,7 +55,7 @@
   width: 41px;
   height: 61px;
   gap: 4px;
-  box-shadow: 0 1px 1px #0003, 1px 3px 7px #0003;
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--ink-primary) 20%, transparent), 1px 3px 7px color-mix(in srgb, var(--ink-primary) 20%, transparent);
 }
 .book-index-cover .shelf-cover-letter { font-size: 24px; }
 .book-index-cover .shelf-cover-rule { width: 13px; }
@@ -91,7 +82,7 @@
   color: var(--index-head-quiet);
 }
 .book-index-close svg { width: 15px; height: 15px; }
-.book-index .book-index-close:hover { color: var(--index-head-ink); background: #ffffff13; }
+.book-index .book-index-close:hover { color: var(--index-head-ink); background: color-mix(in srgb, var(--index-head-ink) 8%, transparent); }
 .book-index .book-index-close:focus-visible { outline-color: var(--index-head-ink); }
 .book-index .reader-side-tabs {
   display: flex;
@@ -343,7 +334,7 @@ svg.book-index-entry-symbol { width: 13px; height: 15px; }
     inset-block: 0;
     inset-inline-start: 0;
     width: min(388px, calc(100% - 24px));
-    box-shadow: 6px 0 22px rgb(25 23 20 / 15%);
+    box-shadow: var(--shadow-popover);
   }
   .book-index-header { padding-block: 16px; gap: 12px; }
   .book-index .book-index-remove { height: 36px; }

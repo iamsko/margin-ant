@@ -1,6 +1,6 @@
 /* The Skill Tree: graphite plates joined by silver, on the room's own black. The surface is painted by
    skillScene; this sets the words on it and the few controls around it. */
-.mod-room[data-library-room="skills"] { --panel: #121214; --ink-2: var(--soft); --ink-3: var(--faint); --gilt: var(--ink); --sans: var(--font-sans, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif); --ground: #000; }
+.mod-room[data-library-room="skills"] { --panel: var(--bg-raised); --ink-2: var(--soft); --ink-3: var(--faint); --gilt: var(--ink); --sans: var(--font-sans, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif); --ground: var(--bg-canvas); }
 .mod-bleed { position: absolute; inset: 0; z-index: 0; }
 .skt, .skt-stage, .skt-paint { position: absolute; inset: 0; overflow: hidden; }
 .skt-paint { width: 100%; height: 100%; background: var(--ground); }
@@ -12,7 +12,7 @@
 .skt-node, .skt-core { cursor: pointer; }
 .skt-plate { fill: transparent; }
 
-/* Words on the plates */
+/* Words on the plates. The plates are dark metal on every page, so their words stay light. */
 .skt-words text { font-size: 14px; font-weight: 500; fill: rgba(243, 243, 241, .74); transition: fill 420ms ease; }
 .skt-words[data-small] text { font-size: 13px; }
 .skt-node[data-head] text { font-size: 15.5px; font-weight: 600; }
@@ -24,15 +24,15 @@
 
 /* Adding a step */
 .skt-grow { opacity: 0; cursor: crosshair; transition: opacity 120ms ease; }
-.skt-grow rect { fill: #1e1e21; }
+.skt-grow rect { fill: var(--bg-raised); }
 .skt-grow path { fill: none; stroke: var(--gilt); stroke-width: 1.75; stroke-linecap: round; }
 .skt-grow .skt-hit { fill: transparent; }
-.skt-grow:hover rect:not(.skt-hit) { fill: #2e2e32; }
+.skt-grow:hover rect:not(.skt-hit) { fill: var(--bg-hover); }
 .skt-node:hover > .skt-grow, .skt-node[data-selected] > .skt-grow, .skt-core:hover > .skt-grow, .skt-core[data-selected] > .skt-grow, .skt-core[data-empty] > .skt-grow { opacity: 1; }
 .skt-canvas[data-mode] .skt-grow { opacity: 0 !important; }
 .skt-ghost { pointer-events: none; }
-.skt-ghost path { fill: none; stroke: #8a8a8c; stroke-width: 3; stroke-linecap: round; opacity: .7; }
-.skt-ghost rect { fill: #17171a; stroke: #8a8a8c; stroke-width: 1.25; }
+.skt-ghost path { fill: none; stroke: var(--ink-muted); stroke-width: 3; stroke-linecap: round; opacity: .7; }
+.skt-ghost rect { fill: var(--bg-sunken); stroke: var(--ink-muted); stroke-width: 1.25; }
 
 .skt-canvas[data-intro] .skt-words { animation: skt-fade 500ms ease calc(120ms + min(var(--n), 5) * 110ms) backwards; }
 @keyframes skt-fade { from { opacity: 0; } }
@@ -40,9 +40,9 @@
 /* Without the painted surface */
 .skt-stage[data-flat] .skt-plate { fill: #1c1c1f; }
 .skt-stage[data-flat] .skt-node[data-state="done"] .skt-plate { fill: var(--tint); }
-.skt-stage[data-flat] :is([data-selected], [data-over]) > .skt-plate { stroke: #f3f3f1; }
-.skt-line { fill: none; stroke: #2b2b2e; stroke-width: 4; pointer-events: none; }
-.skt-line[data-lit] { stroke: #8a8a8c; }
+.skt-stage[data-flat] :is([data-selected], [data-over]) > .skt-plate { stroke: var(--ink-primary); }
+.skt-line { fill: none; stroke: var(--border-hairline); stroke-width: 4; pointer-events: none; }
+.skt-line[data-lit] { stroke: var(--ink-muted); }
 
 /* The skills, along the top */
 .mod-room[data-library-room="skills"] .mod-right { min-width: 0; }
@@ -52,59 +52,59 @@
 .skt-tab-open { max-width: 200px; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
 .skt-tab[data-on] .skt-tab-open, .skt-tab-open:hover, .skt-tab-new:hover, .skt-tab-new[aria-pressed="true"] { color: var(--ink); }
 .skt-tab[data-on] .skt-tab-open { font-weight: 600 !important; }
-.skt-tab:hover { background: rgba(255, 255, 255, .06); }
+.skt-tab:hover { background: var(--bg-hover); }
 .skt-tab-x { position: absolute; right: 3px; top: 5px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--faint) !important; opacity: 0; transition: opacity 120ms ease, background-color 120ms ease; }
 .skt-tab:hover .skt-tab-x, .skt-tab[data-on] .skt-tab-x, .skt-tab-x:focus-visible { opacity: 1; }
-.skt-tab-x:hover { background: rgba(255, 255, 255, .12); color: var(--ink) !important; }
+.skt-tab-x:hover { background: var(--bg-hover); color: var(--ink) !important; }
 .mod-room .skt-tab-name { flex: none; height: 34px; padding: 0 11px; border-radius: 8px; font-size: 14px; }
 @media (hover: none) { .skt-tab-x { opacity: 1; } }
 
 /* Around the page */
 .skt-hint { position: absolute; left: 50%; bottom: 12%; margin: 0; transform: translateX(-50%); color: var(--ink-2); font: 400 16px/1.4 var(--sans); text-align: center; pointer-events: none; }
 .skt-tools { position: absolute; left: clamp(12px, 1.6vw, 28px); bottom: 18px; display: flex; gap: 2px; }
-.skt-tools { background: #121214; border-radius: 8px; padding: 3px; }
+.skt-tools { background: var(--bg-raised); border-radius: 8px; padding: 3px; }
 .skt-tools button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--ink-3); transition: color 140ms ease, background-color 140ms ease; }
-.skt-tools button:hover { background: #1c1c1f; color: var(--ink); }
+.skt-tools button:hover { background: var(--bg-hover); color: var(--ink); }
 .skt-tools svg, .skt-close svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
 
 .mod-room[data-library-room="skills"]:has(.skt-panel) .mod-toast { left: calc(50% - 160px); }
 .skt-panel { position: absolute; right: clamp(14px, 1.6vw, 28px); top: 74px; z-index: 2; width: 300px; max-height: calc(100% - 100px); box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 22px; overflow-y: auto; scrollbar-width: none;
-  border-radius: 10px; background: var(--panel); box-shadow: 0 24px 60px rgba(0, 0, 0, .55); animation: skt-open 220ms cubic-bezier(.23, 1, .32, 1); }
+  border-radius: 10px; background: var(--panel); box-shadow: var(--shadow-dialog); animation: skt-open 220ms cubic-bezier(.23, 1, .32, 1); }
 @keyframes skt-open { from { opacity: 0; transform: translateX(10px); } }
-.skt-panel .skt-input { width: 100%; border-radius: 9px; background: rgba(255, 255, 255, .06); color: var(--ink); font: 400 14px/1.5 var(--sans); }
-.skt-panel .skt-input:focus-visible { outline: 1px solid rgba(255, 255, 255, .4); }
+.skt-panel .skt-input { width: 100%; border-radius: 9px; background: var(--bg-sunken); color: var(--ink); font: 400 14px/1.5 var(--sans); }
+.skt-panel .skt-input:focus-visible { outline: 1px solid var(--focus-ring); }
 .skt-panel .skt-title { width: 100%; height: 32px; padding: 0; border-radius: 0; background: transparent; color: var(--ink); font: 400 21px/1.2 var(--sans); }
-.skt-panel .skt-title:focus-visible { outline: 0; box-shadow: 0 1px 0 rgba(255, 255, 255, .4); }
+.skt-panel .skt-title:focus-visible { outline: 0; box-shadow: 0 1px 0 var(--focus-ring); }
 .skt-panel-top { padding-right: 28px; }
 .skt-sub { margin: 2px 0 0; color: var(--ink-2); font: 400 14px/1.35 var(--sans); }
 .skt-close { position: absolute; right: 14px; top: 22px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--ink-3) !important; }
 .skt-close:hover { color: var(--ink) !important; }
-.skt-wide { display: block; flex: none; width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .08); color: var(--ink); font: 400 15px/1 var(--sans) !important; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color 180ms ease, color 180ms ease; }
-.skt-wide:hover { background: rgba(255, 255, 255, .13); }
+.skt-wide { display: block; flex: none; width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--bg-sunken); color: var(--ink); font: 400 15px/1 var(--sans) !important; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color 180ms ease, color 180ms ease; }
+.skt-wide:hover { background: var(--bg-hover); }
 .skt-wide[aria-pressed="true"] { background: var(--k); color: #fff !important; }
 .skt-row { display: flex; flex-direction: column; gap: 9px; }
 .skt-row > small { color: var(--ink-2); font: 400 13px/1 var(--sans); }
 .skt-tints { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .skt-tints button { height: 30px; padding: 0; border: 0; border-radius: 3px; }
-.skt-tints button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px #f3f3f1; }
+.skt-tints button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--ink-primary); }
 .skt-actions { display: flex; gap: 18px; }
 .skt-actions button { height: 28px; padding: 0; border: 0; background: transparent; color: var(--ink-2); font: 400 14px/1 var(--sans) !important; }
 .skt-actions button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-.skt-actions .is-danger { margin-left: auto; color: #ff9b8f !important; }
+.skt-actions .is-danger { margin-left: auto; color: var(--danger) !important; }
 .skt-log li { display: flex; align-items: center; gap: 10px; min-height: 30px; font: 400 14px/1.3 var(--sans); }
 .skt-log time { flex: none; min-width: 54px; color: var(--ink-2); }
 .skt-log span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Naming a skill */
-.skt-new { position: absolute; inset: 0; z-index: 3; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 20px; box-sizing: border-box; }
+.skt-new { position: absolute; inset: 0; z-index: 3; background: var(--bg-canvas); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 20px; box-sizing: border-box; }
 .skt-new label { color: var(--ink-2); font: 400 17px/1.4 var(--sans); text-align: center; }
 .skt-new .skt-new-input { width: min(460px, 100%); height: 64px; padding: 0; border-radius: 0; background: transparent; color: var(--ink); caret-color: var(--gilt); font: 600 40px/1.2 var(--sans); letter-spacing: -.01em; text-align: center; }
-.skt-new .skt-new-input::placeholder { color: #3c3c40; }
+.skt-new .skt-new-input::placeholder { color: var(--ink-faint); }
 .skt-new .skt-new-input:focus-visible { outline: 0; }
 .skt-new .skt-wide { width: 150px; margin-top: 6px; }
 .skt-new .skt-wide:disabled { visibility: hidden; }
-.skt-wide.is-main { background: #f3f3f1; color: #111 !important; }
-.skt-wide.is-main:hover { background: #fff; }
+.skt-wide.is-main { background: var(--ink-primary); color: var(--bg-canvas) !important; }
+.skt-wide.is-main:hover { background: var(--ink-secondary); }
 
 .mod-room[data-library-room="skills"] .mod-top { pointer-events: none; }
 .mod-room[data-library-room="skills"] .mod-top > * { pointer-events: auto; }
@@ -115,4 +115,11 @@
 }
 @media (prefers-reduced-motion: reduce) { .skt *, .skt-new * { animation: none !important; transition: none !important; } }
 /* With many skills the names scroll; adding one stays in reach. */
-.skt-tab-new { position: sticky; right: 0; flex: none; background: #000 !important; }
+.skt-tab-new { position: sticky; right: 0; flex: none; background: var(--bg-canvas) !important; }
+
+/* Ask AI: the same helper as the Sidekick, laid over the left of the tree. */
+.skt-ask { display: inline-flex; align-items: center; gap: 6px; }
+.skt-ai { position: absolute; left: clamp(12px, 1.6vw, 28px); top: 74px; bottom: 64px; z-index: 3; width: min(400px, calc(100% - 24px)); box-sizing: border-box; display: flex; flex-direction: column; padding: 14px 12px 10px; border-radius: 10px; background: var(--panel); box-shadow: var(--shadow-dialog); animation: skt-open 220ms cubic-bezier(.23, 1, .32, 1); }
+.skt-ai > .skt-close { top: 10px; right: 10px; z-index: 1; }
+.skt-ai > :not(.skt-close) { flex: 1; min-height: 0; }
+.skt-ai :is(button, textarea, input):focus-visible { outline: none; }

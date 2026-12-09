@@ -6,6 +6,19 @@
     <title>Margin Ant</title>
     <link rel="icon" type="image/png" href="/margin-ant-icon.png" />
     <link rel="stylesheet" href="/fonts/anton/anton.css" />
+    <script>
+      // Wear the saved theme before the first paint, so the app never flashes the wrong colours.
+      (function () {
+        var dark = { dusk: 1, graphite: 1, obsidian: 1 }, ok = { linen: 1, studio: 1, dusk: 1, graphite: 1, obsidian: 1 };
+        var old = { warm: "linen", sage: "linen", rose: "linen", light: "studio", sky: "studio", dark: "graphite", glass: "graphite", midnight: "obsidian", ember: "dusk" };
+        var id = "linen";
+        try { var v = (localStorage.getItem("marginant.theme") || "").toLowerCase(); id = ok[v] ? v : old[v] || "linen"; } catch (e) {}
+        var r = document.documentElement;
+        r.setAttribute("data-theme", id);
+        r.setAttribute("data-scheme", dark[id] ? "dark" : "light");
+        r.style.colorScheme = dark[id] ? "dark" : "light";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

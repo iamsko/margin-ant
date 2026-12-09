@@ -1,5 +1,8 @@
 // The Sidekick's "Ask" tab: talk to your Anthropic or OpenAI model while it sees the open note, the book page you are on,
 // your selection and, if you allow it, every note you have. It can edit the note, make notes, quiz you, and point you to things.
+import { makeTreeBoard } from "../board/tree";
+import { addSkillTree } from "../mods/skillsAi";
+import { BOARD_OPEN } from "../board/BoardHost";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUp, Eye, EyeOff, Settings as Gear, Square, Trash2, X } from "lucide-react";
 import {
@@ -78,12 +81,14 @@ function Prose({ text, onPoint }: { text: string; onPoint: (kind: "note" | "book
   return <div className="ask-prose folio-prose" onClick={click} onKeyDown={click}><div className="ProseMirror" dangerouslySetInnerHTML={{ __html: html }} /></div>;
 }
 
-export function AskPane({ noteId, noteTitle, getMarkdown, setMarkdown, allNotes, folders, onOpenNote, onOpenBook, onCreateNote, onAction }: {
+export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, allNotes, folders, onOpenNote, onOpenBook, onCreateNote, onAction }: {
   noteId: string; noteTitle: string;
   getMarkdown: () => string | null;
   setMarkdown: (md: string) => void;
   allNotes: NoteSummary[];
-  folders: { name: string; space: string }[];
+  /** Opens one of the app's rooms, for the page the helper has just filled. */
+  onRoom?: (room: string) => void;
+  folders: { name: string; space: string; current?: boolean }[];
   onOpenNote: (id: string) => void;
   onOpenBook: (id: string) => void;
   onCreateNote: (title: string, md: string) => Promise<void>;
@@ -153,7 +158,7 @@ export function AskPane({ noteId, noteTitle, getMarkdown, setMarkdown, allNotes,
     setBusy(true);
     const library = everything ? await gather(text) : null;
     const system = buildContext(settings.settings[sel.provider].system, {
-      note: { title: noteTitle, markdown: getMarkdown() ?? "", selection: selected },
+      note: noteId ? { title: noteTitle, markdown: getMarkdown() ?? "", selection: selected } : null,
       book: bookNow ? { title: bookNow.title, place: bookNow.place, text: bookNow.readText(), selection: bookNow.selection } : null,
       library,
       templates: getTemplates().map(t => ({ name: t.name, md: t.md })),
@@ -208,6 +213,7 @@ export function AskPane({ noteId, noteTitle, getMarkdown, setMarkdown, allNotes,
   async function act(line: number, k: number, a: Action) {
     const key = `${line}:${k}`;
     try {
+      if (a.do.startsWith("folder.") && !everything) throw new Error("Switch on All notes to let me change folders.");
       const find = (name: string) => {
         const hit = getTemplates().find(t => t.name.trim().toLowerCase() === name.trim().toLowerCase());
         if (!hit) throw new Error(`There is no template called “${name}”.`);
@@ -228,6 +234,12 @@ export function AskPane({ noteId, noteTitle, getMarkdown, setMarkdown, allNotes,
         if (md === null) throw new Error("No note is open.");
         const done = applyEdit(md, { find: "", replace: t.md.replace(/\s+$/, "") });
         if (done.ok) setMarkdown(done.md);
+      } else if (a.do === "skill.tree") {
+        await addSkillTree(a.name, a.nodes);
+        onRoom?.("skills");
+      } else if (a.do === "board.tree") {
+        const id = await makeTreeBoard(a.title, a.nodes);
+        window.dispatchEvent(new CustomEvent(BOARD_OPEN, { detail: { id } }));
       } else if (a.do === "board.add") {
         const html = `<p>${esc(a.text).replace(/\n/g, "<br>")}</p>`;
         // Same message the note's right-click menu sends to put words on the board (see SIDEKICK_OPEN).

@@ -31,7 +31,7 @@
 .foldout-sheet.is-zoomed:active { cursor:grabbing; }
 .foldout-sheet.is-selecting { touch-action:none; cursor:crosshair; }
 .foldout-sheet img { position:absolute; margin:0; max-width:none; max-height:none; pointer-events:none; user-select:none; }
-.foldout-selection { position:absolute; pointer-events:none; outline:2px solid #fff; box-shadow:0 0 0 9999px #18202377, inset 0 0 0 1px #26352e; }
+.foldout-selection { position:absolute; pointer-events:none; outline:2px solid var(--accent); box-shadow:0 0 0 9999px var(--bg-overlay), inset 0 0 0 1px var(--border-strong); }
 .foldout-tools { padding:5px 9px; border-block-start:1px solid var(--reader-rule); }
 .foldout-tools output { min-width:36px; text-align:center; color:var(--reader-muted); font:500 11px/1 var(--font-sans,sans-serif); }
 .foldout-tools .foldout-region { margin-inline-start:auto; }

@@ -7,7 +7,7 @@
   opacity: 0;
 }
 .shelf-cover[data-has-art] .shelf-cover-image { opacity: 1; }
-.shelf-cover[data-has-art] { background: var(--shelf-art-paper, #ece9e2); }
+.shelf-cover[data-has-art] { background: var(--shelf-art-paper, var(--bg-sunken)); }
 .shelf-cover[data-has-art]::before,
 .shelf-cover[data-has-art] .shelf-cover-letter,
 .shelf-cover[data-has-art] .shelf-cover-rule { visibility: hidden; }

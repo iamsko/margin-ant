@@ -7,7 +7,15 @@ import {
   type AgentSettings, type Effort, type Provider, type ProviderSettings, type Turn,
 } from "./agentModel";
 import { getAgentSettings, saveAgentSettings } from "./settingsStore";
+import { AskPane } from "../sidekick/AskPane";
+import type { NoteSummary } from "../types";
 import "./agent.css";
+
+/** What the Agent page needs from the app to do real work: read notes, make them, and run actions. */
+export type AiBridge = {
+  allNotes: NoteSummary[]; folders: { name: string; space: string; current?: boolean }[];
+  onOpenNote: (id: string) => void; onCreateNote: (title: string, md: string) => Promise<void>; onAction: (a: never) => Promise<void>;
+};
 
 const CHAT_KEY = "marginant.agent.chat.v1";
 
@@ -24,7 +32,7 @@ const EFFORTS: { value: Effort; label: string }[] = [
   { value: "off", label: "Off" }, { value: "low", label: "Low" }, { value: "medium", label: "Medium" }, { value: "high", label: "High" },
 ];
 
-export function AgentRoom(props: RoomProps) {
+export function AgentRoom(props: RoomProps & { ai?: AiBridge }) {
   const [settings, setSettings] = useState<AgentSettings>(getAgentSettings);
   const [lines, setLines] = useState<Line[]>(loadChat);
   const [view, setView] = useState<"chat" | "settings">(() => (settings.keys.anthropic || settings.keys.openai ? "chat" : "settings"));
@@ -84,6 +92,14 @@ export function AgentRoom(props: RoomProps) {
     <ModShell room="agent" {...props} flush={async () => { stop.current?.abort(); return true; }} error="" toast={null} loading={false} bleed right={gear}>
       {view === "settings" ? (
         <SettingsView settings={settings} onSave={save} onDone={() => setView("chat")} />
+      ) : props.ai ? (
+        // With the app behind it, this page is the same helper as the Sidekick: it can make notes, templates, folders and skill trees.
+        <section className="agent-chat agent-ask">
+          <AskPane noteId="" noteTitle="" getMarkdown={() => null} setMarkdown={() => undefined}
+            allNotes={props.ai.allNotes} folders={props.ai.folders} onOpenNote={props.ai.onOpenNote} onOpenBook={() => undefined}
+            onCreateNote={props.ai.onCreateNote} onAction={props.ai.onAction as never}
+            onRoom={room => props.onNavigate(room as never, 1)} />
+        </section>
       ) : (
         <section className="agent-chat">
           <div className="agent-scroll">

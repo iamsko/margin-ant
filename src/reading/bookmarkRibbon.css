@@ -36,8 +36,8 @@
   display: block;
   width: 20px;
   height: var(--ribbon-height);
-  color: #fff6e9;
-  background: linear-gradient(90deg, #983e43, #b54c51 15%, #b04a50 74%, #9d4049);
+  color: var(--on-accent);
+  background: linear-gradient(90deg, var(--accent-hover), var(--accent) 15%, var(--accent) 74%, var(--accent-hover));
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 6px), 0 100%);
   transition: height 220ms cubic-bezier(.22,.8,.27,1);
   pointer-events: none;

@@ -2,7 +2,7 @@
    so its paper, title and action button move together when someone repositions a note. */
 .notes-pane.note-index {
   --index-ink: var(--ink-primary);
-  --index-accent: color-mix(in srgb, var(--ink-primary) 68%, #52788a);
+  --index-accent: color-mix(in srgb, var(--ink-primary) 68%, var(--info));
   --index-selection: color-mix(in srgb, var(--index-accent) 9%, var(--bg-list));
   --index-hover: color-mix(in srgb, var(--ink-primary) 4%, var(--bg-list));
   --index-rule: color-mix(in srgb, var(--ink-primary) 12%, transparent);

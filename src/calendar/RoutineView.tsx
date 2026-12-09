@@ -488,7 +488,7 @@ function WeekStrip({ routine, day, today, onPick }: { routine: Routine; day: num
             <i>
               {routine.blocks.map(b => d < b.day0 || d > b.day1 || b.end <= routine.from || b.start >= routine.to ? null : (
                 <u key={b.id} style={{ top: `${Math.max(0, b.start - routine.from) / span * 100}%`, height: `${(Math.min(b.end, routine.to) - Math.max(b.start, routine.from)) / span * 100}%`,
-                  background: `color-mix(in oklab, ${color.get(b.category) ?? "#999"} 60%, #0c0c0e)` }} />
+                  background: `color-mix(in oklab, ${color.get(b.category) ?? "#999"} 60%, var(--bg-surface))` }} />
               ))}
             </i>
           </button>

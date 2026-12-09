@@ -154,6 +154,7 @@ pub fn run() {
             let backups_dir = data_dir.join("backups");
             let _ = std::fs::create_dir_all(&backups_dir);
 
+            let auto_store = data_dir.join("store");
             let (auto_db, auto_media, auto_vault, auto_backups) = (
                 db_path.clone(),
                 media_dir.clone(),
@@ -173,6 +174,8 @@ pub fn run() {
                             &auto_vault,
                             &auto_backups,
                         );
+                        // Settings and templates are kept with the daily backup too.
+                        appdata::copy_store(&auto_store, &auto_backups.join("store"));
                         std::thread::sleep(std::time::Duration::from_secs(6 * 60 * 60));
                     }
                 });

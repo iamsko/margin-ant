@@ -52,15 +52,9 @@
   overflow-y: auto;
   border: 1px solid var(--app-select-rule, var(--library-rule, var(--border-hairline)));
   border-radius: 8px;
-  background: var(--app-select-bg, var(--library-surface, var(--bg-surface)));
+  background: var(--app-select-bg, var(--bg-raised));
   color: var(--app-select-ink, var(--library-ink, var(--ink-primary)));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
-  /* Glass is see-through; its menus stay solid enough to read. */
-  backdrop-filter: blur(14px);
-}
-
-html[data-theme="glass"] .app-select-list {
-  --app-select-bg: rgba(249, 252, 252, 0.97);
+  box-shadow: var(--shadow-popover);
 }
 
 .app-select-group {
@@ -113,8 +107,8 @@ html[data-theme="glass"] .app-select-list {
 }
 
 .gc-canvas .app-select-list {
-  --app-select-bg: var(--gc-panel);
-  --app-select-ink: var(--gc-ink);
+  --app-select-bg: var(--gc-panel, var(--bg-raised));
+  --app-select-ink: var(--gc-ink, var(--ink-primary));
 }
 
 .book-reader .app-select-list {

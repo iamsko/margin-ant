@@ -1,122 +1,6 @@
 @import "../extensions/extensions.css";
 
-:root,
-html[data-theme="warm"] {
-  --bg-canvas: #fcfbf9;
-  --bg-surface: #ffffff;
-  --bg-list: #faf9f7;
-  --bg-sidebar: #f3f2ef;
-  --bg-hover: #e9e8e6;
-  --bg-active-list: #efedf4;
-  --bg-code: #f1f0ed;
-  --bg-table-head: #f6f5f2;
-  --bg-card-footer: #f9f8f6;
-
-  --border-hairline: #dfddd9;
-  --border-subtle: #eae8e3;
-  --border-strong: #bcb9b5;
-
-  --ink-primary: #272631;
-  --ink-secondary: #53525c;
-  --ink-muted: #6a6872;
-
-  --accent: #535498;
-  --accent-hover: #43447c;
-  --accent-tint: #eeeef8;
-  --accent-border: #cecee6;
-
-  --danger: #a63a3a;
-  --danger-hover: #8a2e2e;
-  --danger-tint: #fbf1f1;
-
-  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "Cascadia Code", "Consolas", "Courier New", monospace;
-
-  --radius-sm: 5px;
-  --radius-md: 7px;
-  --radius-lg: 12px;
-
-  --shadow-popover: 0 8px 24px rgba(29, 28, 25, 0.09), 0 1px 3px rgba(29, 28, 25, 0.06);
-  --shadow-dialog: 0 18px 48px rgba(29, 28, 25, 0.16), 0 2px 6px rgba(29, 28, 25, 0.08);
-
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-
-  /* Custom checkbox SVG mask */
-  --icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'></polyline></svg>");
-
-  /* Scrollbar variables (>= 3:1 contrast thumb vs track) */
-  --scrollbar-thumb: #9b999e;
-  --scrollbar-track: transparent;
-  --on-accent: #ffffff;
-  --focus-ring: color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
-html[data-theme="light"] {
-  --bg-canvas: #ffffff;
-  --bg-surface: #ffffff;
-  --bg-list: #fafafb;
-  --bg-sidebar: #f4f5f7;
-  --bg-hover: #ebedf2;
-  --bg-active-list: #eeeff6;
-  --bg-code: #f0f1f5;
-  --bg-table-head: #f6f7f8;
-  --bg-card-footer: #fafafb;
-
-  --border-hairline: #dee0e6;
-  --border-subtle: #ebecf0;
-  --border-strong: #bbbec9;
-
-  --ink-primary: #252631;
-  --ink-secondary: #505360;
-  --ink-muted: #676a78;
-
-  --accent: #505499;
-  --accent-hover: #41457d;
-  --accent-tint: #edeff9;
-  --accent-border: #ccd0e8;
-
-  --danger: #b91c1c;
-  --danger-hover: #991b1b;
-  --danger-tint: #fef2f2;
-
-  --scrollbar-thumb: #9699a5;
-}
-
-html[data-theme="dark"] {
-  color-scheme: dark;
-  --bg-canvas: #1b1c21;
-  --bg-surface: #22242b;
-  --bg-list: #1e2026;
-  --bg-sidebar: #17181d;
-  --bg-hover: #2c2e38;
-  --bg-active-list: #2a2c39;
-  --bg-code: #272931;
-  --bg-table-head: #23252c;
-  --bg-card-footer: #202228;
-
-  --border-hairline: #373943;
-  --border-subtle: #2d2f38;
-  --border-strong: #505461;
-
-  --ink-primary: #f0f0f5;
-  --ink-secondary: #c1c2cf;
-  --ink-muted: #a4a6b6;
-
-  --accent: #b5b8fb;
-  --accent-hover: #caccff;
-  --accent-tint: #2d2f47;
-  --accent-border: #4e5174;
-
-  --danger: #e06c6c;
-  --danger-hover: #eb8484;
-  --danger-tint: rgba(224, 108, 108, 0.14);
-
-  --shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.3);
-  --shadow-dialog: 0 22px 56px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
-
-  --scrollbar-thumb: #646877;
-  --on-accent: #1c1d2b;
-}
+/* Colours live in themes.css. */
 
 *,
 *::before,
@@ -341,7 +225,7 @@ html.is-resizing-panes * {
   width: 100%;
   aspect-ratio: 16 / 7;
   overflow: hidden;
-  background: #e6e2d8;
+  background: var(--bg-sunken);
   border-bottom: 1px solid var(--border-hairline);
 }
 
@@ -362,7 +246,7 @@ html.is-resizing-panes * {
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(29, 28, 25, 0.62);
+  background: color-mix(in srgb, #000 62%, transparent);
   color: #ffffff;
   font-size: 11px;
   font-weight: 500;
@@ -376,7 +260,7 @@ html.is-resizing-panes * {
 }
 
 .space-cover-overlay-btn:hover {
-  background: rgba(29, 28, 25, 0.82);
+  background: color-mix(in srgb, #000 82%, transparent);
 }
 
 .space-switcher-trigger {
@@ -649,7 +533,7 @@ html.is-resizing-panes * {
 }
 
 .row-action-btn:hover {
-  background: rgba(29, 28, 25, 0.08);
+  background: var(--bg-hover);
   color: var(--ink-primary);
 }
 
@@ -755,7 +639,7 @@ html.is-resizing-panes * {
 .search-scope-btn.is-active {
   background: var(--bg-surface);
   color: var(--ink-primary);
-  box-shadow: 0 1px 2px rgba(29, 28, 25, 0.06);
+  box-shadow: var(--shadow-card);
 }
 
 .notes-list-header {
@@ -783,7 +667,7 @@ html.is-resizing-panes * {
   gap: 5px;
   padding: 5px 10px;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius-md);
   font-size: 12.5px;
@@ -825,7 +709,7 @@ html.is-resizing-panes * {
 .note-card.is-active {
   background: var(--bg-surface);
   border-color: var(--border-hairline);
-  box-shadow: 0 1px 2px rgba(29, 28, 25, 0.04);
+  box-shadow: var(--shadow-card);
 }
 
 .note-card-top {
@@ -1045,7 +929,7 @@ html.is-resizing-panes * {
 .ghost-btn.is-danger:hover {
   background: var(--danger-tint);
   color: var(--danger);
-  border-color: #e2b8b8;
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border-hairline));
 }
 
 /* Formatting Toolbar */
@@ -1145,7 +1029,7 @@ html.is-resizing-panes * {
 .table-ctrl-btn.is-danger:hover {
   background: var(--danger-tint);
   color: var(--danger);
-  border-color: #e2b8b8;
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border-hairline));
 }
 
 /* Writing Canvas */
@@ -1317,7 +1201,7 @@ html.is-resizing-panes * {
   border: 1.5px solid var(--ink-secondary);
   border-radius: 3px;
   background: var(--bg-surface);
-  color: #ffffff;
+  color: var(--on-accent);
   cursor: pointer;
   transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
 }
@@ -1371,17 +1255,17 @@ html.is-resizing-panes * {
 .folio-prose .ProseMirror code {
   font-family: var(--font-mono);
   font-size: 0.88em;
-  background: #f1efe9;
-  color: #2c2a25;
+  background: var(--bg-code);
+  color: var(--ink-primary);
   padding: 0.14em 0.36em;
   border-radius: 4px;
-  border: 1px solid #e6e2d9;
+  border: 1px solid var(--border-hairline);
 }
 
 .folio-prose .ProseMirror pre {
   font-family: var(--font-mono);
   font-size: 0.88em;
-  background: #f5f3ee;
+  background: var(--bg-code);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   padding: 12px 14px;
@@ -1407,7 +1291,7 @@ html.is-resizing-panes * {
 .folio-prose .ProseMirror a {
   color: var(--accent);
   text-decoration: underline;
-  text-decoration-color: rgba(47, 90, 110, 0.4);
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
   text-underline-offset: 2px;
   cursor: pointer;
 }
@@ -1454,7 +1338,7 @@ html.is-resizing-panes * {
 .folio-prose .ProseMirror th {
   font-weight: 600;
   text-align: left;
-  background-color: #f6f4ef;
+  background-color: var(--bg-table-head);
   color: var(--ink-primary);
 }
 
@@ -1462,7 +1346,7 @@ html.is-resizing-panes * {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(47, 90, 110, 0.12);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   pointer-events: none;
 }
 
@@ -1492,7 +1376,7 @@ dialog.folio-dialog:modal {
 }
 
 dialog.folio-dialog::backdrop {
-  background: rgba(29, 28, 25, 0.34);
+  background: var(--bg-overlay);
   backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -1592,7 +1476,7 @@ dialog.folio-dialog::backdrop {
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: 13px;
   font-weight: 500;
   transition: background-color 140ms var(--ease-out);
@@ -1630,7 +1514,7 @@ dialog.folio-dialog::backdrop {
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: var(--danger);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: 13px;
   font-weight: 500;
   transition: background-color 140ms var(--ease-out);
@@ -1811,7 +1695,7 @@ dialog.folio-dialog::backdrop {
 
 .space-card:hover {
   border-color: var(--border-strong);
-  box-shadow: 0 8px 24px rgba(29, 28, 25, 0.06);
+  box-shadow: var(--shadow-popover);
   transform: translateY(-1px);
 }
 
@@ -1830,7 +1714,7 @@ dialog.folio-dialog::backdrop {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: #ece8df;
+  background: var(--bg-sunken);
   overflow: hidden;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -1848,14 +1732,14 @@ dialog.folio-dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #f3f1eb 0%, #e7e3d9 100%);
+  background: linear-gradient(135deg, var(--bg-sunken) 0%, var(--bg-hover) 100%);
 }
 
 .space-card-monogram {
   font-size: 40px;
   font-weight: 500;
   letter-spacing: -0.04em;
-  color: rgba(47, 90, 110, 0.35);
+  color: color-mix(in srgb, var(--accent) 45%, transparent);
   user-select: none;
 }
 
@@ -1865,7 +1749,7 @@ dialog.folio-dialog::backdrop {
   left: 10px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(253, 252, 250, 0.92);
+  background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
   border: 1px solid var(--accent-border);
   color: var(--accent);
   font-size: 11px;
@@ -1912,7 +1796,7 @@ dialog.folio-dialog::backdrop {
   gap: 8px;
   padding: 10px 14px;
   border-top: 1px solid var(--border-subtle);
-  background: #faf9f6;
+  background: var(--bg-card-footer);
 }
 
 .space-card-action-btn {
@@ -1935,7 +1819,7 @@ dialog.folio-dialog::backdrop {
 .space-card-action-btn.is-primary:hover {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .space-card-action-icons {
@@ -1973,7 +1857,7 @@ dialog.folio-dialog::backdrop {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 1px solid rgba(29, 28, 25, 0.16);
+  border: 1px solid var(--border-strong);
   padding: 0;
   transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }
@@ -2007,7 +1891,7 @@ dialog.folio-dialog::backdrop {
   padding: 0.04em 0;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  color: #1d1c19;
+  color: var(--highlight-ink);
 }
 
 /* ============================================================================
@@ -2024,7 +1908,7 @@ dialog.folio-dialog::backdrop {
   gap: 4px;
   padding: 5px 8px;
   margin-bottom: 10px;
-  background: rgba(255, 255, 255, 0.96);
+  background: color-mix(in srgb, var(--bg-raised) 96%, transparent);
   backdrop-filter: blur(8px);
   border: 1px solid var(--border-hairline);
   border-radius: 999px;
@@ -2089,7 +1973,7 @@ dialog.folio-dialog::backdrop {
 }
 
 .ann-color-dot.is-active {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 3.5px var(--accent);
 }
 
 .ann-width-btn {
@@ -2145,7 +2029,7 @@ dialog.folio-dialog::backdrop {
   border-radius: 999px;
   border: none;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: 12px;
   font-weight: 500;
 }
@@ -2173,7 +2057,7 @@ dialog.folio-dialog::backdrop {
 }
 
 .ann-handle {
-  fill: #ffffff;
+  fill: var(--bg-raised);
   stroke: var(--accent);
   stroke-width: 1.8;
   cursor: grab;
@@ -2247,7 +2131,7 @@ dialog.folio-dialog::backdrop {
 
 .folio-image-node.is-selected .folio-image-el {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(47, 90, 110, 0.22);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 .folio-image-toolbar {
@@ -2316,10 +2200,10 @@ dialog.folio-dialog::backdrop {
 .img-handle {
   position: absolute;
   z-index: 15;
-  background: #ffffff;
+  background: var(--bg-raised);
   border: 1.5px solid var(--accent);
   border-radius: 2px;
-  box-shadow: 0 1px 3px rgba(29, 28, 25, 0.2);
+  box-shadow: var(--shadow-card);
 }
 
 .img-handle-nw {
@@ -2380,7 +2264,7 @@ dialog.folio-dialog::backdrop {
   bottom: 8px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(29, 28, 25, 0.78);
+  background: color-mix(in srgb, #000 78%, transparent);
   color: #ffffff;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -2430,13 +2314,13 @@ dialog.folio-dialog::backdrop {
 
 .link-card-surface:hover {
   border-color: var(--accent-border);
-  background: #fbfcfd;
-  box-shadow: 0 4px 14px rgba(29, 28, 25, 0.05);
+  background: var(--bg-hover);
+  box-shadow: var(--shadow-card);
 }
 
 .link-card-node.is-selected .link-card-surface {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(47, 90, 110, 0.16);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .link-card-main {
@@ -2552,7 +2436,7 @@ dialog.folio-dialog::backdrop {
 .link-card-delete-btn:hover {
   background: var(--danger-tint);
   color: var(--danger);
-  border-color: #e2b8b8;
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border-hairline));
 }
 
 /* ============================================================================
@@ -2567,7 +2451,7 @@ dialog.folio-dialog::backdrop {
   flex-shrink: 0;
   background: var(--bg-surface);
   border-left: 1px solid var(--border-hairline);
-  box-shadow: -4px 0 20px rgba(29, 28, 25, 0.04);
+  box-shadow: var(--shadow-popover);
 }
 
 .link-preview-resize-handle {
@@ -2581,7 +2465,7 @@ dialog.folio-dialog::backdrop {
 }
 
 .link-preview-resize-handle:hover {
-  background: rgba(47, 90, 110, 0.25);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .link-preview-header {
@@ -2729,52 +2613,6 @@ dialog.folio-dialog::backdrop {
 }
 
 /* ============================================================================
-   v3: Dark-Mode & Theme Refinements
-   ============================================================================ */
-
-html[data-theme="dark"] .folio-prose .ProseMirror code {
-  background: var(--bg-code);
-  color: var(--ink-primary);
-  border-color: var(--border-hairline);
-}
-
-html[data-theme="dark"] .folio-prose .ProseMirror pre {
-  background: var(--bg-code);
-}
-
-html[data-theme="dark"] .folio-prose .ProseMirror th {
-  background-color: var(--bg-table-head);
-}
-
-html[data-theme="dark"] .folio-prose .ProseMirror mark {
-  color: #1d1c19;
-}
-
-html[data-theme="dark"] .space-card-actions {
-  background: var(--bg-card-footer);
-}
-
-html[data-theme="dark"] .space-card-cover-placeholder {
-  background: linear-gradient(135deg, #252421 0%, #1d1c1a 100%);
-}
-
-html[data-theme="dark"] .space-card-active-pill {
-  background: rgba(22, 22, 21, 0.88);
-}
-
-html[data-theme="dark"] .link-card-surface:hover {
-  background: #232320;
-}
-
-html[data-theme="dark"] .row-action-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-html[data-theme="dark"] dialog.folio-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.62);
-}
-
-/* ============================================================================
    v3: Focus Mode, Editor Modes (Rich | Markdown | Split) & Footer
    ============================================================================ */
 
@@ -2797,7 +2635,7 @@ html[data-theme="dark"] dialog.folio-dialog::backdrop {
 
 .focus-exit-pill:hover {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .editor-mode-toggle {
@@ -2828,7 +2666,7 @@ html[data-theme="dark"] dialog.folio-dialog::backdrop {
 .editor-mode-btn.is-active {
   background: var(--bg-surface);
   color: var(--ink-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-card);
 }
 
 .editor-document.is-split {
@@ -3012,7 +2850,7 @@ html[data-theme="dark"] dialog.folio-dialog::backdrop {
 .tag-filter-chip.is-active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .spaces-view-header-right {
@@ -3048,7 +2886,7 @@ html[data-theme="dark"] dialog.folio-dialog::backdrop {
 .theme-pill-btn.is-active {
   background: var(--bg-surface);
   color: var(--ink-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-card);
 }
 
 /* Command Palette */
@@ -3229,26 +3067,9 @@ dialog.command-palette-dialog {
   pointer-events: none;
 }
 
-html[data-theme="glass"] {
-  color-scheme:light;--bg-canvas:rgba(239,245,246,.58);--bg-surface:rgba(251,253,253,.73);--bg-sidebar:rgba(216,227,230,.51);
-  --bg-list:rgba(239,245,246,.45);--bg-hover:rgba(205,219,221,.7);--bg-active-list:rgba(202,216,220,.82);
-  --ink-primary:#202c31;--ink-secondary:#344349;--ink-muted:#425258;--border-hairline:#52656d44;--border-subtle:#52656d30;
-  --accent:#344a53;--accent-hover:#273c44;--accent-tint:#d6e1e3;
-}
-html[data-theme="glass"],html[data-theme="glass"] body,html[data-theme="glass"] #root{background:transparent;}
-html[data-theme="glass"] .spaces-library {
-  --library-paper:rgba(240,246,246,.70);--library-surface:rgba(249,252,252,.92);--library-ink:#1f2a2e;--library-muted:#425056;
-  --library-rule:#53646a55;--library-strong-rule:#35484ea6;--library-accent:#314950;--library-hover:#c6d4d873;
-}
-html[data-theme="glass"] .folio-settings{background:transparent;}
-html[data-theme="glass"] .library-bar{background:rgba(246,251,251,.25);}
-html[data-theme="glass"] .diary-room {background:linear-gradient(160deg,#e7f1f1c7,#687b80a3);}
-
-html[data-theme="glass"] .sb-room {--sb-void:#11191dd1;--sb-surface:#202b30db;--sb-surface-elevated:#2c383ee8;--sb-surface-subtle:#172024c9;}
-
 /* Highlights saved by earlier versions asked for the theme's text colour, which dark themes hide. */
-html[data-theme="dark"] mark[style*="color: inherit"] {
-  color: #1d1c19 !important;
+mark[style*="color: inherit"] {
+  color: var(--highlight-ink) !important;
 }
 
 .highlight-popover {
@@ -3305,11 +3126,6 @@ html[data-theme="dark"] mark[style*="color: inherit"] {
   user-select: text;
 }
 
-/* Glass: how solid the window is. */
-html[data-theme="glass"] body {
-  background: rgba(236, 243, 244, var(--glass-solid, 0));
-}
-
 /* Table settings wrap onto a second line instead of squeezing their words. */
 .table-controls-bar {
   flex-wrap: wrap;
@@ -3323,4 +3139,14 @@ html[data-theme="glass"] body {
 /* Tick boxes, sliders and progress bars use the theme colour, not the system one. */
 html {
   accent-color: var(--accent);
+}
+
+/* The editor follows the theme for selection and caret as well. */
+.folio-prose .ProseMirror {
+  caret-color: var(--ink-primary);
+}
+
+.folio-prose .ProseMirror ::selection {
+  background: var(--selection);
+  color: var(--ink-primary);
 }

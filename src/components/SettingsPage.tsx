@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bot, Archive, CalendarDays, Network, Smartphone, Timer, ArrowDownToLine, ArrowLeft, BookOpen, Database, ExternalLink, Feather, FolderOpen, Layers, Palette, RefreshCw, RotateCcw } from "lucide-react";
 import type { ThemeMode } from "../types";
+import { THEMES } from "../lib/themes";
 import {
   APP_VERSION,
   checkForReleaseUpdates,
@@ -12,7 +13,7 @@ import {
 import { PhoneAccessSettings } from "../phone/PhoneAccessSettings";
 import "../styles/settings.css";
 import "../styles/updater.css";
-import { applyGlassSolid, applyGlassWindow, canBlur, glassBlur, glassSolid, saveGlassBlur } from "../lib/glass";
+import "../styles/theme-picker.css";
 import { setCoversPaused, useCoversPaused } from "../lib/coverMotion";
 import { setZoomOff, useZoomOff } from "../lib/spaceZoom";
 
@@ -31,8 +32,6 @@ export function SettingsPage(props: Props) {
   const [section,setSection] = useState<typeof sections[number]["name"]>("Mods");
   const update = useSyncExternalStore(subscribeUpdateStore, getUpdateSnapshot);
   const heading = useRef<HTMLHeadingElement>(null);
-  const [solid,setSolid] = useState(glassSolid);
-  const [blur,setBlur] = useState(glassBlur);
   const coversPaused = useCoversPaused();
   const zoomOff = useZoomOff();
   useEffect(() => { heading.current?.focus(); }, []);
@@ -60,16 +59,13 @@ export function SettingsPage(props: Props) {
           {props.modError && <p role="alert">{props.modError}</p>}
         </>:section==="Appearance & Themes"?<>
           <p className="fs-intro">Choose the surface you write on.</p>
-          <fieldset className="fs-theme-list" aria-label="Theme">
-            {([
-              ["warm","Warm","Soft ivory paper and warm ink."],
-              ["light","Light","Bright white paper and crisp type."],
-              ["dark","Dark","Charcoal surfaces and soft white text."],
-              ["glass","Glass","A translucent window with a frosted finish."],
-            ] as const).map(([id,name,detail])=><label key={id} className="fs-theme-row">
-              <span aria-hidden="true" className={"fs-theme-sample sample-"+id}>Aa</span>
-              <span><strong>{name}</strong><small>{detail}</small></span>
+          <fieldset className="theme-grid" aria-label="Theme">
+            {THEMES.map(({ id, name, detail, sample }) => <label key={id} className="theme-card" data-on={props.theme===id || undefined}>
               <input type="radio" name="folio-theme" aria-label={name+" theme"} checked={props.theme===id} onChange={()=>props.onSetTheme(id)}/>
+              <span aria-hidden="true" className="theme-preview" style={{ background: sample.ground, ["--tp-rail" as string]: sample.rail, ["--tp-paper" as string]: sample.paper, ["--tp-ink" as string]: sample.ink, ["--tp-accent" as string]: sample.accent }}>
+                <i className="tp-rail" /><i className="tp-paper"><b /><b /><b /><em /></i>
+              </span>
+              <strong>{name}</strong><small>{detail}</small>
             </label>)}
           </fieldset>
           <label className="fs-glass">
@@ -82,17 +78,7 @@ export function SettingsPage(props: Props) {
             <input type="checkbox" role="switch" checked={!zoomOff} data-testid="space-zoom"
               onChange={(e) => setZoomOff(!e.target.checked)} />
           </label>
-          {props.theme === "glass" && (canBlur() ? <label className="fs-glass">
-            <span><strong>Blur what is behind</strong><small>Softens whatever sits behind the window.</small></span>
-            <input type="checkbox" role="switch" checked={blur} data-testid="glass-blur"
-              onChange={(e) => { setBlur(e.target.checked); saveGlassBlur(e.target.checked); applyGlassWindow(true); }} />
-          </label> : <p className="fs-glass fs-glass-note" data-testid="glass-no-blur">Linux does not let an app blur what is behind its window. Use How solid to make text easier to read.</p>)}
-          {props.theme === "glass" && <label className="fs-glass">
-            <span><strong>How solid</strong><small>Slide right to hide more of what is behind the window.</small></span>
-            <input type="range" min={0} max={90} step={5} value={solid} data-testid="glass-solid"
-              onChange={(e) => { const next = Number(e.target.value); setSolid(next); applyGlassSolid(next); }} />
-          </label>}
-        </>:section==="Phone access"?<PhoneAccessSettings/>:section==="Vault"?<>
+                  </>:section==="Phone access"?<PhoneAccessSettings/>:section==="Vault"?<>
           <p className="fs-intro">Manage the local files and backups for your workspace.</p>
           <div className="fs-vault">{[{title:"Open vault folder",text:"View your workspace files in Explorer.",Icon:FolderOpen,action:props.onOpenVaultFolder},{title:"Back up vault",text:"Export a backup to a location you choose.",Icon:Archive,action:props.onBackupVault},{title:"Restore backup",text:"Choose a backup to restore your workspace.",Icon:RotateCcw,action:props.onRestoreVault}].map(({title,text,Icon,action})=><button key={title} onClick={action}><Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span></button>)}</div>
         </>:<>

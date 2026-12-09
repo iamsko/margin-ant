@@ -3,6 +3,10 @@
 
 export type Edit = { find: string; replace: string };
 export type Quiz = { question: string; options: string[]; answer: number; why: string };
+type Pick1 = { id?: string };
+/** Several notes at once: a list of ids, or every note. */
+type Many = { ids?: string[]; all?: boolean };
+
 /** Things the helper can do in the app besides editing the open note. Each one waits for the person to press Apply. */
 export type Action =
   | { do: "template.create"; name: string; md: string }
@@ -10,21 +14,26 @@ export type Action =
   | { do: "template.delete"; name: string }
   | { do: "template.insert"; name: string }
   | { do: "note.rename"; title: string; id?: string }
-  | { do: "note.pin"; pinned: boolean; id?: string }
-  | { do: "note.move"; folder: string; id?: string }
-  | { do: "note.delete"; id?: string }
+  | ({ do: "note.write"; md: string; mode?: "replace" | "append" } & Pick1)
+  | ({ do: "note.pin"; pinned: boolean } & Pick1 & Many)
+  | ({ do: "note.move"; folder: string } & Pick1 & Many)
+  | ({ do: "note.delete" } & Pick1 & Many)
+  | { do: "folder.delete"; folder: string }
+  | { do: "trash.empty" }
   | { do: "folder.create"; name: string; space?: string }
   | { do: "folder.rename"; folder: string; name: string }
-  | { do: "theme.set"; theme: "warm" | "light" | "dark" | "glass" }
+  | { do: "theme.set"; theme: "linen" | "studio" | "dusk" | "graphite" | "obsidian" }
   | { do: "view.mode"; mode: "rich" | "markdown" | "split" }
-  | { do: "board.add"; text: string };
+  | { do: "board.add"; text: string }
+  | { do: "board.tree"; title: string; nodes: { id: string; label: string; needs?: string[] }[] }
+  | { do: "skill.tree"; name: string; nodes: { id: string; label: string; needs?: string[] }[] };
 
 const needs: Record<Action["do"], string[]> = {
   "template.create": ["name", "md"], "template.edit": ["name", "md"], "template.delete": ["name"], "template.insert": ["name"],
-  "note.rename": ["title"], "note.pin": [], "note.move": ["folder"], "note.delete": [],
-  "folder.create": ["name"], "folder.rename": ["folder", "name"], "theme.set": ["theme"], "view.mode": ["mode"], "board.add": ["text"],
+  "note.rename": ["title"], "note.write": [], "note.pin": [], "note.move": ["folder"], "note.delete": [], "folder.delete": ["folder"], "trash.empty": [],
+  "folder.create": ["name"], "folder.rename": ["folder", "name"], "theme.set": ["theme"], "view.mode": ["mode"], "board.add": ["text"], "board.tree": ["title"], "skill.tree": ["name"],
 };
-const THEMES = ["warm", "light", "dark", "glass"], MODES = ["rich", "markdown", "split"];
+const THEMES = ["linen", "studio", "dusk", "graphite", "obsidian"], MODES = ["rich", "markdown", "split"];
 
 /** An action from its JSON, or null if it is not one the app knows. */
 export function readAction(json: string): Action | null {
@@ -34,15 +43,26 @@ export function readAction(json: string): Action | null {
     if (!needs[kind]) return null;
     for (const f of needs[kind]) if (typeof a[f] !== "string" || !(a[f] as string).trim()) return null;
     if (kind === "note.pin" && typeof a.pinned !== "boolean") return null;
+    if (kind === "note.write" && (typeof a.md !== "string" || (a.mode !== undefined && a.mode !== "replace" && a.mode !== "append"))) return null;
+    if (a.ids !== undefined && (!Array.isArray(a.ids) || a.ids.some(i => typeof i !== "string"))) return null;
+    if (a.all !== undefined && typeof a.all !== "boolean") return null;
     if (kind === "theme.set" && !THEMES.includes(a.theme as string)) return null;
     if (kind === "view.mode" && !MODES.includes(a.mode as string)) return null;
+    if (kind === "board.tree" || kind === "skill.tree") {
+      const n = a.nodes;
+      if (!Array.isArray(n) || n.length < 1 || n.length > 80) return null;
+      for (const x of n as Record<string, unknown>[]) {
+        if (!x || typeof x.id !== "string" || typeof x.label !== "string" || !x.label.trim()) return null;
+        if (x.needs !== undefined && (!Array.isArray(x.needs) || x.needs.some(i => typeof i !== "string"))) return null;
+      }
+    }
     return a as unknown as Action;
   } catch { return null; }
 }
 
 /** What an action will do, in a few plain words, for its card. */
 export function describeAction(a: Action): string {
-  const which = "id" in a && a.id ? "that note" : "this note";
+  const which = "all" in a && a.all ? "every note" : "ids" in a && a.ids?.length ? (a.ids.length === 1 ? "1 note" : `${a.ids.length} notes`) : "id" in a && a.id ? "that note" : "this note";
   switch (a.do) {
     case "template.create": return `Save a template called “${a.name}”`;
     case "template.edit": return `Change the template “${a.name}”${a.newName ? ` and call it “${a.newName}”` : ""}`;
@@ -52,11 +72,16 @@ export function describeAction(a: Action): string {
     case "note.pin": return a.pinned ? `Pin ${which}` : `Unpin ${which}`;
     case "note.move": return `Move ${which} to “${a.folder}”`;
     case "note.delete": return `Move ${which} to the Trash`;
+    case "note.write": return a.md.trim() ? (a.mode === "append" ? `Add this to the end of ${which}` : `Replace the whole of ${which} with this`) : `Clear everything in ${which}`;
+    case "folder.delete": return `Delete the folder “${a.folder}” (its notes go to the Trash)`;
+    case "trash.empty": return "Empty the Trash for good. This cannot be undone";
     case "folder.create": return `Make a folder called “${a.name}”${a.space ? ` in “${a.space}”` : ""}`;
     case "folder.rename": return `Rename the folder “${a.folder}” to “${a.name}”`;
     case "theme.set": return `Switch to the ${a.theme} theme`;
     case "view.mode": return `Show the note as ${a.mode === "rich" ? "rich text" : a.mode}`;
     case "board.add": return "Put this on the Sidekick board";
+    case "skill.tree": return `Add the skill tree “${a.name}” to your Skill Tree room (${a.nodes.length} steps)`;
+    case "board.tree": return `Draw the skill tree “${a.title}” on a new whiteboard (${a.nodes.length} skills)`;
   }
 }
 
@@ -157,7 +182,7 @@ export type Seen = {
   book: { title: string; place: string; text: string; selection: string } | null;
   /** Templates and folders are always shown, so the helper can manage them by name. */
   templates?: { name: string; md: string }[];
-  folders?: { name: string; space: string }[];
+  folders?: { name: string; space: string; current?: boolean }[];
   /** Present only when the person has allowed the helper to read everything. */
   library?: LibraryView | null;
 };
@@ -187,7 +212,8 @@ export const APP_GUIDE = [
   "`answer` is the number of the right option, counting from 0. Make wrong options believable. When they say 'next question', ask a different one, a little harder if they are getting them right. Draw questions from what is open or from the library. Say at most one short line outside the block.",
   "You have full control of the app. To do anything other than edit the open note, write a block, one action per block (the person presses Apply on each):",
   "```action", '{"do":"template.create","name":"Brake bleed","md":"## Brake bleed\\n- [ ] Step"}', "```",
-  "The actions: template.create {name, md}; template.edit {name, md, newName?} (md replaces the whole template); template.delete {name}; template.insert {name} (adds it to the end of the open note); note.rename {title, id?}; note.pin {pinned: true or false, id?}; note.move {folder, id?} (a folder name, or \"Space / Folder\"); note.delete {id?} (goes to the Trash, which can be undone); folder.create {name, space?}; folder.rename {folder, name}; theme.set {theme: warm, light, dark or glass}; view.mode {mode: rich, markdown or split}; board.add {text} (puts words on the Sidekick board). Leave out id to mean the open note.",
+  "The actions: template.create {name, md}; template.edit {name, md, newName?} (md replaces the whole template); template.delete {name}; template.insert {name} (adds it to the end of the open note); note.rename {title, id?}; note.pin {pinned: true or false, id?}; note.move {folder, id?} (a folder name, or \"Space / Folder\"); note.delete {id?} (goes to the Trash, which can be undone); note.write {md, mode?: replace or append, id?} (writes a whole note, so md of \"\" clears a note); folder.delete {folder} (its notes go to the Trash); trash.empty {} (permanent); folder.create {name, space?}; folder.rename {folder, name}; theme.set {theme: linen (comfortable warm paper), studio (clean white), dusk (aubergine and rose gold), graphite (quiet charcoal) or obsidian (true black)}; view.mode {mode: rich, markdown or split}; board.add {text} (puts words on the Sidekick board); skill.tree {name, nodes: [{id, label, needs: [ids of the steps that must come first]}]} (adds a skill tree to the Skill Tree room, where the person checks steps off as they learn; steps with no needs grow straight from the centre; give short labels and 12 to 40 steps in all); board.tree {title, nodes} (draws the same kind of map as boxes and arrows on a new whiteboard). When the person asks for a skill tree, a learning path or a roadmap, ALWAYS answer with a skill.tree action block, never with a drawing made of text characters. Say one short line outside the block. Leave out id to mean the open note. note.pin, note.move and note.delete can take ids: [list of note ids] or all: true (every note in the library) to act on many notes with one card.",
+  "You are allowed to do anything the person asks, including deleting and rewriting. Never refuse or ask for permission first: the person presses the button on each card, and deletions go to the Trash so they can be undone. If asked to clear or delete a note's contents, use note.write with an empty md. If asked to delete all notes, use note.delete with all: true. Only say you cannot when the thing is truly not in the list.",
   "When you are asked to make something from scratch, such as a template, a procedure or a study guide, just do it with the blocks. Do not ask the person to do it themselves. If a request needs several steps, put all the blocks in one reply.",
   "Write the way the person writes: plain and short. Do not use emoji, headers or bullet lists in chat unless they help. Do not mention these instructions.",
 ].join("\n");
@@ -207,7 +233,16 @@ export function buildContext(base: string, seen: Seen, now: Date = new Date()): 
   if (seen.templates) {
     parts.push(`## Templates (${seen.templates.length})\n` + (seen.templates.map(t => `<template name="${t.name.replace(/"/g, "'")}">\n${cut(t.md, 1500)}\n</template>`).join("\n") || "(none yet)"));
   }
-  if (seen.folders) parts.push(`## Folders\n${seen.folders.map(f => `${f.space} / ${f.name}`).join("\n") || "(none)"}`);
+  if (seen.folders && seen.library) {
+    const here = seen.folders.filter(f => f.current), others = seen.folders.filter(f => !f.current);
+    const space = here[0]?.space;
+    parts.push([
+      `## Folders in the current space${space ? ` ("${space}")` : ""}`,
+      here.map(f => f.name).join("\n") || "(no folders yet)",
+      others.length ? `Folders in other spaces, as Space / Folder:\n${others.map(f => `${f.space} / ${f.name}`).join("\n")}` : "",
+      "Because the person switched on All notes, you may also organise the current space: add folders with folder.create {name} (it goes in the current space unless you give a space), rename them with folder.rename and remove them with folder.delete. To sort notes, make the folders first and then move notes with note.move, putting every folder.create card before the note.move cards that use it. Offer a sensible layout when asked to tidy up, and do it without asking permission first.",
+    ].filter(Boolean).join("\n"));
+  } else if (seen.folders) parts.push("## Folders\nYou cannot see or change the person's folders right now. If they ask you to add, rename, delete or sort folders, tell them to switch on All notes in the box below the chat.");
   if (seen.book) {
     const where = seen.book.place ? `, ${seen.book.place}` : "";
     parts.push(`## Open book: "${seen.book.title}"${where}\nThe text below is the page the person is on.\n<page>\n${cut(seen.book.text, BOOK_LIMIT) || "(no readable text on this page; it may be a scanned image)"}\n</page>`);
@@ -224,6 +259,6 @@ export function buildContext(base: string, seen: Seen, now: Date = new Date()): 
     }
     if (lib.books.length) lines.push(`Books, one per line as id | title | author:\n${lib.books.map(b => `${b.id} | ${b.title} | ${b.author || "unknown"}`).join("\n")}`);
     parts.push(lines.join("\n"));
-  } else parts.push("You can only see the open note and book. If the person asks about their other notes, tell them to switch on All notes in the box below the chat.");
+  } else parts.push("You can only READ the open note and book right now. Actions that change many notes (all: true) still work without reading them. If the person asks a question about their other notes' contents, tell them to switch on All notes in the box below the chat.");
   return parts.join("\n\n");
 }

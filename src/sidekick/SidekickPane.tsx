@@ -57,6 +57,7 @@ export function SidekickPane({ noteId, noteTitle, onClose, onFind, incoming, onI
     if (t === "books") { setBooksUsed(true); if (width < 640) onWidth(Math.min(640, Math.max(360, window.innerWidth * 0.7))); }
     try { localStorage.setItem("marginant.sidekick.tab", t); } catch { /* not saved */ }
   };
+  useEffect(() => { if (!noteId && tab === "board") setTab("ask"); }, [noteId, tab]);
   const [doc, setDoc] = useState<SidekickDoc | null>(null);
   const pending = useRef<{ id: string; doc: SidekickDoc } | null>(null);
   const timer = useRef(0);
@@ -75,6 +76,8 @@ export function SidekickPane({ noteId, noteTitle, onClose, onFind, incoming, onI
   useEffect(() => {
     let live = true;
     setDoc(null); setChosen(null);
+    // With no note open there is no board to show, but the Ask and Books tabs still work.
+    if (!noteId) return () => { live = false; };
     void load(noteId).then(d => { if (live) setDoc(d); });
     return () => { live = false; void flush(); };
   }, [noteId, flush]);
@@ -216,7 +219,7 @@ export function SidekickPane({ noteId, noteTitle, onClose, onFind, incoming, onI
       </header>
       <div className="sidekick-board" ref={board} data-drop={drag?.over || undefined} hidden={tab !== "board"}>
         {doc ? <Workspace key={noteId} doc={doc} onChange={change} apiRef={api} onFind={onFind} onSelectItem={setChosen} />
-          : <p className="sidekick-loading">Opening…</p>}
+          : <p className="sidekick-loading">{noteId ? "Opening…" : "Open a note to use its board. Ask and Books work without one."}</p>}
       </div>
       {booksUsed && <div className="sidekick-books" hidden={tab !== "books"}><ReadingRoom active={tab === "books"} /></div>}
       {tab === "ask" && <AskPane noteId={noteId} noteTitle={noteTitle} getMarkdown={getMarkdown} setMarkdown={setMarkdown}

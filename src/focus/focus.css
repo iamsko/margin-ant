@@ -1,20 +1,25 @@
 /* Focus room: deep black, one accent colour, condensed dashboard numerals. */
 .focus-room {
-  --ink: #f2f1ee; --soft: rgba(242, 241, 238, .6); --faint: rgba(242, 241, 238, .34); --line: rgba(255, 255, 255, .08);
-  --accent: #f2f1ee; --rest: #8fd6a8; --tone: var(--accent);
+  --ink: var(--ink-primary); --soft: color-mix(in srgb, var(--ink-primary) 62%, transparent); --faint: color-mix(in srgb, var(--ink-primary) 42%, transparent); --line: var(--border-hairline);
+  --accent: var(--ink-primary); --on-tone: var(--bg-canvas); --rest: var(--success); --tone: var(--accent);
   --num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --serif: Georgia, "Times New Roman", serif;
   --ease: cubic-bezier(.23, 1, .32, 1);
   position: relative; isolation: isolate; box-sizing: border-box; height: 100dvh; width: 100%; overflow: hidden;
   display: grid; grid-template-columns: minmax(230px, 280px) minmax(0, 1fr) minmax(250px, 310px); grid-template-rows: auto minmax(0, 1fr);
-  gap: 0 28px; padding: 12px 28px 22px; color: var(--ink); color-scheme: dark;
+  gap: 0 28px; padding: 12px 28px 22px; color: var(--ink); 
   font: 13px/1.4 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  background: radial-gradient(ellipse 70% 60% at 50% 45%, #0d0d0f 0%, #050506 70%), #000;
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, var(--bg-surface) 0%, var(--bg-canvas) 70%), var(--bg-canvas);
 }
-.focus-room[data-accent="blue"] { --accent: #7eb4f4; }
-.focus-room[data-accent="amber"] { --accent: #ffb547; }
-.focus-room[data-accent="green"] { --accent: #6edb8f; }
-.focus-room[data-accent="red"] { --accent: #ff6257; }
+.focus-room[data-accent="blue"] { --accent: #7eb4f4; --on-tone: #050506; }
+.focus-room[data-accent="amber"] { --accent: #ffb547; --on-tone: #050506; }
+.focus-room[data-accent="green"] { --accent: #6edb8f; --on-tone: #050506; }
+.focus-room[data-accent="red"] { --accent: #ff6257; --on-tone: #050506; }
+/* named accents are content hues; on light pages they step darker so they stay visible */
+[data-scheme="light"] .focus-room[data-accent="blue"] { --accent: #2a64b8; --on-tone: #fff; }
+[data-scheme="light"] .focus-room[data-accent="amber"] { --accent: #a65f00; --on-tone: #fff; }
+[data-scheme="light"] .focus-room[data-accent="green"] { --accent: #1f7a3d; --on-tone: #fff; }
+[data-scheme="light"] .focus-room[data-accent="red"] { --accent: #c3281c; --on-tone: #fff; }
 .focus-room[data-phase="break"], .focus-room[data-phase="long"] { --tone: var(--rest); }
 .focus-room button { font: inherit; color: inherit; cursor: pointer; }
 .focus-room button:disabled { opacity: .3; cursor: default; }
@@ -31,34 +36,34 @@
 .focus-top-right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .focus-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--soft);
   transition: background-color 140ms ease, color 140ms ease, transform 140ms var(--ease); }
-.focus-icon:hover { background: rgba(255, 255, 255, .07); color: var(--ink); }
+.focus-icon:hover { background: color-mix(in srgb, var(--ink-primary) 7%, transparent); color: var(--ink); }
 .focus-icon:active { transform: scale(.94); }
 .focus-icon.is-small { width: 26px; height: 26px; border-radius: 8px; }
 
 /* ---------- Stage ---------- */
 .focus-phase { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--tone); transition: color 600ms ease; }
 .focus-intention { margin: 0; max-width: 620px; text-align: center; font: 400 21px/1.35 var(--serif); color: var(--soft); }
-.focus-intention-input { width: min(520px, 100%); padding: 8px 4px; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .14); background: transparent; text-align: center;
+.focus-intention-input { width: min(520px, 100%); padding: 8px 4px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink-primary) 14%, transparent); background: transparent; text-align: center;
   color: var(--ink); font: 400 21px/1.35 var(--serif); transition: border-color 200ms ease; }
 .focus-intention-input::placeholder { color: var(--faint); }
 .focus-intention-input:focus { outline: 0; border-bottom-color: var(--accent); }
 .focus-controls { display: flex; align-items: center; gap: 12px; }
-.focus-play { display: grid; place-items: center; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: var(--tone); color: #050506 !important;
+.focus-play { display: grid; place-items: center; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: var(--tone); color: var(--on-tone) !important;
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--tone) 12%, transparent), 0 12px 40px color-mix(in srgb, var(--tone) 22%, transparent);
   transition: transform 160ms var(--ease), background-color 600ms ease, box-shadow 600ms ease; }
 .focus-play:hover { transform: scale(1.04); }
 .focus-play:active { transform: scale(.95); }
 .focus-play svg { margin-left: 2px; }
 .focus-room[data-running] .focus-play svg { margin-left: 0; }
-.focus-ctrl { display: inline-grid; place-items: center; min-width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .06);
+.focus-ctrl { display: inline-grid; place-items: center; min-width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink-primary) 6%, transparent);
   box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); transition: background-color 140ms ease, color 140ms ease, transform 140ms var(--ease); }
 .focus-ctrl.is-wide { padding: 0 18px; border-radius: 99px; font-size: 13px; font-weight: 600; }
-.focus-ctrl:hover:not(:disabled) { background: rgba(255, 255, 255, .11); color: var(--ink); }
+.focus-ctrl:hover:not(:disabled) { background: color-mix(in srgb, var(--ink-primary) 11%, transparent); color: var(--ink); }
 .focus-ctrl:active:not(:disabled) { transform: scale(.95); }
 .focus-plan { list-style: none; display: flex; gap: 4px; width: min(560px, 90%); margin: 6px 0 0; padding: 0; }
-.focus-plan li { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); transition: background-color 400ms ease; }
-.focus-plan li[data-kind="break"], .focus-plan li[data-kind="long"] { background: rgba(143, 214, 168, .16); }
-.focus-plan li[data-state="done"] { background: rgba(255, 255, 255, .42); }
+.focus-plan li { height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--ink-primary) 10%, transparent); transition: background-color 400ms ease; }
+.focus-plan li[data-kind="break"], .focus-plan li[data-kind="long"] { background: color-mix(in srgb, var(--rest) 16%, transparent); }
+.focus-plan li[data-state="done"] { background: color-mix(in srgb, var(--ink-primary) 42%, transparent); }
 .focus-plan li[data-state="now"] { background: var(--tone); box-shadow: 0 0 12px color-mix(in srgb, var(--tone) 50%, transparent); }
 
 /* ---------- Timer faces ---------- */
@@ -67,17 +72,17 @@
 .face-ring { position: relative; display: grid; place-items: center; width: clamp(280px, 38vmin, 460px); aspect-ratio: 1; }
 .face-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .face-ring circle { fill: none; stroke-width: 1.6; stroke-linecap: round; }
-.face-ring-track { stroke: rgba(255, 255, 255, .08); }
+.face-ring-track { stroke: color-mix(in srgb, var(--ink-primary) 8%, transparent); }
 .face-ring-fill { stroke: var(--tone); transition: stroke-dashoffset 400ms linear, stroke 600ms ease; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 50%, transparent)); }
 .face-ring span { font: 300 clamp(64px, 9vmin, 110px)/1 var(--num); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .face-segment { width: min(720px, 90%); }
 .face-seg-svg { display: block; width: 100%; height: auto; }
 .face-seg-svg .on { fill: var(--tone); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 45%, transparent)); transition: fill 600ms ease; }
-.face-seg-svg .off { fill: rgba(255, 255, 255, .045); }
+.face-seg-svg .off { fill: color-mix(in srgb, var(--ink-primary) 4.5%, transparent); }
 .face-dial { position: relative; display: grid; place-items: center; width: clamp(280px, 42vmin, 480px); aspect-ratio: 1; margin-bottom: 30px; }
 .face-dial svg { position: absolute; inset: 0; overflow: visible; }
-.face-dial .tick { stroke: rgba(255, 255, 255, .28); stroke-width: .35; }
-.face-dial .tick.long { stroke: rgba(255, 255, 255, .8); stroke-width: .7; }
+.face-dial .tick { stroke: color-mix(in srgb, var(--ink-primary) 28%, transparent); stroke-width: .35; }
+.face-dial .tick.long { stroke: color-mix(in srgb, var(--ink-primary) 80%, transparent); stroke-width: .7; }
 .face-dial text { fill: var(--ink); font: 600 5.4px var(--num); text-anchor: middle; }
 .face-dial-wedge { fill: color-mix(in srgb, var(--tone) 26%, transparent); transition: fill 600ms ease; }
 .face-dial-hand { stroke: var(--tone); stroke-width: 1; stroke-linecap: round; }
@@ -85,7 +90,7 @@
 .face-dial span { position: absolute; bottom: -38px; font: 500 22px/1 var(--num); color: var(--soft); font-variant-numeric: tabular-nums; }
 .face-minimal { display: flex; flex-direction: column; align-items: center; gap: 22px; width: min(560px, 90%); }
 .face-minimal span { font: 200 clamp(80px, 11vw, 150px)/1 var(--num); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.face-minimal i { display: block; width: 100%; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.face-minimal i { display: block; width: 100%; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--ink-primary) 10%, transparent); overflow: hidden; }
 .face-minimal b { display: block; height: 100%; background: var(--tone); transform-origin: left; transition: transform 400ms linear, background-color 600ms ease; }
 
 /* ---------- Side panels ---------- */
@@ -97,7 +102,7 @@
 .focus-block h2 { margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
 .focus-block-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .focus-block-head h2 { margin: 0; }
-.focus-goal { height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.focus-goal { height: 6px; border-radius: 6px; background: color-mix(in srgb, var(--ink-primary) 8%, transparent); overflow: hidden; }
 .focus-goal b { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: left; transition: transform 800ms var(--ease); }
 .focus-goal-text { margin: 10px 0 0; color: var(--soft); display: flex; flex-direction: column; gap: 2px; }
 .focus-goal-text strong { font: 500 22px/1.1 var(--num); color: var(--ink); }
@@ -115,42 +120,42 @@
 .focus-pin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .focus-pin-list li { position: relative; }
 .focus-pin { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 13px 34px 13px 14px; border: 0; border-radius: 14px; text-align: left;
-  background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--line); transition: background-color 140ms ease; }
-.focus-pin:hover { background: rgba(255, 255, 255, .07); }
+  background: color-mix(in srgb, var(--ink-primary) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); transition: background-color 140ms ease; }
+.focus-pin:hover { background: color-mix(in srgb, var(--ink-primary) 7%, transparent); }
 .focus-pin strong { display: flex; align-items: center; gap: 7px; font: 400 15.5px/1.25 var(--serif); }
 .focus-pin strong svg { flex: none; color: var(--accent); }
 .focus-pin span { font-size: 12.5px; line-height: 1.45; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .focus-unpin { position: absolute; top: 8px; right: 6px; opacity: 0; transition: opacity 140ms ease; }
 .focus-pin-list li:hover .focus-unpin, .focus-unpin:focus-visible { opacity: 1; }
 .focus-search { position: relative; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; margin-bottom: 8px; border-radius: 11px;
-  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--line); color: var(--faint); }
+  background: color-mix(in srgb, var(--ink-primary) 6%, transparent); box-shadow: inset 0 0 0 1px var(--line); color: var(--faint); }
 .focus-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; outline: 0; }
 .focus-search ul { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: 0; list-style: none; margin: 0; padding: 4px; border-radius: 12px;
-  background: #141416; box-shadow: 0 18px 40px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(255, 255, 255, .1); }
+  background: var(--bg-raised); box-shadow: var(--shadow-popover), inset 0 0 0 1px color-mix(in srgb, var(--ink-primary) 10%, transparent); }
 .focus-search ul button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
-.focus-search ul button:hover { background: rgba(255, 255, 255, .07); }
+.focus-search ul button:hover { background: color-mix(in srgb, var(--ink-primary) 7%, transparent); }
 .focus-search ul strong { font-weight: 500; color: var(--ink); }
 .focus-search ul span { font-size: 11.5px; color: var(--faint); }
 
 /* Eye nudge */
-.focus-nudge { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); padding: 12px 20px; border-radius: 99px; background: rgba(255, 255, 255, .08);
+.focus-nudge { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); padding: 12px 20px; border-radius: 99px; background: color-mix(in srgb, var(--ink-primary) 8%, transparent);
   box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-size: 13.5px; animation: focus-rise 500ms var(--ease); }
 @keyframes focus-rise { from { opacity: 0; transform: translate(-50%, 10px); } }
 
 /* ---------- Sheets ---------- */
-.focus-sheet-scrim { position: fixed; inset: 0; z-index: 40; display: flex; overflow: auto; padding: 40px 20px; background: rgba(0, 0, 0, .6); backdrop-filter: blur(14px);
+.focus-sheet-scrim { position: fixed; inset: 0; z-index: 40; display: flex; overflow: auto; padding: 40px 20px; background: var(--bg-overlay); backdrop-filter: blur(14px);
   animation: focus-fade 200ms ease; }
 @keyframes focus-fade { from { opacity: 0; } }
-.focus-sheet, .focus-reader { margin: auto; width: min(860px, 100%); box-sizing: border-box; padding: 26px 28px 28px; border-radius: 24px; background: #0f0f11;
-  box-shadow: 0 40px 100px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(255, 255, 255, .09); animation: focus-pop 320ms var(--ease); outline: 0; }
+.focus-sheet, .focus-reader { margin: auto; width: min(860px, 100%); box-sizing: border-box; padding: 26px 28px 28px; border-radius: 24px; background: var(--bg-raised);
+  box-shadow: var(--shadow-dialog), inset 0 0 0 1px color-mix(in srgb, var(--ink-primary) 9%, transparent); animation: focus-pop 320ms var(--ease); outline: 0; }
 .focus-sheet.is-small { width: min(460px, 100%); }
 @keyframes focus-pop { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 .focus-sheet header, .focus-reader header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .focus-sheet h2, .focus-reader h2 { margin: 0; font: 400 26px/1.2 var(--serif); }
 .focus-rhythms { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 8px; }
 .focus-rhythm { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px 18px; border: 0; border-radius: 18px; text-align: left;
-  background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px var(--line); transition: background-color 160ms ease, box-shadow 160ms ease, transform 140ms var(--ease); }
-.focus-rhythm:hover { background: rgba(255, 255, 255, .06); }
+  background: color-mix(in srgb, var(--ink-primary) 3.5%, transparent); box-shadow: inset 0 0 0 1px var(--line); transition: background-color 160ms ease, box-shadow 160ms ease, transform 140ms var(--ease); }
+.focus-rhythm:hover { background: color-mix(in srgb, var(--ink-primary) 6%, transparent); }
 button.focus-rhythm:active { transform: scale(.985); }
 .focus-rhythm[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .focus-rhythm strong { font: 400 21px/1.2 var(--serif); }
@@ -158,15 +163,15 @@ button.focus-rhythm:active { transform: scale(.985); }
 .focus-rhythm-why { font-size: 12.5px; line-height: 1.5; color: var(--soft); }
 .focus-custom { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
 .focus-custom label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--soft); }
-.focus-custom input { width: 58px; height: 32px; padding: 0 8px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .07); color: var(--ink);
+.focus-custom input { width: 58px; height: 32px; padding: 0 8px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink-primary) 7%, transparent); color: var(--ink);
   font: 500 15px var(--num); text-align: center; }
 .focus-custom input:focus { outline: 0; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .focus-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.focus-quick button, .focus-steps button { height: 28px; padding: 0 11px; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .06); font: 500 13px var(--num); color: var(--soft); }
-.focus-quick button:hover, .focus-steps button:hover { background: rgba(255, 255, 255, .11); color: var(--ink); }
+.focus-quick button, .focus-steps button { height: 28px; padding: 0 11px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--ink-primary) 6%, transparent); font: 500 13px var(--num); color: var(--soft); }
+.focus-quick button:hover, .focus-steps button:hover { background: color-mix(in srgb, var(--ink-primary) 11%, transparent); color: var(--ink); }
 .focus-steps { display: flex; gap: 6px; }
-.focus-steps button[aria-pressed="true"] { background: var(--ink); color: #050506 !important; }
-.focus-use { align-self: flex-start; margin-top: 8px; height: 34px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--ink); color: #050506 !important; font-weight: 650; }
+.focus-steps button[aria-pressed="true"] { background: var(--ink); color: var(--on-tone) !important; }
+.focus-use { align-self: flex-start; margin-top: 8px; height: 34px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--ink); color: var(--on-tone) !important; font-weight: 650; }
 .focus-setting { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .focus-setting > span { display: inline-flex; align-items: center; gap: 7px; }
 .focus-accents { display: flex; gap: 8px; }
@@ -174,9 +179,9 @@ button.focus-rhythm:active { transform: scale(.985); }
 .focus-accents [data-accent="blue"] { background: #7eb4f4; } .focus-accents [data-accent="amber"] { background: #ffb547; }
 .focus-accents [data-accent="green"] { background: #6edb8f; } .focus-accents [data-accent="red"] { background: #ff6257; }
 .focus-accents button:hover { transform: scale(1.12); }
-.focus-accents button[aria-checked="true"] { box-shadow: 0 0 0 2px #0f0f11, 0 0 0 4px rgba(255, 255, 255, .7); }
-.focus-switch { appearance: none; position: relative; width: 32px; height: 19px; margin: 0; flex: none; border-radius: 99px; background: rgba(255, 255, 255, .16); cursor: pointer; transition: background-color 180ms ease; }
-.focus-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform 200ms var(--ease); }
+.focus-accents button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px color-mix(in srgb, var(--ink-primary) 70%, transparent); }
+.focus-switch { appearance: none; position: relative; width: 32px; height: 19px; margin: 0; flex: none; border-radius: 99px; background: color-mix(in srgb, var(--ink-primary) 16%, transparent); cursor: pointer; transition: background-color 180ms ease; }
+.focus-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--bg-canvas); transition: transform 200ms var(--ease); }
 .focus-switch:checked { background: var(--accent); }
 .focus-switch:checked::after { transform: translateX(13px); }
 .focus-sheet > .focus-muted { margin-top: 12px; }
@@ -205,14 +210,14 @@ button.focus-rhythm:active { transform: scale(.985); }
 .focus-dots button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: 99px; background: transparent;
   color: var(--faint); font-size: 12px; font-weight: 600; letter-spacing: .04em; transition: color 200ms ease, background-color 200ms ease; }
 .focus-dots button:hover { color: var(--soft); }
-.focus-dots button[aria-current] { color: var(--ink); background: rgba(255, 255, 255, .07); }
-.focus-dots i { font-style: normal; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 99px; background: var(--accent); color: #050506; font-size: 10.5px; line-height: 16px; }
+.focus-dots button[aria-current] { color: var(--ink); background: color-mix(in srgb, var(--ink-primary) 7%, transparent); }
+.focus-dots i { font-style: normal; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 99px; background: var(--accent); color: var(--on-tone); font-size: 10.5px; line-height: 16px; }
 
 /* ---------- Quiet ring ---------- */
 .face-quiet { position: relative; display: grid; place-items: center; width: clamp(280px, 44vmin, 470px); aspect-ratio: 1; }
 .face-quiet svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .face-quiet circle { fill: none; stroke-width: 6.5; stroke-linecap: round; }
-.face-quiet-track { stroke: #232325; }
+.face-quiet-track { stroke: var(--bg-hover); }
 .face-quiet-arc { stroke: var(--tone); transition: stroke-dashoffset 400ms linear, stroke 600ms ease; }
 .face-quiet span { font: 300 clamp(40px, 6vmin, 64px)/1 var(--num); color: var(--soft); font-variant-numeric: tabular-nums; opacity: 0; transform: scale(.96);
   transition: opacity 400ms ease, transform 400ms cubic-bezier(.23, 1, .32, 1); }
@@ -279,27 +284,27 @@ button.focus-rhythm:active { transform: scale(.985); }
 .todos-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 12px; }
 .todos-head h2 { margin: 0; font: 400 40px/1.1 var(--serif); letter-spacing: -.02em; }
 .todos-head span { font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.todos-add { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: rgba(255, 255, 255, .05);
+.todos-add { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: color-mix(in srgb, var(--ink-primary) 5%, transparent);
   box-shadow: inset 0 0 0 1px var(--line); cursor: text; transition: box-shadow 200ms ease, background-color 200ms ease; }
-.todos-add:focus-within { background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.todos-plus { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #050506; flex: none; }
+.todos-add:focus-within { background: color-mix(in srgb, var(--ink-primary) 7%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.todos-plus { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-tone); flex: none; }
 .todos-add input { flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; color: var(--ink); font: 400 19px/1.3 var(--serif); }
 .todos-add input::placeholder { color: var(--faint); }
 .todos-list { list-style: none; margin: 4px 0 0; padding: 0; }
 .todo { display: flex; align-items: center; gap: 14px; padding: 13px 16px; border-radius: 14px; animation: todo-in 360ms cubic-bezier(.23, 1, .32, 1); transition: background-color 160ms ease; }
-.todo:hover { background: rgba(255, 255, 255, .035); }
+.todo:hover { background: color-mix(in srgb, var(--ink-primary) 3.5%, transparent); }
 @keyframes todo-in { from { opacity: 0; transform: translateY(-6px); } }
 .todo-check { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .32); color: transparent; transition: background-color 220ms ease, box-shadow 220ms ease, color 220ms ease, transform 160ms cubic-bezier(.34, 1.56, .64, 1); }
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink-primary) 32%, transparent); color: transparent; transition: background-color 220ms ease, box-shadow 220ms ease, color 220ms ease, transform 160ms cubic-bezier(.34, 1.56, .64, 1); }
 .todo-check:hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .todo-check:active { transform: scale(.85); }
-.todo[data-done] .todo-check { background: var(--accent); box-shadow: none; color: #050506; }
+.todo[data-done] .todo-check { background: var(--accent); box-shadow: none; color: var(--on-tone); }
 .todo-text { flex: 1; min-width: 0; font: 400 19px/1.35 var(--serif); overflow-wrap: anywhere;
   background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0 1px; transition: background-size 320ms cubic-bezier(.23, 1, .32, 1), color 300ms ease; }
 .todo[data-done] .todo-text { background-size: 100% 1px; color: var(--faint); }
 .todo-remove { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--faint); opacity: 0; transition: opacity 140ms ease; }
 .todo:hover .todo-remove, .todo-remove:focus-visible { opacity: 1; }
-.todo-remove:hover { color: var(--ink); background: rgba(255, 255, 255, .06); }
+.todo-remove:hover { color: var(--ink); background: color-mix(in srgb, var(--ink-primary) 6%, transparent); }
 .todos-done-head { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding: 0 16px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
 .todos-done-head button { border: 0; background: transparent; color: var(--soft); font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 500; }
 .todos-done-head button:hover { color: var(--ink); }
@@ -311,7 +316,7 @@ button.focus-rhythm:active { transform: scale(.985); }
 
 /* Room-wide button colour must not show the tick before an item is done. */
 .focus-room .todo-check { color: transparent; }
-.focus-room .todo[data-done] .todo-check { color: #050506; }
+.focus-room .todo[data-done] .todo-check { color: var(--on-tone); }
 .focus-room .todo-text { flex: 0 1 auto; }
 .focus-room .todo-remove { margin-left: auto; }
 
@@ -357,19 +362,19 @@ html.sticky-window-root, html.sticky-window-root body, html.sticky-window-root #
 
 /* The routine block happening now. */
 .focus-routine { display: flex; align-items: flex-start; gap: 10px; }
-.focus-routine i { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .3); }
+.focus-routine i { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink-primary) 30%, transparent); }
 .focus-routine div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .focus-routine strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .focus-routine span { font-size: 12.5px; color: var(--faint); }
-.focus-routine-suggest { margin-top: 10px; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; transition: background-color 140ms ease, transform 120ms ease-out; }
-.focus-routine-suggest:hover { background: rgba(255, 255, 255, .13); }
+.focus-routine-suggest { margin-top: 10px; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink-primary) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-primary) 10%, transparent); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; transition: background-color 140ms ease, transform 120ms ease-out; }
+.focus-routine-suggest:hover { background: color-mix(in srgb, var(--ink-primary) 13%, transparent); }
 .focus-routine-suggest:active { transform: scale(.97); }
 .focus-block .focus-routine + .focus-muted, .focus-block .focus-routine-suggest + .focus-muted { margin-top: 8px; }
 
 /* ---------- Just the timer ----------
    The day and notes stay away until asked for; what is not needed yet is not drawn. */
-.focus-room { background: #000; grid-template-columns: minmax(230px, 280px) minmax(0, 1fr) minmax(230px, 280px); }
+.focus-room { background: var(--bg-canvas); grid-template-columns: minmax(230px, 280px) minmax(0, 1fr) minmax(230px, 280px); }
 .focus-room:not([data-details]) { grid-template-columns: minmax(0, 1fr); }
 .focus-room:not([data-details]) .focus-side { display: none; }
 .focus-top { grid-template-columns: 1fr auto; }
@@ -378,9 +383,9 @@ html.sticky-window-root, html.sticky-window-root body, html.sticky-window-root #
 .focus-top-right .focus-icon:hover, .focus-top-right .focus-icon[aria-pressed="true"] { color: var(--ink); }
 .focus-phase { height: 32px; padding: 0 14px; border: 0; border-radius: 99px; background: transparent; font-size: 14px !important; font-weight: 400 !important; letter-spacing: 0; text-transform: none; color: var(--soft) !important;
   transition: color 160ms ease, background-color 160ms ease; }
-.focus-phase:hover { background: rgba(255, 255, 255, .06); color: var(--ink) !important; }
+.focus-phase:hover { background: color-mix(in srgb, var(--ink-primary) 6%, transparent); color: var(--ink) !important; }
 .focus-intention-input { border-bottom-color: transparent; }
-.focus-intention-input:hover { border-bottom-color: rgba(255, 255, 255, .14); }
+.focus-intention-input:hover { border-bottom-color: color-mix(in srgb, var(--ink-primary) 14%, transparent); }
 .focus-play { width: 64px; height: 64px; box-shadow: none; }
 .focus-room:not([data-run]) .focus-ctrl { display: none; }
 .focus-plan { width: min(320px, 70%); }

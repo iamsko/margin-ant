@@ -74,7 +74,14 @@ export function useModDocument<T>(room: ModName, read: (raw: unknown) => T) {
   useWindowCloseSave(() => flush());
   useEffect(() => () => { void flush(); }, [flush]);
 
-  return { doc, update, remove, error, flush, toast };
+  /** Reads the saved document again, for when something else (the helper) changed it. */
+  const reload = useCallback(async () => {
+    window.clearTimeout(timer.current);
+    pending.current = null;
+    try { const d = await loadMod(room, read); current.current = d; setDoc(d); } catch (err) { setError(String(err)); }
+  }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { doc, update, remove, error, flush, toast, reload };
 }
 
 /** Today's date key, rolling over at midnight. */

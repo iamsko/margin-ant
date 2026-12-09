@@ -1,6 +1,8 @@
 // Skill Tree: name a skill, grow its tree however you like, and check off what you know.
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
+import { AskPane } from "../sidekick/AskPane";
+import type { AiBridge } from "../agent/AgentRoom";
 import { addDays, fromKey, todayKey } from "../calendar/calendarModel";
 import { TINTS, addOutline, branch, colorIndex, countFocus, emptySkill, hours, link, nextSteps, openSpot, practiced, readSkills, removeStep, setDone, tidy, type Skill, type Step } from "./skillsModel";
 import { CORE, SkillCanvas, type CanvasHandle } from "./SkillCanvas";
@@ -16,8 +18,9 @@ function focusLog(): { day: string; minutes: number; intention: string; endedAt:
   try { const log = JSON.parse(localStorage.getItem("marginant.focus.v1") ?? "{}").log; return Array.isArray(log) ? log : []; } catch { return []; }
 }
 
-export function SkillTreeRoom(props: RoomProps) {
-  const { doc, update, remove, error, flush, toast } = useModDocument("skills", readSkills);
+export function SkillTreeRoom(props: RoomProps & { ai?: AiBridge }) {
+  const { doc, update, remove, error, flush, toast, reload } = useModDocument("skills", readSkills);
+  const [asking, setAsking] = useState(false);
   const today = useToday(todayKey);
   const [picked, setPickedState] = useState<string | null>(() => { try { return localStorage.getItem(PICKED); } catch { return null; } });
   const [adding, setAdding] = useState(false);
@@ -63,8 +66,9 @@ export function SkillTreeRoom(props: RoomProps) {
 
   return (
     <ModShell {...props} room="skills" flush={flush} error={error} toast={toast} loading={!doc} bleed
-      right={skills.length > 0 && (
+      right={(skills.length > 0 || props.ai) && (
         <div className="skt-tabs" role="group" aria-label="Skills">
+          {props.ai && <button type="button" className="skt-tab-new skt-ask" aria-pressed={asking} title="Ask the helper to build or grow a skill tree" onClick={() => setAsking(v => !v)}><Sparkles size={14} />Ask AI</button>}
           {skills.map(s => {
             const on = !create && s.id === skill?.id;
             return renaming === s.id ? (
@@ -83,6 +87,15 @@ export function SkillTreeRoom(props: RoomProps) {
       )}>
       {skill && <SkillGame skill={skill} asleep={create} today={today} canFocus={props.rooms.includes("focus")} onPractise={step => void practise(skill, step)}
         onChange={f => update(d => ({ ...d, skills: d.skills.map(s => s.id === skill.id ? f(s) : s) }))} onDelete={() => drop(skill)} />}
+      {props.ai && asking && (
+        <aside className="skt-ai" aria-label="Ask AI">
+          <button type="button" className="skt-close" aria-label="Close" onClick={() => setAsking(false)}><svg width="14" height="14"><path d="M2 2L12 12M12 2L2 12" /></svg></button>
+          <AskPane noteId="" noteTitle="" getMarkdown={() => null} setMarkdown={() => undefined}
+            allNotes={props.ai.allNotes} folders={props.ai.folders} onOpenNote={props.ai.onOpenNote} onOpenBook={() => undefined}
+            onCreateNote={props.ai.onCreateNote} onAction={props.ai.onAction as never}
+            onRoom={() => { setAdding(false); void reload().then(() => { try { setPickedState(localStorage.getItem(PICKED)); } catch { /* keeps the current one */ } }); }} />
+        </aside>
+      )}
       {create && (
         <form className="skt-new" onSubmit={e => {
           e.preventDefault();

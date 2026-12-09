@@ -210,10 +210,21 @@ fn now_iso() -> String {
 }
 
 fn normalize_theme(theme: &str) -> String {
+    // The five current themes pass through; the older names stay as they are and the app maps them to a current one.
     match theme.trim().to_ascii_lowercase().as_str() {
+        "linen" => "linen".to_string(),
+        "studio" => "studio".to_string(),
+        "dusk" => "dusk".to_string(),
+        "graphite" => "graphite".to_string(),
+        "obsidian" => "obsidian".to_string(),
         "light" => "light".to_string(),
         "dark" => "dark".to_string(),
         "glass" => "glass".to_string(),
+        "sage" => "sage".to_string(),
+        "sky" => "sky".to_string(),
+        "rose" => "rose".to_string(),
+        "midnight" => "midnight".to_string(),
+        "ember" => "ember".to_string(),
         _ => "warm".to_string(),
     }
 }

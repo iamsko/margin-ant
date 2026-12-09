@@ -14,7 +14,7 @@
   overflow: hidden; background: var(--reader-canvas); color: var(--reader-ink);
   font: 400 14px/1.5 var(--font-sans);
 }
-[data-theme="dark"] .book-reader {
+[data-scheme="dark"] .book-reader {
   --reader-amber: #80683a;
   --reader-mint: #446958;
   --reader-rose: #835966;
@@ -97,7 +97,7 @@
 .reader-pdf {
   position: relative; container-type: inline-size; isolation: isolate;
   margin-inline: auto; max-width: none; line-height: 0; background: #fff;
-  box-shadow: 0 0 0 1px var(--reader-rule), 0 3px 13px rgba(35,31,28,.08);
+  box-shadow: 0 0 0 1px var(--reader-rule), 0 3px 13px color-mix(in srgb, var(--ink-primary) 10%, transparent);
 }
 .reader-pdf-image { display: block; width: 100%; height: auto; max-width: none; pointer-events: none; user-select: none; }
 .reader-pdf-text { position: absolute; inset: 0; z-index: 1; overflow: hidden; text-align: start; user-select: text; }
@@ -105,7 +105,7 @@
   position: absolute; color: transparent; font-family: sans-serif; line-height: 1; white-space: pre;
   margin: 0; padding: 0; transform-origin: top left; cursor: text;
 }
-.reader-text-run::selection, .reader-text-run ::selection { background: rgba(67, 125, 229, .34); color: transparent; }
+.reader-text-run::selection, .reader-text-run ::selection { background: var(--selection); color: transparent; }
 .reader-pdf .reader-ink { background: rgba(244, 194, 78, .42); color: transparent; }
 .reader-pdf .reader-ink[data-color="mint"] { background: rgba(102, 183, 139, .42); }
 .reader-pdf .reader-ink[data-color="rose"] { background: rgba(220, 132, 155, .42); }
@@ -214,6 +214,5 @@
 .reader-ink.is-saved-target, .reader-area-box.is-saved-target {
   outline: 2px solid var(--reader-accent); outline-offset: 1px;
 }
-.reader-prose ::highlight(folio-saved-target) { background-color: #f1d59c; color: #2d2117; }
-[data-theme="dark"] .reader-prose ::highlight(folio-saved-target) { background-color: #705631; color: #fff5dc; }
+.reader-prose ::highlight(folio-saved-target) { background-color: var(--highlight); color: var(--highlight-ink); }
 .reader-pdf-text ::highlight(folio-saved-target) { background-color: rgba(239, 177, 60, .52); color: transparent; }

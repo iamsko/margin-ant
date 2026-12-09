@@ -1,22 +1,18 @@
-/* The dark navigation rail carries its own legible palette in each workspace theme. */
+/* The navigation rail follows the theme: every --rail-* colour is an alias of a token. */
 .sidebar-pane.workspace-rail {
-  --rail-ground: #282e38;
-  --rail-ink: #f4efe5;
-  --rail-text: #d6d8da;
-  --rail-muted: #b0b6bf;
-  --rail-line: #424852;
-  --rail-selected: #414954;
-  --rail-hover: #363e48;
-  --rail-focus: #e8d4b2;
+  --rail-ground: var(--bg-sidebar);
+  --rail-ink: var(--ink-primary);
+  --rail-text: var(--ink-secondary);
+  --rail-muted: var(--ink-muted);
+  --rail-line: var(--border-hairline);
+  --rail-selected: var(--bg-active-list);
+  --rail-hover: var(--bg-hover);
+  --rail-focus: var(--accent);
   background: var(--rail-ground);
   color: var(--rail-text);
   border: 0;
   font-family: var(--font-sans);
-  color-scheme: dark;
 }
-
-html[data-theme="dark"] .workspace-rail { --rail-ground: #1c2028; --rail-line: #373d47; }
-html[data-theme="glass"] .workspace-rail { --rail-ground: rgb(35 42 53 / 95%); }
 
 .workspace-wordmark {
   flex: none;
@@ -114,16 +110,16 @@ html[data-theme="glass"] .workspace-rail { --rail-ground: rgb(35 42 53 / 95%); }
   max-height: min(50vh, 360px);
   overflow-y: auto;
   border-radius: 7px;
-  background: #343b46;
+  background: var(--bg-raised);
   color: var(--rail-text);
-  border-color: #505761;
-  box-shadow: 0 6px 18px rgb(12 17 24 / 22%);
+  border-color: var(--border-hairline);
+  box-shadow: var(--shadow-popover);
 }
 
 .workspace-rail .space-menu-section-label { color: var(--rail-muted); }
-.workspace-rail .space-menu-divider { background: #525862; }
+.workspace-rail .space-menu-divider { background: var(--border-hairline); }
 .workspace-rail .space-menu-item { border-radius: 3px; color: var(--rail-text); }
-.workspace-rail .space-menu-item:is(:hover, .is-active) { background: #48515e; color: var(--rail-ink); }
+.workspace-rail .space-menu-item:is(:hover, .is-active) { background: var(--bg-hover); color: var(--rail-ink); }
 
 .workspace-rail .folders-header {
   min-height: 39px;
@@ -194,7 +190,7 @@ html[data-theme="glass"] .workspace-rail { --rail-ground: rgb(35 42 53 / 95%); }
 .workspace-rail .folder-row:has(.rail-folder-options[aria-expanded="true"]) .folder-count { visibility: hidden; }
 .workspace-rail .folder-row:is(:hover, :focus-within) .rail-folder-options,
 .workspace-rail .rail-folder-options[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
-.workspace-rail .rail-folder-options:hover { background: #515968; color: var(--rail-ink); }
+.workspace-rail .rail-folder-options:hover { background: var(--bg-hover); color: var(--rail-ink); }
 
 .workspace-rail .pane-empty-state { margin: 8px; padding: 0; text-align: left; color: var(--rail-muted); }
 .workspace-rail .pane-empty-state p { color: inherit; }
@@ -238,3 +234,47 @@ html[data-theme="glass"] .workspace-rail { --rail-ground: rgb(35 42 53 / 95%); }
   .workspace-ant { forced-color-adjust: none; background: CanvasText; }
   .workspace-rail .folders-list .folder-row.is-active { outline: 1px solid Highlight; outline-offset: -1px; }
 }
+
+/* ---------- A quieter, smaller rail that wears the theme ---------- */
+html .sidebar-pane.workspace-rail {
+  --rail-ground: var(--bg-sidebar);
+  --rail-ink: var(--ink-primary);
+  --rail-text: var(--ink-secondary);
+  --rail-muted: var(--ink-muted);
+  --rail-line: var(--border-subtle);
+  --rail-selected: var(--bg-hover);
+  --rail-hover: color-mix(in srgb, var(--bg-hover) 55%, transparent);
+  --rail-focus: var(--accent);
+  color-scheme: inherit;
+  border-right: 1px solid var(--border-subtle);
+}
+.workspace-rail .workspace-wordmark { min-height: 44px; margin-inline: 14px 8px; gap: 8px; border-bottom: 0; font-size: 16px; letter-spacing: -.03em; }
+.workspace-rail .workspace-ant { flex-basis: 22px; height: 22px; }
+.workspace-rail .rail-collapse { margin-left: auto; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--rail-muted); cursor: pointer; opacity: 0; transition: opacity 140ms ease, background-color 140ms ease; }
+.workspace-rail:is(:hover, :focus-within) .rail-collapse { opacity: 1; }
+.workspace-rail .rail-collapse:hover { background: var(--rail-hover); color: var(--rail-ink); }
+
+.workspace-rail .space-header.space-header-compact { padding: 2px 8px 6px 14px; }
+.workspace-rail .space-header .rail-section-label { display: none; }
+.workspace-rail .space-switcher-name { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.workspace-rail .space-header-compact .space-switcher-trigger { margin-left: -6px; padding: 4px 6px; border-radius: 7px; }
+.workspace-rail :is(.all-spaces-btn, .sidebar-icon-btn, .rail-folder-options) { width: 24px; height: 24px; border-radius: 6px; }
+
+.workspace-rail .space-menu-popover { left: 8px; right: 8px; border-radius: 10px; background: var(--bg-surface); color: var(--ink-primary); border-color: var(--border-hairline); box-shadow: var(--shadow-popover); }
+.workspace-rail .space-menu-divider { background: var(--border-subtle); }
+.workspace-rail .space-menu-item { border-radius: 6px; }
+.workspace-rail .space-menu-item:is(:hover, .is-active) { background: var(--bg-hover); color: var(--ink-primary); }
+
+.workspace-rail .folders-header { min-height: 26px; padding: 8px 8px 4px 14px; }
+.workspace-rail .folders-header .rail-section-label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.workspace-rail .folders-list { gap: 1px; padding: 0 6px 10px; }
+.workspace-rail .folders-list .folder-row { min-height: 30px; border-radius: 7px; }
+.workspace-rail .folder-select-btn { gap: 8px; padding: 0 8px; }
+.workspace-rail .folders-list .folder-name { font-size: 13px; }
+.workspace-rail .folders-list .folder-row.is-active { box-shadow: none; }
+.workspace-rail .rail-folder-options:hover { background: var(--rail-selected); color: var(--rail-ink); }
+.workspace-rail .pane-empty-state .btn-secondary { background: transparent; }
+
+.rail-footer { margin: 0 8px; padding: 6px 0 8px; border-top: 0; }
+.rail-trash { padding: 6px 8px; border-radius: 7px; font-size: 12.5px; }
+.rail-trash:hover { background: var(--rail-hover); color: var(--rail-ink); }

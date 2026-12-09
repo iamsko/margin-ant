@@ -13,5 +13,5 @@
 .book-search-results ul { list-style: none; padding: 0; margin: 0; }
 .book-search-results li { border-bottom: 1px solid var(--reader-rule); }
 .book-search .book-search-results li button { display: block; width: 100%; padding: 10px 2px; text-align: start; color: var(--reader-ink); font: 400 14px/1.5 var(--reader-serif); overflow-wrap: anywhere; }
-.book-search-results mark { color: inherit; background: color-mix(in srgb, #ca963a 38%, transparent); }
+.book-search-results mark { color: inherit; background: var(--highlight); }
 .book-search-more { margin-top: 10px; }

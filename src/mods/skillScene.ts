@@ -19,7 +19,7 @@ export type View = { x: number; y: number; z: number; width: number; height: num
 
 const HEAD = `#version 300 es
 precision highp float;
-uniform vec3 cam; uniform vec2 size; uniform float dpr; uniform vec2 lamp;
+uniform vec3 cam; uniform vec2 size; uniform float dpr; uniform vec2 lamp; uniform vec3 ringc;
 `;
 const NOISE = `
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -82,7 +82,7 @@ void main(){
   vec3 c = tone(mix(faceC, metalC, metal));
   float alpha = max(a, shade * (1. - a));
   vec3 outC = c * a; alpha = a + shade * (1. - a);
-  outC = mix(outC, vec3(.95, .95, .94), ring * .8); alpha = max(alpha, ring * .8);
+  outC = mix(outC, ringc, ring * .8); alpha = max(alpha, ring * .8);
   color = vec4(outC + a * (hash(gl_FragCoord.xy) - .5) / 255., alpha);
 }`;
 
@@ -151,6 +151,17 @@ export class Scene {
   /** Told when the graphics card lets go of the drawing (false) and when it is back (true). */
   onChange: (ok: boolean) => void = () => {};
   ok = true;
+  /** The page colour and the ink colour of the active theme, read from the tokens when the theme changes. */
+  private ground: [number, number, number] = [0, 0, 0]; private ink: [number, number, number] = [.95, .95, .94];
+  private themeKey = "";
+  private readTheme() {
+    const root = document.documentElement, key = (root.dataset.theme ?? "") + "|" + (root.dataset.scheme ?? "");
+    if (key === this.themeKey) return;
+    this.themeKey = key;
+    const cs = getComputedStyle(root);
+    this.ground = tokenRgb(cs.getPropertyValue("--bg-canvas"), this.ground);
+    this.ink = tokenRgb(cs.getPropertyValue("--ink-primary"), this.ink);
+  }
 
   /** Throws when the graphics card cannot do this; the caller then draws flat plates instead. */
   constructor() {
@@ -169,7 +180,7 @@ export class Scene {
     const gl = this.gl;
     this.at.clear(); this.made = [];
     this.plate = program(gl, PLATE_V, PLATE_F); this.track = program(gl, TRACK_V, TRACK_F);
-    for (const p of [this.plate, this.track]) this.at.set(p, ["cam", "size", "dpr", "lamp"].map(n => gl.getUniformLocation(p, n)));
+    for (const p of [this.plate, this.track]) this.at.set(p, ["cam", "size", "dpr", "lamp", "ringc"].map(n => gl.getUniformLocation(p, n)));
     const quad = gl.createBuffer()!;
     this.plateData = gl.createBuffer()!; this.trackData = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -192,6 +203,7 @@ export class Scene {
     gl.uniform2f(at[1], v.width, v.height);
     gl.uniform1f(at[2], v.dpr);
     gl.uniform2f(at[3], v.lamp.x, v.lamp.y);
+    gl.uniform3f(at[4], this.ink[0], this.ink[1], this.ink[2]);
   }
 
   /** Turns the branches into strips and hands them to the card. */
@@ -231,7 +243,8 @@ export class Scene {
     if (!this.ok || gl.isContextLost()) return;
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     gl.viewport(0, 0, W, H);
-    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    this.readTheme();
+    gl.clearColor(this.ground[0], this.ground[1], this.ground[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     // Channels with silver lie over the empty ones where they share a way.
@@ -267,4 +280,14 @@ let shared: Scene | null | undefined;
 export function sharedScene(): Scene | null {
   if (shared === undefined) { try { shared = new Scene(); } catch { shared = null; } }
   return shared;
+}
+
+/** Reads a #hex or rgb() token value as 0..1 channels. */
+function tokenRgb(raw: string, fallback: [number, number, number]): [number, number, number] {
+  const s = raw.trim();
+  let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+  if (m) { const h = m[1].length === 3 ? m[1].replace(/./g, c => c + c) : m[1]; return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number]; }
+  m = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/i.exec(s);
+  if (m) return [+m[1] / 255, +m[2] / 255, +m[3] / 255];
+  return fallback;
 }

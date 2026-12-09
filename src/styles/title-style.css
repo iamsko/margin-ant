@@ -8,7 +8,7 @@
   --title-grey: #66635e;
 }
 
-html[data-theme="dark"] {
+html[data-scheme="dark"] {
   --title-red: #ff9c92;
   --title-orange: #f2b56b;
   --title-green: #8fd19e;
@@ -71,7 +71,7 @@ html[data-theme="dark"] {
   border: 1px solid var(--border-hairline);
   border-radius: 8px;
   background: var(--bg-surface);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-popover);
 }
 
 .title-style-row {

@@ -119,9 +119,45 @@ test("an action block becomes a card, and a half-written one waits", () => {
   assert.match(describeAction({ do: "folder.create", name: "Cars", space: "Garage" }), /“Cars” in “Garage”/);
 });
 
-test("templates and folders are always shown to the helper", () => {
-  const c = buildContext("", { note: null, book: null, templates: [{ name: "Brake bleed", md: "- [ ] a" }], folders: [{ name: "Repairs", space: "Cars" }] });
+test("templates are always shown to the helper", () => {
+  const c = buildContext("", { note: null, book: null, templates: [{ name: "Brake bleed", md: "- [ ] a" }] });
   assert.match(c, /<template name="Brake bleed">\n- \[ \] a\n<\/template>/);
-  assert.match(c, /Cars \/ Repairs/);
   assert.match(c, /"do":"template.create"/);
+});
+
+test("with All notes on the helper sees the current space's folders and may organise them", () => {
+  const folders = [{ name: "Repairs", space: "Cars", current: true }, { name: "Recipes", space: "Home" }];
+  const on = buildContext("", { note: null, book: null, folders, library: { notes: [], found: [], books: [] } });
+  assert.match(on, /Folders in the current space \("Cars"\)\nRepairs/);
+  assert.match(on, /Home \/ Recipes/);
+  assert.match(on, /folder\.create \{name\}/);
+  const off = buildContext("", { note: null, book: null, folders });
+  assert.doesNotMatch(off, /Repairs/);
+  assert.match(off, /switch on All notes/);
+});
+
+test("bulk, whole-note and cleanup actions are understood", () => {
+  assert.deepEqual(readAction('{"do":"note.write","md":""}'), { do: "note.write", md: "" });
+  assert.equal(readAction('{"do":"note.write"}'), null);
+  assert.equal(readAction('{"do":"note.write","md":"x","mode":"swap"}'), null);
+  assert.ok(readAction('{"do":"note.delete","all":true}'));
+  assert.ok(readAction('{"do":"note.delete","ids":["a","b"]}'));
+  assert.equal(readAction('{"do":"note.delete","ids":[1]}'), null);
+  assert.equal(describeAction({ do: "note.delete", all: true }), "Move every note to the Trash");
+  assert.equal(describeAction({ do: "note.delete", ids: ["a", "b", "c"] }), "Move 3 notes to the Trash");
+  assert.equal(describeAction({ do: "note.write", md: "" }), "Clear everything in this note");
+  assert.equal(describeAction({ do: "note.write", md: "x", mode: "append" }), "Add this to the end of this note");
+  assert.match(describeAction({ do: "trash.empty" }), /cannot be undone/);
+  assert.match(describeAction({ do: "folder.delete", folder: "Old" }), /notes go to the Trash/);
+  const c = buildContext("", { note: null, book: null });
+  assert.match(c, /Never refuse or ask for permission first/);
+  assert.match(c, /all: true/);
+});
+
+test("a skill tree action needs a title and well-formed skills", () => {
+  const ok = readAction('{"do":"board.tree","title":"Auto electrics","nodes":[{"id":"a","label":"Safety"},{"id":"b","label":"Meter","needs":["a"]}]}');
+  assert.equal(ok?.do, "board.tree");
+  assert.match(describeAction(ok!), /Auto electrics.*2 skills/);
+  assert.equal(readAction('{"do":"board.tree","title":"T","nodes":[]}'), null);
+  assert.equal(readAction('{"do":"board.tree","title":"T","nodes":[{"id":"a"}]}'), null);
 });

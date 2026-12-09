@@ -1,4 +1,4 @@
-export type ThemeMode = "warm" | "light" | "dark" | "glass";
+export type ThemeMode = "linen" | "studio" | "dusk" | "graphite" | "obsidian";
 export type EditorMode = "rich" | "markdown" | "split";
 
 export interface Space {

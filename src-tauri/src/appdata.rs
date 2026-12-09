@@ -104,3 +104,19 @@ pub fn unprotect_secret(blob: String) -> Result<String, String> {
         Err("This secret can only be read on the Windows account that saved it".into())
     }
 }
+
+/// Copies the small settings and template files into a backup folder.
+pub fn copy_store(from: &Path, to: &Path) {
+    let Ok(entries) = std::fs::read_dir(from) else { return };
+    if std::fs::create_dir_all(to).is_err() {
+        return;
+    }
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("json") {
+            if let Some(name) = path.file_name() {
+                let _ = std::fs::copy(&path, to.join(name));
+            }
+        }
+    }
+}

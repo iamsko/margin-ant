@@ -188,8 +188,8 @@
   margin: 8px 0 0;
   padding: 6px 8px;
   border-radius: 5px;
-  border: 1px solid color-mix(in srgb, var(--danger, #a63a3a) 30%, var(--reader-rule));
-  background: color-mix(in srgb, var(--danger, #a63a3a) 7%, var(--reader-paper));
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--reader-rule));
+  background: color-mix(in srgb, var(--danger) 7%, var(--reader-paper));
   color: var(--reader-ink);
   font-size: 11.5px;
   line-height: 1.45;

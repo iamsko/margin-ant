@@ -10,7 +10,7 @@ import { DiaryRoom } from "../diary/DiaryRoom";
 import { CalendarRoom } from "../calendar/CalendarRoom";
 import { modOn } from "../mods/modStore";
 import { SkillTreeRoom } from "../mods/SkillTreeRoom";
-import { AgentRoom } from "../agent/AgentRoom";
+import { AgentRoom, type AiBridge } from "../agent/AgentRoom";
 import { FocusRoom } from "../focus/FocusRoom";
 import { ReadingRoom } from "../reading/ReadingRoom";
 import { LibraryRoomSwitch, ROOM_ORDER, ROOM_PREFERENCE, type LibraryRoom } from "./LibraryRoomSwitch";
@@ -30,6 +30,8 @@ interface SpacesViewProps extends SpaceActions {
   onOpenVaultFolder: () => void;
   onBackupVault: () => void;
   onRestoreVault: () => void;
+  /** What the Agent page needs to act on the app. */
+  ai?: AiBridge;
 }
 
 const fold = (value: string) => value.normalize("NFC").toLocaleLowerCase();
@@ -159,9 +161,9 @@ export function SpacesView(props: SpacesViewProps) {
     return () => { live = false; window.clearTimeout(wait); };
   }, [search, room]);
 
-  if (room === "agent") return <AgentRoom rooms={rooms} onNavigate={selectRoom} />;
+  if (room === "agent") return <AgentRoom rooms={rooms} onNavigate={selectRoom} ai={props.ai} />;
 
-  if (room === "skills") return <SkillTreeRoom rooms={rooms} onNavigate={selectRoom} />;
+  if (room === "skills") return <SkillTreeRoom rooms={rooms} onNavigate={selectRoom} ai={props.ai} />;
 
   if (room === "focus") {
     return <FocusRoom rooms={rooms} onNavigate={selectRoom} />;

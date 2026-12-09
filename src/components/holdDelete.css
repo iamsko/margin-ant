@@ -4,15 +4,15 @@ button.folio-hold-delete,
 .sb-modal-footer button.folio-hold-delete,
 .trash-modal-footer button.folio-hold-delete {
   --hold-progress: 0;
-  --hold-bg: #f9eded;
-  --hold-bg-hover: #f5e2e3;
-  --hold-border: rgba(166, 46, 53, 0.36);
-  --hold-border-active: #a82830;
-  --hold-ink: #8f232a;
-  --hold-fill-bg: #b82832;
-  --hold-fill-edge: #861820;
-  --hold-fill-ink: #fffdf9;
-  --hold-track: rgba(143, 35, 42, 0.24);
+  --hold-bg: var(--danger-tint);
+  --hold-bg-hover: color-mix(in srgb, var(--danger) 16%, var(--danger-tint));
+  --hold-border: color-mix(in srgb, var(--danger) 42%, transparent);
+  --hold-border-active: var(--danger);
+  --hold-ink: var(--danger);
+  --hold-fill-bg: var(--danger);
+  --hold-fill-edge: var(--danger-hover);
+  --hold-fill-ink: var(--bg-raised);
+  --hold-track: color-mix(in srgb, var(--danger) 26%, transparent);
   position: relative;
   display: inline-grid;
   align-items: center;
@@ -34,57 +34,7 @@ button.folio-hold-delete,
   user-select: none;
   -webkit-user-select: none;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
-}
-
-html[data-theme="light"] button.folio-hold-delete,
-html[data-theme="light"] .dialog-footer button.folio-hold-delete,
-html[data-theme="light"] .modal-footer button.folio-hold-delete,
-html[data-theme="light"] .sb-modal-footer button.folio-hold-delete,
-html[data-theme="light"] .trash-modal-footer button.folio-hold-delete {
-  --hold-bg: #fef1f2;
-  --hold-bg-hover: #fde4e6;
-  --hold-border: rgba(185, 28, 28, 0.34);
-  --hold-border-active: #b91c1c;
-  --hold-ink: #991b1b;
-  --hold-fill-bg: #be1e28;
-  --hold-fill-edge: #88131b;
-  --hold-fill-ink: #ffffff;
-  --hold-track: rgba(153, 27, 27, 0.22);
-}
-
-html[data-theme="dark"] button.folio-hold-delete,
-html[data-theme="dark"] .dialog-footer button.folio-hold-delete,
-html[data-theme="dark"] .modal-footer button.folio-hold-delete,
-html[data-theme="dark"] .sb-modal-footer button.folio-hold-delete,
-html[data-theme="dark"] .trash-modal-footer button.folio-hold-delete,
-.sb-room button.folio-hold-delete,
-.sb-room .sb-modal-footer button.folio-hold-delete {
-  --hold-bg: rgba(224, 92, 98, 0.14);
-  --hold-bg-hover: rgba(224, 92, 98, 0.21);
-  --hold-border: rgba(235, 112, 118, 0.42);
-  --hold-border-active: #ef767d;
-  --hold-ink: #f7b8bc;
-  --hold-fill-bg: #c9353f;
-  --hold-fill-edge: #ff9ea4;
-  --hold-fill-ink: #fffafa;
-  --hold-track: rgba(247, 184, 188, 0.25);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-html[data-theme="glass"] button.folio-hold-delete,
-html[data-theme="glass"] .dialog-footer button.folio-hold-delete,
-html[data-theme="glass"] .modal-footer button.folio-hold-delete,
-html[data-theme="glass"] .trash-modal-footer button.folio-hold-delete {
-  --hold-bg: rgba(250, 234, 235, 0.88);
-  --hold-bg-hover: rgba(247, 222, 224, 0.95);
-  --hold-border: rgba(162, 42, 49, 0.38);
-  --hold-border-active: #a3262e;
-  --hold-ink: #8a2027;
-  --hold-fill-bg: #b42731;
-  --hold-fill-edge: #7c161d;
-  --hold-fill-ink: #ffffff;
-  --hold-track: rgba(138, 32, 39, 0.24);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bg-raised) 45%, transparent);
 }
 
 button.folio-hold-delete:hover:not(:disabled):not([data-holding="true"]),
@@ -180,7 +130,7 @@ button.folio-hold-delete:focus-visible {
 }
 
 .folio-hold-layer.is-fill .folio-hold-ring-track {
-  stroke: rgba(255, 255, 255, 0.32);
+  stroke: color-mix(in srgb, var(--bg-raised) 40%, transparent);
 }
 
 .folio-hold-layer.is-fill .folio-hold-ring-arc {

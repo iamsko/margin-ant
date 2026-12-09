@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FilePlus2, FolderPlus } from "lucide-react";
+import { FilePlus2, PenLine } from "lucide-react";
 import "./pane-create-menu.css";
 
 type Props = {
@@ -11,7 +11,8 @@ type Props = {
 };
 type Anchor = { x: number; y: number; folderId: string | null; origin: HTMLElement | null };
 
-export function PaneCreateMenu({activeFolderId, folders, canCreateFolder, onNote, onFolder}: Props) {
+// Right-clicking the notes list makes a note. Folders are made from the sidebar.
+export function PaneCreateMenu({activeFolderId, folders, onNote}: Props) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -56,6 +57,6 @@ export function PaneCreateMenu({activeFolderId, folders, canCreateFolder, onNote
   }}>
     {folder && <small>{folder.name}</small>}
     <button role="menuitem" disabled={!folder} onClick={()=>{setAnchor(null);if(folder)onNote(folder.id);}}><FilePlus2 size={16}/>New note</button>
-    <button role="menuitem" disabled={!canCreateFolder} onClick={()=>{setAnchor(null);onFolder();}}><FolderPlus size={16}/>New folder</button>
+    <button role="menuitem" onClick={()=>{setAnchor(null);window.dispatchEvent(new CustomEvent("marginant:board-open"));}}><PenLine size={16}/>Whiteboard</button>
   </div>;
 }

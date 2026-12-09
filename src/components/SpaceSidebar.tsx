@@ -8,6 +8,8 @@ import {
   LayoutGrid,
   MoreHorizontal,
   Pencil,
+  PanelLeftClose,
+  PenLine,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -29,6 +31,8 @@ interface SpaceSidebarProps {
   onOpenMoveFolder: (folder: Folder) => void;
   onRequestDeleteFolder: (folder: Folder) => void;
   onOpenTrash: () => void;
+  /** Closes the panel. */
+  onCollapse?: () => void;
 }
 
 export function SpaceSidebar({
@@ -45,6 +49,7 @@ export function SpaceSidebar({
   onOpenMoveFolder,
   onRequestDeleteFolder,
   onOpenTrash,
+  onCollapse,
 }: SpaceSidebarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [folderMenu, setFolderMenu] = useState<{ id: string; x: number; y: number; host: Element } | null>(null);
@@ -103,6 +108,7 @@ export function SpaceSidebar({
       <div className="workspace-wordmark">
         <span className="workspace-ant" aria-hidden="true" />
         <span>Margin Ant</span>
+        {onCollapse ? <button type="button" className="rail-collapse" onClick={onCollapse} title="Hide this panel" aria-label="Hide folders"><PanelLeftClose size={15} /></button> : null}
       </div>
       <div className="space-header space-header-compact" ref={headerRef}
         onBlur={(event) => {
@@ -146,6 +152,17 @@ export function SpaceSidebar({
             data-testid="open-spaces-view-btn"
           >
             <LayoutGrid size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="all-spaces-btn board-open-btn"
+            title="Whiteboard (Ctrl Shift B)"
+            aria-label="Open the whiteboard"
+            onClick={() => window.dispatchEvent(new CustomEvent("marginant:board-open"))}
+            data-testid="open-board-btn"
+          >
+            <PenLine size={15} />
           </button>
         </div>
 

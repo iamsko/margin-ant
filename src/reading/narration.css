@@ -18,7 +18,7 @@
   border: 1px solid var(--reader-rule);
   border-radius: 9px;
   padding: 11px 13px;
-  box-shadow: var(--shadow-popover, 0 8px 26px rgb(24 19 15 / 14%));
+  box-shadow: var(--shadow-popover);
   font: 400 13px/1.42 var(--font-sans);
   user-select: none;
   backdrop-filter: blur(14px);
@@ -283,8 +283,8 @@
   margin: 9px 0 1px;
   padding: 7px 9px;
   border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--danger, #a63a3a) 32%, var(--reader-rule));
-  background: color-mix(in srgb, var(--danger, #a63a3a) 8%, var(--reader-paper));
+  border: 1px solid color-mix(in srgb, var(--danger) 32%, var(--reader-rule));
+  background: color-mix(in srgb, var(--danger) 8%, var(--reader-paper));
   color: var(--reader-ink);
   font-size: 12px;
   line-height: 1.45;
@@ -292,15 +292,9 @@
 }
 
 .reader-prose ::highlight(folio-narration-sentence) {
-  background-color: #e9d5a8;
-  color: #302316;
-  text-decoration: underline #9b762a;
-}
-
-[data-theme="dark"] .reader-prose ::highlight(folio-narration-sentence) {
-  background-color: #695532;
-  color: #fff4d6;
-  text-decoration-color: #d4ae64;
+  background-color: color-mix(in srgb, var(--highlight) 70%, transparent);
+  color: var(--highlight-ink);
+  text-decoration: underline var(--warning);
 }
 
 .reader-pdf-text ::highlight(folio-narration-sentence) {
@@ -309,13 +303,8 @@
 }
 
 .reader-prose ::highlight(folio-narration-clip) {
-  background-color: #e0bc77;
-  color: #302316;
-}
-
-[data-theme="dark"] .reader-prose ::highlight(folio-narration-clip) {
-  background-color: #856a37;
-  color: #fff3d1;
+  background-color: var(--highlight);
+  color: var(--highlight-ink);
 }
 
 .reader-pdf-text ::highlight(folio-narration-clip) {
