@@ -1,5 +1,6 @@
 import { clearGlassWindow } from "./lib/glass";
 import { PaneCreateMenu } from "./components/PaneCreateMenu";
+import { SpaceStrip } from "./strip/SpaceStrip";
 import { useMemo, useCallback, useEffect, useRef, useState } from "react";
 import "./styles/safety.css";
 import "./styles/notes-plain.css";
@@ -1691,7 +1692,7 @@ export default function App() {
         />
       ) : (
         <div
-          className={`app-shell${focusMode ? " is-focus-mode" : ""}`}
+          className={`app-shell${focusMode ? " is-focus-mode" : ""}${!focusMode && activeSpaceId ? ` has-strip${railOpen ? " rail-open" : ""}` : ""}`}
           style={
             focusMode
               ? undefined
@@ -1700,6 +1701,8 @@ export default function App() {
                 }
           }
         >
+          {!focusMode && activeSpaceId ? <SpaceStrip key={activeSpaceId} spaceId={activeSpaceId} from={railOpen ? 3 : 1} /> : null}
+
           {!focusMode && railOpen ? (
             <SpaceSidebar
               spaces={spaces}
@@ -1864,6 +1867,7 @@ export default function App() {
               />
             ) : null}
           </div>
+
         </div>
       )}
 

@@ -1891,7 +1891,6 @@ dialog.folio-dialog::backdrop {
   padding: 0.04em 0;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  color: var(--highlight-ink);
 }
 
 /* ============================================================================

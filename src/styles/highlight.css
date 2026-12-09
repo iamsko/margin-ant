@@ -1,0 +1,48 @@
+/* Highlights: a textbook marker. A soft bar behind the lower part of the line, never a block that hides the words.
+   A note stores a pastel colour as --hl. On a light page it is painted as is; on a dark page it becomes a soft wash,
+   so the text keeps the theme's ink and stays readable. */
+
+.folio-prose .ProseMirror mark,
+mark[data-color] {
+  --hl-fill: var(--hl, #fef08a);
+  color: var(--ink-primary);
+  background-color: transparent;
+  background-image: linear-gradient(transparent 14%, var(--hl-fill) 14%, var(--hl-fill) 94%, transparent 94%);
+  border-radius: 2px;
+  padding: 0;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+html[data-scheme="dark"] .folio-prose .ProseMirror mark,
+html[data-scheme="dark"] mark[data-color] {
+  --hl-fill: color-mix(in srgb, var(--hl, #fef08a) 40%, transparent);
+}
+
+/* A strong colour picked by hand, on a light page, takes white text. */
+html[data-scheme="light"] .folio-prose .ProseMirror mark[style*="--hl-ink-light"],
+html[data-scheme="light"] mark[data-color][style*="--hl-ink-light"] { color: var(--hl-ink-light); }
+
+/* Highlights saved by earlier versions asked for the theme's own text colour. */
+.folio-prose .ProseMirror mark[style*="color: inherit"] { color: var(--ink-primary) !important; }
+
+/* ---- the toolbar button: marker, colour bar and a menu ---- */
+.highlight-menu-anchor .hl-split { display: inline-flex; align-items: center; }
+.hl-main { position: relative; min-width: 30px; padding: 0 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.hl-main .hl-bar { position: absolute; left: 7px; right: 7px; bottom: 3px; height: 3px; border-radius: 2px; }
+.hl-caret { min-width: 18px; width: 18px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--ink-muted); }
+.hl-caret svg { transition: transform 160ms var(--ease-out); }
+.hl-caret[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.highlight-menu-anchor .highlight-popover { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 236px; max-width: none; padding: 10px; background: var(--bg-raised); border: 1px solid var(--border-hairline); box-shadow: var(--shadow-popover); border-radius: 10px; }
+.hl-title { grid-column: 1 / -1; margin: 0 2px 2px; color: var(--ink-muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.hl-chip { display: grid; place-items: center; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; cursor: pointer; transition: transform 120ms var(--ease-out), border-color 120ms ease; }
+.hl-chip span { display: block; width: 100%; padding: 4px 0; text-align: center; font-size: 12.5px; font-weight: 500; color: var(--ink-primary); border-radius: 3px;
+  --hl-fill: var(--hl);
+  background-image: linear-gradient(transparent 14%, var(--hl-fill) 14%, var(--hl-fill) 94%, transparent 94%); }
+html[data-scheme="dark"] .hl-chip span { --hl-fill: color-mix(in srgb, var(--hl) 40%, transparent); }
+.hl-chip:hover { transform: scale(1.06); border-color: var(--border-strong); }
+.hl-chip[aria-pressed="true"] { border-color: var(--ink-primary); }
+.hl-chip:focus-visible, .hl-main:focus-visible, .hl-caret:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.hl-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+.hl-foot .highlight-custom { font-size: 12px; }

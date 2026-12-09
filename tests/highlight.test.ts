@@ -1,7 +1,7 @@
 // Highlighted text must stay readable in every theme, whatever colour is picked.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { highlightStyle, readableInk } from "../src/lib/highlight.ts";
+import { DEFAULT_HIGHLIGHT, HIGHLIGHT_SWATCHES, highlightStyle, readableInk } from "../src/lib/highlight.ts";
 
 test("pale highlights get dark text", () => {
   for (const colour of ["#FEF08A", "#DCFCE7", "#DBEAFE", "#FCE7F3", "#FFEDD5", "#fff"]) {
@@ -24,10 +24,18 @@ test("a colour it cannot measure is treated as pale", () => {
   assert.equal(readableInk("tomato"), "#1d1c19");
 });
 
-test("the style names the background and a text colour, never 'inherit'", () => {
-  assert.equal(highlightStyle("#FEF08A"), "background-color: #FEF08A; color: #1d1c19");
+test("there are nine soft colours, all pale, led by the yellow that ==text== means", () => {
+  assert.equal(HIGHLIGHT_SWATCHES.length, 9);
+  assert.equal(HIGHLIGHT_SWATCHES[0].color, DEFAULT_HIGHLIGHT);
+  assert.equal(new Set(HIGHLIGHT_SWATCHES.map(s => s.color)).size, 9);
+  for (const s of HIGHLIGHT_SWATCHES) assert.equal(readableInk(s.color), "#1d1c19", s.name);
+});
+
+test("the style carries only the colour, and white text for a strong colour", () => {
+  assert.equal(highlightStyle("#FEF08A"), "--hl: #FEF08A");
+  assert.equal(highlightStyle("#1e3a8a"), "--hl: #1e3a8a; --hl-ink-light: #ffffff");
 });
 
 test("a colour value cannot smuggle in other styles", () => {
-  assert.equal(highlightStyle("red; position: fixed"), "background-color: #FEF08A; color: #1d1c19");
+  assert.equal(highlightStyle("red; position: fixed"), "--hl: #FEF08A");
 });

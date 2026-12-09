@@ -1,14 +1,20 @@
+// Highlights look like a textbook marker: a soft pastel bar behind the lower part of the line, with the text left in the
+// theme's own ink. The colour a note stores is the pastel; how it is painted (solid on a light page, a soft wash on a
+// dark one) is decided by styles/highlight.css, so the words stay readable in every theme.
+
+/** Written in a note as plain ==text==, so it must not change. */
 export const DEFAULT_HIGHLIGHT = "#FEF08A";
 
 export const HIGHLIGHT_SWATCHES = [
-  { name: "Warm Yellow", color: DEFAULT_HIGHLIGHT },
-  { name: "Sage", color: "#DCFCE7" },
-  { name: "Sky", color: "#DBEAFE" },
-  { name: "Blush", color: "#FCE7F3" },
-  { name: "Peach", color: "#FFEDD5" },
-  { name: "Lavender", color: "#E9D5FF" },
-  { name: "Mint", color: "#99F6E4" },
-  { name: "Coral", color: "#FDA4AF" },
+  { name: "Yellow", color: DEFAULT_HIGHLIGHT },
+  { name: "Green", color: "#BBF7D0" },
+  { name: "Blue", color: "#BFDBFE" },
+  { name: "Pink", color: "#FBCFE8" },
+  { name: "Orange", color: "#FED7AA" },
+  { name: "Purple", color: "#DDD6FE" },
+  { name: "Aqua", color: "#A5F3FC" },
+  { name: "Red", color: "#FECACA" },
+  { name: "Grey", color: "#E5E7EB" },
 ] as const;
 
 const DARK_INK = "#1d1c19";
@@ -39,8 +45,11 @@ export function readableInk(colour: string): string {
   return light > 0.2 ? DARK_INK : LIGHT_INK;
 }
 
-/** Inline style for a highlight. The text colour is explicit so themes cannot hide it. */
+/**
+ * Inline style for a highlight: only the colour, as a custom property. The paint itself lives in styles/highlight.css.
+ * A strong custom colour on a light page also names white text for itself.
+ */
 export function highlightStyle(colour: string): string {
   const safe = SAFE_COLOUR.test(colour) ? colour : DEFAULT_HIGHLIGHT;
-  return `background-color: ${safe}; color: ${readableInk(safe)}`;
+  return readableInk(safe) === LIGHT_INK ? `--hl: ${safe}; --hl-ink-light: ${LIGHT_INK}` : `--hl: ${safe}`;
 }

@@ -1,0 +1,83 @@
+/* The strip at the top of a space. Every colour is a theme token, so it follows all five themes. */
+
+/* The notes screen gets a top row for the strip; the side rail runs the full height. */
+.app-shell.has-strip { grid-template-rows: auto minmax(0, 1fr); }
+.app-shell.has-strip > * { grid-row: 2; }
+.app-shell.has-strip > .workspace-rail,
+.app-shell.has-strip > .workspace-rail + .pane-resizer { grid-row: 1 / -1; }
+.app-shell.has-strip > .space-strip { grid-row: 1; grid-column: var(--ss-from, 1) / -1; }
+
+.space-strip { min-width: 0; padding: 4px 16px 12px; background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); font-family: var(--font-sans); color: var(--ink-primary); }
+html.has-window-chrome .ss-head { padding-right: 144px; }
+.space-strip button, .space-strip textarea, .space-strip input { font: inherit; color: inherit; }
+.space-strip :is(button, label):focus-visible, .space-strip :has(> input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+.ss-head { display: flex; align-items: center; gap: 12px; min-height: 28px; min-width: 0; }
+.ss-fold { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 4px 8px 4px 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font-size: 12px; letter-spacing: 0.02em; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+.ss-fold:hover { color: var(--ink-primary); background: var(--bg-hover); }
+.ss-fold svg { transition: transform 180ms var(--ease-out); }
+.space-strip[data-folded] .ss-fold svg { transform: rotate(-90deg); }
+
+.ss-chips { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow: hidden; cursor: pointer; }
+.ss-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 220px; padding: 3px 10px; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ss-chip.is-quiet { border-style: dashed; color: var(--ink-muted); background: transparent; }
+.ss-ring { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
+.ss-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+
+.ss-body { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 2.2fr); gap: 12px; align-items: start; margin-top: 4px; animation: ss-in 200ms var(--ease-out); }
+@keyframes ss-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .ss-body { animation: none; } .ss-fold svg { transition: none; } }
+@media (max-width: 760px) { .ss-body { grid-template-columns: minmax(0, 1fr); } }
+
+.ss-todos { padding: 10px 12px 8px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 10px; box-shadow: var(--shadow-card); }
+.ss-label { margin: 0 0 4px; color: var(--ink-muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.ss-list { margin: 0; padding: 0; list-style: none; }
+.ss-todo { display: flex; align-items: flex-start; gap: 9px; padding: 3px 0; font-size: 13px; line-height: 1.45; }
+.ss-todo[data-done] .ss-text { color: var(--ink-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+
+.ss-check { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 20px; cursor: pointer; }
+.ss-check input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ss-box { position: relative; width: 15px; height: 15px; border: 1.5px solid var(--border-strong); border-radius: 4px; transition: background-color 140ms ease, border-color 140ms ease; }
+.ss-box::after { content: ""; position: absolute; inset: 1px; background: var(--bg-surface); -webkit-mask: var(--icon-check) center / contain no-repeat; mask: var(--icon-check) center / contain no-repeat; opacity: 0; transform: scale(0.7); transition: opacity 140ms ease, transform 160ms var(--ease-out); }
+.ss-check:hover .ss-box { border-color: var(--ink-secondary); }
+.ss-check input:checked + .ss-box { background: var(--ink-primary); border-color: var(--ink-primary); }
+.ss-check input:checked + .ss-box::after { opacity: 1; transform: none; }
+
+.ss-text { display: block; flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; text-align: left; line-height: inherit; cursor: text; overflow-wrap: anywhere; }
+.ss-field { display: block; flex: 1; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 3px; outline: 0; resize: none; background: transparent; line-height: inherit; overflow: hidden; }
+.ss-field::placeholder { color: var(--ink-muted); }
+.ss-todo .ss-field { box-shadow: 0 1px 0 var(--border-strong); }
+
+.ss-x { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--ink-muted); cursor: pointer; opacity: 0; transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease; }
+.ss-x:hover { background: var(--bg-hover); color: var(--ink-primary); }
+.ss-todo:hover .ss-x, .ss-todo:focus-within .ss-x, .ss-sticky:hover .ss-x, .ss-sticky:focus-within .ss-x { opacity: 1; }
+
+.ss-add { display: block; width: 100%; margin: 4px 0 0; padding: 5px 0; border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; outline: 0; background: transparent; font-size: 13px; }
+.ss-add::placeholder { color: var(--ink-faint); }
+.ss-add:focus { border-top-color: var(--border-strong); }
+.ss-note-line { margin: 6px 0 0; color: var(--ink-muted); font-size: 12px; }
+.ss-clear { margin: 6px 0 0; padding: 2px 0; border: 0; background: transparent; color: var(--ink-muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ss-clear:hover { color: var(--ink-primary); }
+
+.ss-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 156px; margin: 0; padding: 0 2px 2px 0; list-style: none; overflow-y: auto; scrollbar-width: thin; }
+.space-strip .tone-yellow { --tone: var(--warning); }
+.space-strip .tone-green { --tone: var(--success); }
+.space-strip .tone-blue { --tone: var(--info); }
+.space-strip .tone-grey { --tone: var(--ink-muted); }
+.ss-sticky { position: relative; display: flex; min-height: 66px; padding: 9px 12px; border-radius: 8px; font-size: 13px; line-height: 1.4; background: color-mix(in srgb, var(--tone, var(--ink-muted)) 17%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--tone, var(--ink-muted)) 34%, transparent); cursor: grab; touch-action: none; user-select: none; transition: box-shadow 140ms ease, opacity 140ms ease; }
+.ss-sticky:hover { box-shadow: var(--shadow-card); }
+.ss-sticky.is-dragging { opacity: 0.45; }
+.ss-sticky.is-over { box-shadow: 0 0 0 2px var(--focus-ring); }
+.ss-sticky .ss-text, .ss-sticky .ss-field { cursor: inherit; align-self: flex-start; padding-right: 38px; }
+.ss-sticky .ss-field { cursor: text; }
+.ss-draft { --tone: var(--ink-muted); background: var(--bg-surface); border-style: dashed; cursor: text; }
+.ss-tools { position: absolute; top: 5px; right: 5px; display: flex; align-items: center; gap: 2px; }
+.ss-sticky .ss-x { width: 18px; height: 18px; }
+.ss-tone { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; background: transparent; cursor: pointer; opacity: 0; transition: opacity 120ms ease; }
+.ss-sticky:hover .ss-tone, .ss-sticky:focus-within .ss-tone { opacity: 1; }
+.ss-tone i { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink-primary) 25%, transparent); }
+
+.ss-sticky-slot { display: flex; }
+.ss-new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 66px; padding: 0; border: 1px dashed var(--border-hairline); border-radius: 8px; background: transparent; color: var(--ink-muted); font-size: 12.5px; cursor: pointer; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
+.ss-new:hover { background: var(--bg-hover); color: var(--ink-primary); border-color: var(--border-strong); }
+.ss-new:active, .ss-fold:active { transform: scale(0.98); }

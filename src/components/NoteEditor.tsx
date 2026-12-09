@@ -56,6 +56,7 @@ import {
   Underline as UnderlineIcon,
   Undo2,
   X,
+  ChevronDown,
   Copy,
   Scissors,
   ClipboardPaste,
@@ -532,6 +533,30 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       }
     };
 
+    /** The highlight button itself: paint the selection in the current colour, or take the highlight off where it already is. */
+    const highlightNow = () => {
+      if (!editor) return;
+      if (!highlightInSource() && editor.isActive("highlight")) {
+        editor.chain().focus().unsetMark("highlight", { extendEmptyMarkRange: true }).run();
+        return;
+      }
+      applyHighlight(highlightColour);
+    };
+    const highlightNowRef = useRef(highlightNow);
+    highlightNowRef.current = highlightNow;
+    // Ctrl+Shift+H highlights, while the note has the keyboard.
+    useEffect(() => {
+      const key = (e: KeyboardEvent) => {
+        if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "h") return;
+        const t = e.target as HTMLElement | null;
+        if (!t?.closest(".folio-prose, .editor-markdown, .editor-split-grid, textarea")) return;
+        e.preventDefault();
+        highlightNowRef.current();
+      };
+      window.addEventListener("keydown", key);
+      return () => window.removeEventListener("keydown", key);
+    }, []);
+
     const openLinkModal = useCallback(() => {
       if (!editor) return;
       const previousUrl =
@@ -804,7 +829,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
         items.push(
           { section: "format", label: "Bold", shortcut: "Ctrl B", icon: <Bold size={15} />, testId: "page-menu-bold", onSelect: () => editor!.chain().focus().toggleBold().run() },
           { section: "format", label: "Italic", shortcut: "Ctrl I", icon: <Italic size={15} />, testId: "page-menu-italic", onSelect: () => editor!.chain().focus().toggleItalic().run() },
-          { section: "format", label: "Highlight", icon: <HighlighterIcon colour="currentColor" size={15} />, testId: "page-menu-highlight", onSelect: () => editor!.chain().focus().toggleHighlight().run() },
+          { section: "format", label: "Highlight", icon: <HighlighterIcon colour="currentColor" size={15} />, testId: "page-menu-highlight", onSelect: () => highlightNow() },
         );
       }
       if (rich) {
@@ -1200,76 +1225,97 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                 </button>
 
                 <div className="highlight-menu-anchor" ref={highlightPopoverRef}>
-                  <button
-                    type="button"
-                    className={`toolbar-btn${editorMode !== "markdown" && isHighlighted ? " is-active" : ""}`}
-                    title="Text Highlight"
-                    aria-label="Text Highlight"
-                    aria-expanded={highlightMenuOpen}
-                    onMouseDown={keepFocusOnMouseDown}
-                    onClick={() => setHighlightMenuOpen((prev) => !prev)}
-                    data-testid="toolbar-highlight"
-                  >
-                    <HighlighterIcon colour={(editor.getAttributes("highlight").color as string | undefined) || highlightColour} />
-                  </button>
+                  <div className="hl-split">
+                    <button
+                      type="button"
+                      className={`toolbar-btn hl-main${editorMode !== "markdown" && isHighlighted ? " is-active" : ""}`}
+                      title="Highlight (Ctrl+Shift+H)"
+                      aria-label="Highlight selection"
+                      aria-pressed={editorMode !== "markdown" && isHighlighted}
+                      onMouseDown={keepFocusOnMouseDown}
+                      onClick={highlightNow}
+                      data-testid="toolbar-highlight"
+                    >
+                      <HighlighterIcon colour={(editor.getAttributes("highlight").color as string | undefined) || highlightColour} />
+                      <span className="hl-bar" style={{ background: (editor.getAttributes("highlight").color as string | undefined) || highlightColour }} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="toolbar-btn hl-caret"
+                      title="Highlight colours"
+                      aria-label="Highlight colours"
+                      aria-haspopup="menu"
+                      aria-expanded={highlightMenuOpen}
+                      onMouseDown={keepFocusOnMouseDown}
+                      onClick={() => setHighlightMenuOpen((prev) => !prev)}
+                      data-testid="toolbar-highlight-colours"
+                    >
+                      <ChevronDown size={12} />
+                    </button>
+                  </div>
 
                   {highlightMenuOpen ? (
                     <div
                       className="highlight-popover"
                       role="menu"
+                      aria-label="Highlight colours"
                       data-testid="highlight-popover"
                     >
+                      <p className="hl-title">Highlight</p>
                       {HIGHLIGHT_SWATCHES.map((swatch) => (
                         <button
                           key={swatch.color}
                           type="button"
-                          className="highlight-swatch-btn"
-                          style={{ backgroundColor: swatch.color }}
+                          className="hl-chip"
+                          style={{ ["--hl" as string]: swatch.color }}
                           title={swatch.name}
                           aria-label={`Highlight ${swatch.name}`}
+                          aria-pressed={highlightColour.toLowerCase() === swatch.color.toLowerCase()}
                           onMouseDown={keepFocusOnMouseDown}
                           onClick={() => {
                             applyHighlight(swatch.color);
                             setHighlightMenuOpen(false);
                           }}
                           data-testid={`highlight-swatch-${swatch.name.toLowerCase().replace(/\s+/g, "-")}`}
-                        />
+                        ><span>Aa</span></button>
                       ))}
-                      <label className="highlight-custom" title="Pick any colour">
-                        <input
-                          type="color"
-                          value={/^#[0-9a-f]{6}$/i.test(highlightColour) ? highlightColour : DEFAULT_HIGHLIGHT}
-                          onChange={(e) => applyHighlight(e.target.value)}
-                          data-testid="highlight-custom-colour"
-                        />
-                        <span>Any colour</span>
-                      </label>
-                      <button
-                        type="button"
-                        className="highlight-clear-btn"
-                        title="Clear Highlight"
-                        aria-label="Clear Highlight"
-                        onMouseDown={keepFocusOnMouseDown}
-                        onClick={() => {
-                          if (!highlightInSource()) {
-                            editor.chain().focus().unsetMark("highlight", { extendEmptyMarkRange: true }).run();
-                          } else {
-                            const field = mdTextareaRef.current;
-                            if (field) {
-                              const change = clearMarkdownHighlight(markdownRef.current, field.selectionStart, field.selectionEnd);
-                              if (change) handleMarkdownChange(change.text);
-                              requestAnimationFrame(() => {
-                                field.focus();
-                                if (change) field.setSelectionRange(change.start, change.end);
-                              });
+                      <div className="hl-foot">
+                        <label className="highlight-custom" title="Pick any colour">
+                          <input
+                            type="color"
+                            value={/^#[0-9a-f]{6}$/i.test(highlightColour) ? highlightColour : DEFAULT_HIGHLIGHT}
+                            onChange={(e) => applyHighlight(e.target.value)}
+                            data-testid="highlight-custom-colour"
+                          />
+                          <span>Any colour</span>
+                        </label>
+                        <button
+                          type="button"
+                          className="highlight-clear-btn"
+                          title="Clear Highlight"
+                          aria-label="Clear Highlight"
+                          onMouseDown={keepFocusOnMouseDown}
+                          onClick={() => {
+                            if (!highlightInSource()) {
+                              editor.chain().focus().unsetMark("highlight", { extendEmptyMarkRange: true }).run();
+                            } else {
+                              const field = mdTextareaRef.current;
+                              if (field) {
+                                const change = clearMarkdownHighlight(markdownRef.current, field.selectionStart, field.selectionEnd);
+                                if (change) handleMarkdownChange(change.text);
+                                requestAnimationFrame(() => {
+                                  field.focus();
+                                  if (change) field.setSelectionRange(change.start, change.end);
+                                });
+                              }
                             }
-                          }
-                          setHighlightMenuOpen(false);
-                        }}
-                        data-testid="highlight-clear-btn"
-                      >
-                        <X size={13} /><span>Clear</span>
-                      </button>
+                            setHighlightMenuOpen(false);
+                          }}
+                          data-testid="highlight-clear-btn"
+                        >
+                          <X size={13} /><span>Clear</span>
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                 </div>

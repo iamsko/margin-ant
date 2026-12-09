@@ -6,6 +6,7 @@ import "./styles/themes.css";
 import "./styles/app.css";
 import App from "./App";
 import "./styles/workspace-polish.css";
+import "./styles/highlight.css";
 import { bridgeClipboardPictures } from "./lib/clipboardPictures";
 import { StickyWindow } from "./focus/StickyWindow";
 import { restoreFloatingStickies } from "./focus/floatingStickies";
