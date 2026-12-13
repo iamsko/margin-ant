@@ -1,0 +1,60 @@
+name: iPhone
+
+# Builds an unsigned iPhone app (.ipa) on a GitHub Mac. Sideloadly signs it with a free Apple ID
+# when it puts it on the phone, so no Apple developer account or certificate is needed here.
+# Runs when the iPhone branch is pushed, or by hand from the Actions tab.
+on:
+  push:
+    branches:
+      - sidekick-ai-and-note-tools
+      - "ios*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: iPhone .ipa
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - name: Make the Xcode project
+        run: npx tauri ios init --ci
+      - name: Build the web part
+        run: npm run build
+      - name: Build the app without signing
+        run: |
+          PROJECT=$(ls -d src-tauri/gen/apple/*.xcodeproj | head -1)
+          SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}')
+          echo "Project $PROJECT, scheme $SCHEME"
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Pack the .ipa
+        run: |
+          APP=$(find build/ios/Build/Products -maxdepth 2 -name "*.app" -type d | head -1)
+          echo "App: $APP"
+          mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          (cd ipa && zip -qry ../Margin-Ant-iPhone.ipa Payload)
+          ls -lh Margin-Ant-iPhone.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Margin-Ant-iPhone
+          path: Margin-Ant-iPhone.ipa
+          retention-days: 30

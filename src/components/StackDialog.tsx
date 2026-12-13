@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type 
 import type { Space } from "../types";
 import { ModalDialog } from "./ModalDialog";
 import { SpaceArt, type SpacePage } from "./SpaceArt";
+import { lookOf, useFolderLooks } from "../lib/useFolderLooks";
 
 interface Props {
   name: string;
@@ -15,12 +16,14 @@ interface Props {
   onMenu: (space: Space, event: MouseEvent<HTMLElement>) => void;
   /** A space was dragged out of the box. */
   onTakeOut: (space: Space) => void;
+  onDelete: () => void;
   onClose: () => void;
 }
 
-/** The spaces inside a stack. Dragging one outside the box takes it out of the stack. */
-export function StackDialog({ name, label, spaces, pageOf, playing, onRename, onOpen, onMenu, onTakeOut, onClose }: Props) {
+/** The spaces inside a group. Dragging one outside the box takes it out of the group. */
+export function StackDialog({ name, label, spaces, pageOf, playing, onRename, onOpen, onMenu, onTakeOut, onDelete, onClose }: Props) {
   const [draft, setDraft] = useState(name === "Stack" ? "" : name);
+  const looks = useFolderLooks();
   const body = useRef<HTMLDivElement>(null);
   const held = useRef<{ id: string; x: number; y: number; moved: boolean; element: HTMLElement } | null>(null);
   const dragged = useRef(false);
@@ -29,7 +32,7 @@ export function StackDialog({ name, label, spaces, pageOf, playing, onRename, on
   useEffect(() => { setDraft(name === "Stack" ? "" : name); }, [name]);
 
   const rename = () => {
-    const next = draft.trim() || "Stack";
+    const next = draft.trim() || "Group";
     if (next !== name) onRename(next);
   };
 
@@ -71,7 +74,7 @@ export function StackDialog({ name, label, spaces, pageOf, playing, onRename, on
           type="text"
           value={draft}
           maxLength={60}
-          aria-label="Stack name"
+          aria-label="Group name"
           placeholder={label}
           data-testid="stack-name"
           onChange={(event) => setDraft(event.target.value)}
@@ -98,14 +101,22 @@ export function StackDialog({ name, label, spaces, pageOf, playing, onRename, on
               }}
               onContextMenu={(event) => onMenu(space, event)}
             >
-              <span className="space-tile-art" aria-hidden="true"><SpaceArt space={space} playing={playing} page={pageOf(space)} /></span>
+              <span className="space-tile-art" aria-hidden="true"><SpaceArt space={space} playing={playing} page={pageOf(space)} look={lookOf(looks, space.id)} /></span>
               <strong dir="auto">{space.name}</strong>
             </button>
           ))}
         </div>
-        <p className="stack-hint" data-outside={outside}>
-          {outside ? "Let go to take it out" : "Drag one out to unstack it"}
-        </p>
+        {spaces.length === 0 && (
+          <p className="stack-empty" data-testid="stack-empty">
+            Nothing in this group yet. Drag a space onto its square, or right-click a space and choose Add to with this group's name.
+          </p>
+        )}
+        <div className="stack-foot">
+          <p className="stack-hint" data-outside={outside}>
+            {spaces.length === 0 ? "" : outside ? "Let go to take it out" : "Drag one out to take it out of the group"}
+          </p>
+          <button type="button" className="btn-secondary stack-delete" onClick={onDelete} data-testid="stack-delete">Delete group</button>
+        </div>
       </div>
     </ModalDialog>
   );

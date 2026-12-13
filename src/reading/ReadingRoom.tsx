@@ -1,5 +1,5 @@
 import { AppSelect } from "../components/AppSelect";
-import { OPEN_BOOK } from "../agent/liveContext";
+import { OPEN_BOOK, clearPendingBook, pendingBookId } from "../agent/liveContext";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, BookOpen, BookPlus, LibraryBig, Pencil, Search, Star, Upload, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -186,11 +186,19 @@ export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
   booksNow.current = books;
   const openNow = useRef<(b: Book) => void>(() => {});
   openNow.current = (b) => { void openBook(b); };
-  useEffect(() => {
-    const open = (e: Event) => { const id = (e as CustomEvent<string>).detail; const b = booksNow.current.find(x => x.id === id); if (b) openNow.current(b); };
-    window.addEventListener(OPEN_BOOK, open);
-    return () => window.removeEventListener(OPEN_BOOK, open);
+  // A request can arrive before this shelf loaded or listed its books; it is kept until then.
+  const openPending = useCallback(() => {
+    const id = pendingBookId();
+    const b = id ? booksNow.current.find(x => x.id === id) : undefined;
+    if (!id || !b) return;
+    clearPendingBook(id);
+    openNow.current(b);
   }, []);
+  useEffect(() => {
+    window.addEventListener(OPEN_BOOK, openPending);
+    return () => window.removeEventListener(OPEN_BOOK, openPending);
+  }, [openPending]);
+  useEffect(() => { openPending(); }, [books, openPending]);
 
   async function openBook(book: Book) {
     if (opening.current) return;

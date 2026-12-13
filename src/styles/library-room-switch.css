@@ -45,7 +45,6 @@
   .spaces-library .library-masthead {flex-wrap:wrap;}
   .library-masthead .folio-dial .dial-name {font-size:clamp(52px,13vw,84px);}
 }
-.diary-room-head .folio-dial .dial-name {font-size:clamp(30px,3vw,40px);}
 .folio-dial .dial-arrow {
   display:grid;place-items:center;width:30px;height:34px;padding:0;color:inherit;opacity:.67;cursor:pointer;
 }
@@ -60,13 +59,11 @@
 }
 @media(max-width:540px){
   .folio-dial .dial-name {font-size:clamp(35px,9vw,44px);padding-right:12px;}
-  .diary-room-head .folio-dial .dial-name {font-size:clamp(23px,6vw,30px);padding-right:5px;}
   .folio-dial .dial-arrow {width:26px;}
 }
-.diary-room-head:has(.folio-dial) {grid-template-columns:1fr auto;}
 :root[data-folio-turn] {--folio-in:1;--folio-angle:8deg;}
 :root[data-folio-turn="back"] {--folio-in:-1;--folio-angle:-8deg;}
-:root[data-folio-turn] :is(.library-room-stage,.diary-book-row) {view-transition-name:folio-sheet;}
+:root[data-folio-turn] .library-room-stage {view-transition-name:folio-sheet;}
 :root[data-folio-turn]::view-transition-group(folio-sheet) {perspective:1800px;animation-duration:560ms;}
 :root[data-folio-turn]::view-transition-image-pair(folio-sheet) {isolation:isolate;}
 :root[data-folio-turn]::view-transition-old(folio-sheet) {animation:folio-lift 440ms cubic-bezier(.4,0,.5,1) both;mix-blend-mode:normal;}

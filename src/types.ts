@@ -1,4 +1,4 @@
-export type ThemeMode = "linen" | "studio" | "dusk" | "graphite" | "obsidian";
+export type ThemeMode = "stone" | "linen" | "studio" | "vellum" | "dusk" | "graphite" | "obsidian";
 export type EditorMode = "rich" | "markdown" | "split";
 
 export interface Space {
@@ -213,4 +213,6 @@ export interface SpaceDraft {
   keepReplaced?: boolean;
   /** Folders a new space starts with. */
   folders?: string[];
+  /** How the space is drawn in the library; kept in its own store, not with the space. */
+  look?: import("./lib/folderLook").FolderLook;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bot, Archive, CalendarDays, Network, Smartphone, Timer, ArrowDownToLine, ArrowLeft, BookOpen, Database, ExternalLink, Feather, FolderOpen, Layers, Palette, RefreshCw, RotateCcw } from "lucide-react";
+import { Bot, Archive, CalendarDays, Network, Smartphone, Timer, ArrowDownToLine, ArrowLeft, BookOpen, Database, ExternalLink, FolderOpen, Layers, Palette, RefreshCw, RotateCcw } from "lucide-react";
 import type { ThemeMode } from "../types";
 import { THEMES } from "../lib/themes";
 import {
@@ -16,14 +16,16 @@ import "../styles/updater.css";
 import "../styles/theme-picker.css";
 import { setCoversPaused, useCoversPaused } from "../lib/coverMotion";
 import { setZoomOff, useZoomOff } from "../lib/spaceZoom";
+import { AppSelect } from "./AppSelect";
+import { useDeskLamp } from "../lib/useDeskLamp";
+import { clampHour, clampStrength, withoutHold, type LampMode } from "../lib/deskLampModel";
 
-export type RoomMod = "calendar" | "focus" | "reading" | "diary" | "skills" | "agent";
+export type RoomMod = "calendar" | "focus" | "reading" | "skills" | "agent";
 const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
   {id:"focus", title:"Focus", Icon:Timer, text:"A calm full-screen timer with proven work rhythms, today’s plan and pinned notes."},
   {id:"calendar", title:"Calendar", Icon:CalendarDays, text:"Plan days, weeks and months, with repeats, reminders and quick add."},
   {id:"agent", title:"Agent", Icon:Bot, text:"Chat with Anthropic or ChatGPT models using your own API keys."},
   {id:"reading", title:"Reading Room", Icon:BookOpen, text:"Read your books and keep bookmarks and highlights."},
-  {id:"diary", title:"Sketchbook", Icon:Feather, text:"Draw, write, and paste photos into an open notebook."},
   {id:"skills", title:"Skill Tree", Icon:Network, text:"Name a skill, grow its tree your way, and light up what you know."},
 ];
 const sections = [{name:"Mods", Icon:Layers}, {name:"Appearance & Themes", Icon:Palette}, {name:"Phone access", Icon:Smartphone}, {name:"Vault", Icon:Database}, {name:"Updates", Icon:ArrowDownToLine}] as const;
@@ -78,6 +80,7 @@ export function SettingsPage(props: Props) {
             <input type="checkbox" role="switch" checked={!zoomOff} data-testid="space-zoom"
               onChange={(e) => setZoomOff(!e.target.checked)} />
           </label>
+          <DeskLampSettings/>
                   </>:section==="Phone access"?<PhoneAccessSettings/>:section==="Vault"?<>
           <p className="fs-intro">Manage the local files and backups for your workspace.</p>
           <div className="fs-vault">{[{title:"Open vault folder",text:"View your workspace files in Explorer.",Icon:FolderOpen,action:props.onOpenVaultFolder},{title:"Back up vault",text:"Export a backup to a location you choose.",Icon:Archive,action:props.onBackupVault},{title:"Restore backup",text:"Choose a backup to restore your workspace.",Icon:RotateCcw,action:props.onRestoreVault}].map(({title,text,Icon,action})=><button key={title} onClick={action}><Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span></button>)}</div>
@@ -150,5 +153,40 @@ export function SettingsPage(props: Props) {
         </>}
       </section>
     </div></div>
+  </div>;
+}
+
+const lampModes: {id:LampMode; label:string}[] = [{id:"auto", label:"Auto"}, {id:"on", label:"On"}, {id:"off", label:"Off"}];
+const hourLabel = (h:number) => `${String(h).padStart(2,"0")}:00`;
+
+function DeskLampSettings() {
+  const { settings, setSettings } = useDeskLamp();
+  const hourSelect = (label:string, value:number, set:(h:number)=>void) => (
+    <label className="fs-lamp-hour"><span>{label}</span>
+      <AppSelect value={value} aria-label={label} onChange={(e) => set(clampHour(Number(e.target.value)))}>
+        {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+      </AppSelect>
+    </label>
+  );
+  return <div className="fs-lamp" data-testid="desk-lamp-settings">
+    <div className="fs-glass">
+      <span><strong>Desk lamp</strong><small id="fs-lamp-hint">Dims the window around your note, like writing under a lamp. Ctrl+Shift+L</small></span>
+      <div className="fs-seg" role="group" aria-label="Desk lamp" aria-describedby="fs-lamp-hint">
+        {lampModes.map(({id,label}) => <button key={id} type="button" aria-pressed={settings.mode===id}
+          onClick={() => setSettings({ ...withoutHold(settings), mode: id })}>{label}</button>)}
+      </div>
+    </div>
+    {settings.mode==="auto" ? <div className="fs-lamp-row">
+      <span><strong>Lamp hours</strong><small>{settings.from===settings.to ? "Pick two different hours." : "Lights itself between these hours."}</small></span>
+      <div className="fs-lamp-pair">
+        {hourSelect("From", settings.from, (from) => setSettings({ ...withoutHold(settings), from }))}
+        {hourSelect("Until", settings.to, (to) => setSettings({ ...withoutHold(settings), to }))}
+      </div>
+    </div> : null}
+    <label className="fs-glass">
+      <span><strong>Strength</strong><small>How dark the room around the note gets.</small></span>
+      <input type="range" min={0} max={100} value={Math.round(settings.strength * 100)} aria-label="Desk lamp strength"
+        onChange={(e) => setSettings({ ...settings, strength: clampStrength(Number(e.target.value) / 100) })} />
+    </label>
   </div>;
 }

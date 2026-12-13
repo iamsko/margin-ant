@@ -1,21 +1,24 @@
 import { useCoversPaused } from "../lib/coverMotion";
 import { SpacesGrid, type SpaceActions } from "./SpacesGrid";
+import { GroupNameDialog } from "./GroupNameDialog";
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, Plus, Search, Settings, X } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronDown, Layers, Plus, Search, Settings, X } from "lucide-react";
 import type { Folder, NoteSummary, SearchResult, Space, SpaceStack, ThemeMode } from "../types";
 import { searchNotes } from "../lib/api";
 import { ago, recentNotes, spaceFacts } from "../lib/spaceTile";
-import { DiaryRoom } from "../diary/DiaryRoom";
-import { CalendarRoom } from "../calendar/CalendarRoom";
-import { modOn } from "../mods/modStore";
-import { SkillTreeRoom } from "../mods/SkillTreeRoom";
-import { AgentRoom, type AiBridge } from "../agent/AgentRoom";
-import { FocusRoom } from "../focus/FocusRoom";
-import { ReadingRoom } from "../reading/ReadingRoom";
-import { LibraryRoomSwitch, ROOM_ORDER, ROOM_PREFERENCE, type LibraryRoom } from "./LibraryRoomSwitch";
+import type { AiBridge } from "../agent/AgentRoom";
+import { LibraryRoomSwitch, ROOM_OPEN, ROOM_ORDER, ROOM_PREFERENCE, SETTINGS_OPEN, readEnabledRooms, type LibraryRoom } from "./LibraryRoomSwitch";
 import "../styles/spaces.css";
-import { SettingsPage, type RoomMod } from "./SettingsPage";
+import type { RoomMod } from "./SettingsPage";
+
+// Rooms and Settings load the first time they are opened, keeping them out of the first paint.
+const CalendarRoom = lazy(() => import("../calendar/CalendarRoom").then(m => ({ default: m.CalendarRoom })));
+const SkillTreeRoom = lazy(() => import("../mods/SkillTreeRoom").then(m => ({ default: m.SkillTreeRoom })));
+const AgentRoom = lazy(() => import("../agent/AgentRoom").then(m => ({ default: m.AgentRoom })));
+const FocusRoom = lazy(() => import("../focus/FocusRoom").then(m => ({ default: m.FocusRoom })));
+const ReadingRoom = lazy(() => import("../reading/ReadingRoom").then(m => ({ default: m.ReadingRoom })));
+const SettingsPage = lazy(() => import("./SettingsPage").then(m => ({ default: m.SettingsPage })));
 
 interface SpacesViewProps extends SpaceActions {
   spaces: Space[];
@@ -40,24 +43,11 @@ const ARCHIVE_OPEN = "marginant.spaces.archiveOpen";
 export function SpacesView(props: SpacesViewProps) {
   const { spaces, allFolders, activeSpaceId } = props;
   const coversPaused = useCoversPaused();
-  const [extraRooms, setExtraRooms] = useState(() => {
-    try {
-      return {
-        reading: localStorage.getItem("folio.reading-mod") === "on",
-        agent: localStorage.getItem("folio.agent-mod") !== "off",
-        diary: localStorage.getItem("folio.diary-mod") === "on",
-        // The calendar is on unless it was turned off.
-        calendar: localStorage.getItem("folio.calendar-mod") !== "off",
-        focus: localStorage.getItem("folio.focus-mod") !== "off",
-        skills: modOn("skills"),
-      };
-    } catch {
-      return { reading: false, agent: true, diary: false, calendar: true, focus: true, skills: true };
-    }
-  });
+  const [extraRooms, setExtraRooms] = useState(readEnabledRooms);
   const enabledMods = extraRooms;
   const rooms = ROOM_ORDER.filter(id => id === "spaces" || enabledMods[id]);
   const [modBusy, setModBusy] = useState(false);
+  const [namingGroup, setNamingGroup] = useState(false);
   const [modError, setModError] = useState("");
 
   async function toggleMod(id: RoomMod) {
@@ -112,6 +102,24 @@ export function SpacesView(props: SpacesViewProps) {
     });
   }, []);
 
+  // The command palette can ask for a room or for Settings while this view is showing.
+  useEffect(() => {
+    const openRoom = (e: Event) => {
+      const next = (e as CustomEvent<{ room?: LibraryRoom }>).detail?.room;
+      if (!next || !ROOM_ORDER.includes(next)) return;
+      setSettingsOpen(false);
+      selectRoom(next);
+    };
+    // Settings shows over the Spaces and Reading Room pages; the other rooms are left for Spaces first.
+    const openSettings = () => {
+      if (room !== "spaces" && room !== "reading") selectRoom("spaces");
+      setSettingsOpen(true);
+    };
+    window.addEventListener(ROOM_OPEN, openRoom);
+    window.addEventListener(SETTINGS_OPEN, openSettings);
+    return () => { window.removeEventListener(ROOM_OPEN, openRoom); window.removeEventListener(SETTINGS_OPEN, openSettings); };
+  }, [room, selectRoom]);
+
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -161,20 +169,16 @@ export function SpacesView(props: SpacesViewProps) {
     return () => { live = false; window.clearTimeout(wait); };
   }, [search, room]);
 
-  if (room === "agent") return <AgentRoom rooms={rooms} onNavigate={selectRoom} ai={props.ai} />;
+  if (room === "agent") return <Suspense fallback={null}><AgentRoom rooms={rooms} onNavigate={selectRoom} ai={props.ai} /></Suspense>;
 
-  if (room === "skills") return <SkillTreeRoom rooms={rooms} onNavigate={selectRoom} ai={props.ai} />;
+  if (room === "skills") return <Suspense fallback={null}><SkillTreeRoom rooms={rooms} onNavigate={selectRoom} ai={props.ai} /></Suspense>;
 
   if (room === "focus") {
-    return <FocusRoom rooms={rooms} onNavigate={selectRoom} />;
+    return <Suspense fallback={null}><FocusRoom rooms={rooms} onNavigate={selectRoom} /></Suspense>;
   }
 
   if (room === "calendar") {
-    return <CalendarRoom rooms={rooms} onNavigate={selectRoom} />;
-  }
-
-  if (room === "diary") {
-    return <DiaryRoom rooms={rooms} onNavigate={selectRoom} onExit={() => selectRoom("spaces")} />;
+    return <Suspense fallback={null}><CalendarRoom rooms={rooms} onNavigate={selectRoom} /></Suspense>;
   }
 
   return (
@@ -186,6 +190,7 @@ export function SpacesView(props: SpacesViewProps) {
       data-reader-open={room === "reading" && readerOpen}
     >
       {settingsOpen && (
+        <Suspense fallback={null}>
         <SettingsPage
           {...props}
           enabledMods={enabledMods}
@@ -200,6 +205,7 @@ export function SpacesView(props: SpacesViewProps) {
             requestAnimationFrame(() => settingsButton.current?.focus());
           }}
         />
+        </Suspense>
       )}
 
       <header hidden={settingsOpen || room === "spaces"} className="library-bar">
@@ -264,6 +270,9 @@ export function SpacesView(props: SpacesViewProps) {
               </div>
               <button type="button" className="library-quiet" onClick={props.onOpenCreateSpace} data-testid="space-tile-new">
                 <Plus size={15} aria-hidden="true" /> New space
+              </button>
+              <button type="button" className="library-quiet" onClick={() => setNamingGroup(true)} data-testid="group-new">
+                <Layers size={15} aria-hidden="true" /> New group
               </button>
               {activeSpaceId && (
                 <button type="button" className="library-quiet" onClick={props.onBackToNotes} data-testid="spaces-view-back-btn">
@@ -379,12 +388,13 @@ export function SpacesView(props: SpacesViewProps) {
                 inert={room !== "reading"}
                 aria-hidden={room !== "reading"}
               >
-                <ReadingRoom active={room === "reading"} onReaderOpenChange={setReaderOpen} />
+                <Suspense fallback={null}><ReadingRoom active={room === "reading"} onReaderOpenChange={setReaderOpen} /></Suspense>
               </div>
             )}
           </div>
         </div>
       </div>
+      {namingGroup && <GroupNameDialog onCreate={props.onCreateStack} onClose={() => setNamingGroup(false)} />}
     </main>
   );
 }

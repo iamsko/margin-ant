@@ -926,3 +926,133 @@ dialog[data-testid="stack-dialog"] .dialog-title {
   }
 
 }
+
+/* An empty group: an outlined square that asks to be filled. */
+.space-tile.is-stack.is-empty .space-tile-art::before,
+.space-tile.is-stack.is-empty .space-tile-art::after {
+  display: none;
+}
+
+.group-empty-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-sunken) 55%, transparent);
+  color: var(--ink-muted);
+}
+
+.space-tile.is-empty[data-merge] .group-empty-art,
+.space-grid[data-dragging] .space-tile.is-empty:hover .group-empty-art {
+  border-style: solid;
+  color: var(--ink-primary);
+}
+
+.stack-empty {
+  margin: 0;
+  padding: 22px 16px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 10px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.stack-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stack-foot .stack-hint {
+  flex: 1;
+  text-align: start;
+}
+
+.stack-foot .stack-delete {
+  color: var(--danger, #963d36);
+}
+
+.group-name-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group-name-form label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.group-name-hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+}
+
+/* A group shows its spaces side by side, not one in front of the rest. */
+.space-tile.is-stack .space-tile-art::before,
+.space-tile.is-stack .space-tile-art::after {
+  display: none;
+}
+
+.group-mosaic {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  gap: 4px;
+  padding: 6px;
+  box-sizing: border-box;
+  grid-template: 1fr 1fr / 1fr 1fr;
+  background: var(--bg-sunken);
+}
+
+.group-mosaic[data-count="1"] { grid-template: 1fr / 1fr; }
+.group-mosaic[data-count="2"] { grid-template: 1fr / 1fr 1fr; }
+
+.group-cell {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg-raised);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+.group-cell > :first-child {
+  width: 100%;
+  height: 100%;
+}
+
+.group-cell[data-plain] {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.group-cell[data-plain] > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.group-more {
+  color: var(--ink-muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  font-size: 15px;
+}

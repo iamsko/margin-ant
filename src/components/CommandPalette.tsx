@@ -1,7 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { THEMES } from "../lib/themes";
+import { ROOM_NAMES, ROOM_ORDER, readEnabledRooms, type LibraryRoom } from "./LibraryRoomSwitch";
 import {
   Archive,
+  BookOpen,
+  Bot,
+  Calendar,
+  History,
+  Settings,
+  Sprout,
+  Timer,
+  Trash2,
+  Volume2,
   Columns2,
   Download,
   FileCode2,
@@ -42,17 +52,40 @@ export interface CommandPaletteProps {
   onOpenSpacesGallery: () => void;
   onBackupVault: () => void;
   onOpenVaultFolder: () => void;
+  /** Opens one of the library rooms (Calendar, Focus, Reading Room…). */
+  onOpenRoom: (room: Exclude<LibraryRoom, "spaces">) => void;
+  onOpenSettings: () => void;
+  onOpenTrash: () => void;
+  onOpenNoteHistory: () => void;
+  /** True while the calm-sound player is on screen to answer "marginant:ambience-toggle". */
+  ambienceAvailable: boolean;
 }
 
 interface PaletteItem {
   id: string;
-  group: "Actions" | "Notes" | "Folders" | "Spaces";
+  group: "Actions" | "Rooms" | "Notes" | "Folders" | "Spaces";
   title: string;
   subtitle?: string;
   keywords: string;
-  icon: "action" | "note" | "folder" | "space" | "theme" | "mode" | "export" | "print" | "vault" | "focus" | "new";
+  icon: "action" | "note" | "folder" | "space" | "theme" | "mode" | "export" | "print" | "vault" | "focus" | "new" | "room" | "settings" | "trash" | "history" | "sound";
   run: () => void;
 }
+
+const ROOM_KEYWORDS: Record<Exclude<LibraryRoom, "spaces">, string> = {
+  calendar: "calendar schedule events reminders routine",
+  focus: "focus timer pomodoro session",
+  reading: "reading room shelf books library ebook epub",
+  agent: "agent ai assistant",
+  skills: "skill tree skills progress",
+};
+
+const ROOM_ICONS: Record<string, React.ReactElement> = {
+  calendar: <Calendar size={14} />,
+  focus: <Timer size={14} />,
+  reading: <BookOpen size={14} />,
+  agent: <Bot size={14} />,
+  skills: <Sprout size={14} />,
+};
 
 function fuzzyMatch(query: string, target: string): boolean {
   const q = query.trim().toLowerCase();
@@ -88,6 +121,11 @@ export function CommandPalette({
   onOpenSpacesGallery,
   onBackupVault,
   onOpenVaultFolder,
+  onOpenRoom,
+  onOpenSettings,
+  onOpenTrash,
+  onOpenNoteHistory,
+  ambienceAvailable,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -203,6 +241,46 @@ export function CommandPalette({
         run: () => window.dispatchEvent(new CustomEvent("marginant:board-open")),
       },
       {
+        id: "act-settings",
+        group: "Actions",
+        title: "Open Settings",
+        subtitle: "Mods, vault & appearance",
+        keywords: "settings preferences options mods rooms configure",
+        icon: "settings",
+        run: onOpenSettings,
+      },
+      {
+        id: "act-trash",
+        group: "Actions",
+        title: "Open Trash",
+        subtitle: "Restore deleted notes",
+        keywords: "trash bin deleted restore recycle",
+        icon: "trash",
+        run: onOpenTrash,
+      },
+      ...(ambienceAvailable
+        ? [
+            {
+              id: "act-ambience",
+              group: "Actions" as const,
+              title: "Calm sound: play/stop",
+              subtitle: "Rain, ocean, fire, wind",
+              keywords: "calm sound ambience ambient music noise rain ocean fire wind hum play stop",
+              icon: "sound" as const,
+              run: () => window.dispatchEvent(new CustomEvent("marginant:ambience-toggle")),
+            },
+          ]
+        : []),
+      {
+        id: "act-desk-lamp",
+        group: "Actions",
+        title: "Desk lamp: turn on/off",
+        subtitle: "Ctrl+Shift+L",
+        keywords: "desk lamp night dim dark warm light vignette",
+        icon: "action",
+        run: () => window.dispatchEvent(new CustomEvent("marginant:lamp-toggle")),
+      },
+      {
         id: "act-vault-folder",
         group: "Actions",
         title: "Open Markdown Vault Folder",
@@ -241,9 +319,32 @@ export function CommandPalette({
           keywords: "print pdf export document",
           icon: "print",
           run: onPrintNote,
+        },
+        {
+          id: "act-note-history",
+          group: "Actions",
+          title: "Open Note History",
+          subtitle: "Earlier versions of this note",
+          keywords: "history versions revisions restore undo timeline",
+          icon: "history",
+          run: onOpenNoteHistory,
         }
       );
     }
+
+    // Only rooms turned on in Settings › Mods; read each time the palette opens.
+    const enabledRooms = open ? readEnabledRooms() : null;
+    const roomItems: PaletteItem[] = enabledRooms
+      ? ROOM_ORDER.filter((r): r is Exclude<LibraryRoom, "spaces"> => r !== "spaces" && enabledRooms[r]).map((r) => ({
+          id: `room-${r}`,
+          group: "Rooms",
+          title: `Go to ${ROOM_NAMES[r]}`,
+          subtitle: r === "reading" ? "Bookshelf" : undefined,
+          keywords: `room go open ${ROOM_NAMES[r]} ${ROOM_KEYWORDS[r]}`.toLowerCase(),
+          icon: "room",
+          run: () => onOpenRoom(r),
+        }))
+      : [];
 
     const noteItems: PaletteItem[] = notes.map((n) => ({
       id: `note-${n.id}`,
@@ -275,7 +376,7 @@ export function CommandPalette({
       run: () => onSelectSpace(s),
     }));
 
-    const combined = [...noteItems, ...actions, ...folderItems, ...spaceItems];
+    const combined = [...noteItems, ...actions, ...roomItems, ...folderItems, ...spaceItems];
     if (!query.trim()) {
       return [...actions.slice(0, 8), ...noteItems.slice(0, 8)];
     }
@@ -292,6 +393,12 @@ export function CommandPalette({
     theme,
     editorMode,
     query,
+    open,
+    ambienceAvailable,
+    onOpenRoom,
+    onOpenSettings,
+    onOpenTrash,
+    onOpenNoteHistory,
     onSelectNote,
     onSelectFolder,
     onSelectSpace,
@@ -345,6 +452,16 @@ export function CommandPalette({
         return <Printer size={14} />;
       case "vault":
         return <FolderOpen size={14} />;
+      case "settings":
+        return <Settings size={14} />;
+      case "trash":
+        return <Trash2 size={14} />;
+      case "history":
+        return <History size={14} />;
+      case "sound":
+        return <Volume2 size={14} />;
+      case "room":
+        return ROOM_ICONS[item.id.slice("room-".length)] ?? <Sparkles size={14} />;
       default:
         return <Sparkles size={14} />;
     }

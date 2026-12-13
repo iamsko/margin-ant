@@ -6,6 +6,8 @@ import { zoomBetween } from "../lib/spaceZoom";
 import type { Folder, ImportedMedia, NoteSummary, Space, SpaceStack } from "../types";
 import { PopupMenu, type MenuItem } from "./PopupMenu";
 import { SpaceArt } from "./SpaceArt";
+import { GroupMosaic } from "./GroupMosaic";
+import { lookOf, useFolderLooks } from "../lib/useFolderLooks";
 import { StackDialog } from "./StackDialog";
 import { useCoverDrop } from "./useCoverDrop";
 import { useGridDrag } from "./useGridDrag";
@@ -22,6 +24,8 @@ export interface SpaceActions {
   /** Must update the order of the spaces before it returns. */
   onReorderSpaces: (ids: string[]) => void;
   onStackSpaces: (onto: string, moving: string) => void;
+  onAddToStack: (spaceId: string, stackId: string) => void;
+  onCreateStack: (name: string) => void;
   onUnstackSpace: (spaceId: string) => void;
   onDissolveStack: (stackId: string) => void;
   onRenameStack: (stackId: string, name: string) => void;
@@ -50,9 +54,10 @@ interface Props extends SpaceActions {
 type MenuAt = { x: number; y: number; host: Element; key: string; member?: Space };
 
 const notes = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
-/** A stack still called by its default name is named after what it holds. */
+/** A group still called by its default name is named after what it holds. */
 export const stackLabel = (name: string, spaces: Space[]) =>
-  name.trim() && name.trim() !== "Stack" ? name.trim() : `${spaces[0]?.name ?? "Stack"} + ${Math.max(0, spaces.length - 1)}`;
+  name.trim() && name.trim() !== "Stack" ? name.trim() : spaces.length ? `${spaces[0].name} + ${spaces.length - 1}` : "Group";
+const holdsText = (count: number) => (count === 0 ? "Empty" : `${count} ${count === 1 ? "space" : "spaces"}`);
 
 /** The squares: spaces and stacks of spaces. */
 export function SpacesGrid(props: Props) {
@@ -71,7 +76,9 @@ export function SpacesGrid(props: Props) {
     canMerge: (_, moving) => byKey.get(moving)?.kind === "space",
     onMerge: (onto, moving) => {
       const target = byKey.get(onto);
-      if (target) props.onStackSpaces(target.kind === "space" ? target.space.id : target.spaces[0].id, moving);
+      if (!target) return;
+      if (target.kind === "stack") props.onAddToStack(moving, target.stack.id);
+      else props.onStackSpaces(target.space.id, moving);
     },
     // A filtered grid has gaps in it, so it cannot be rearranged.
     enabled: !loose,
@@ -79,6 +86,7 @@ export function SpacesGrid(props: Props) {
   });
   const columns = useTileColumns(drag.grid);
   const { busyId, dropId } = useCoverDrop(drag.grid, { spaces, onCover: props.onQuickCover, onError: props.onError });
+  const looks = useFolderLooks();
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [openStack, setOpenStack] = useState<string | null>(null);
   const stack = items.find((item) => item.kind === "stack" && item.stack.id === openStack);
@@ -102,6 +110,7 @@ export function SpacesGrid(props: Props) {
     });
   };
 
+  const groups = stacks.filter((g) => g.name.trim() && g.name !== "Stack");
   const spaceChoices = (space: Space, member: boolean): MenuItem[] => {
     const at = items.findIndex((item) => item.key === space.id);
     const before = !member && !loose && at > 0 ? items[at - 1] : null;
@@ -113,11 +122,14 @@ export function SpacesGrid(props: Props) {
         label: space.big ? "Make smaller" : "Make bigger", icon: space.big ? <Minimize2 /> : <Maximize2 />, testId: "menu-size",
         onSelect: () => props.onSetSpaceBig(space, !space.big),
       },
-      !!before && {
-        label: `Stack with “${nameOf(before)}”`, icon: <Layers />, testId: "menu-stack",
-        onSelect: () => props.onStackSpaces(before.kind === "space" ? before.space.id : before.spaces[0].id, space.id),
+      !!before && before.kind === "space" && {
+        label: `Group with “${nameOf(before)}”`, icon: <Layers />, testId: "menu-stack",
+        onSelect: () => props.onStackSpaces(before.space.id, space.id),
       },
-      member && { label: "Take out of stack", icon: <FolderInput />, testId: "menu-unstack", onSelect: () => props.onUnstackSpace(space.id) },
+      ...(space.archived ? [] : groups.filter((g) => g.id !== space.stack_id).slice(0, 8).map((g): MenuItem => ({
+        label: `Add to “${g.name}”`, icon: <Layers />, testId: `menu-add-${g.id}`, onSelect: () => props.onAddToStack(space.id, g.id),
+      }))),
+      (member || !!space.stack_id) && { label: "Take out of group", icon: <FolderInput />, testId: "menu-unstack", onSelect: () => props.onUnstackSpace(space.id) },
       space.archived
         ? { label: "Bring back", icon: <ArchiveRestore />, testId: "menu-unarchive", onSelect: () => props.onArchiveSpace(space, false) }
         : { label: "Archive", icon: <Archive />, testId: "menu-archive", onSelect: () => props.onArchiveSpace(space, true) },
@@ -135,7 +147,7 @@ export function SpacesGrid(props: Props) {
     if (item.kind === "space") return spaceChoices(item.space, false);
     return [
       { label: "Open", icon: <FolderOpen />, testId: "menu-open", onSelect: () => setOpenStack(item.stack.id) },
-      { label: "Take all out", icon: <Ungroup />, testId: "menu-dissolve", onSelect: () => props.onDissolveStack(item.stack.id) },
+      { label: "Delete group", icon: <Ungroup />, danger: true, testId: "menu-dissolve", onSelect: () => props.onDissolveStack(item.stack.id) },
     ];
   };
 
@@ -150,7 +162,7 @@ export function SpacesGrid(props: Props) {
   return (
     <>
       <p className="visually-hidden" id="space-move-help">
-        Drag a space to move it, or onto the middle of another to stack them. Alt and an arrow key also move it. Right-click for more.
+        Drag a space to move it, or onto the middle of another space or a group to put them together. Alt and an arrow key also move it. Right-click for more.
       </p>
       <p className="visually-hidden" role="status" data-testid="spaces-announcement">{drag.announcement}</p>
       <div className="space-grid" data-archived={archived || undefined} ref={drag.gridRef} data-columns={columns ?? undefined} style={columns ? ({ "--columns": columns } as CSSProperties) : undefined}>
@@ -160,10 +172,11 @@ export function SpacesGrid(props: Props) {
             const held = item.spaces.length;
             const label = stackLabel(item.stack.name, item.spaces);
             const [front] = item.spaces;
+            const text = holdsText(held);
             return (
               <article
                 key={item.key}
-                className="space-tile is-stack"
+                className={`space-tile is-stack${held === 0 ? " is-empty" : ""}`}
                 data-drag-key={item.key}
                 data-merge={merge}
                 data-current={item.spaces.some((space) => space.id === activeSpaceId)}
@@ -174,15 +187,17 @@ export function SpacesGrid(props: Props) {
                   type="button"
                   className="space-tile-open"
                   onClick={() => setOpenStack(item.stack.id)}
-                  aria-label={`Open the stack ${label}, ${held} spaces`}
+                  aria-label={`Open the group ${label}, ${text}`}
                   aria-describedby="space-move-help"
-                  title={`${label} · ${held} spaces`}
+                  title={`${label} · ${text}`}
                 >
                   <span className="space-tile-art" aria-hidden="true">
-                    <SpaceArt space={front} playing={playing} page={pageOf(front)} />
+                    {front
+                      ? <GroupMosaic spaces={item.spaces} />
+                      : <span className="group-empty-art"><Layers size={26} /></span>}
                   </span>
                   <strong dir="auto">{label}</strong>
-                  <span className="space-tile-meta">{held} spaces</span>
+                  <span className="space-tile-meta">{text}</span>
                 </button>
               </article>
             );
@@ -214,7 +229,7 @@ export function SpacesGrid(props: Props) {
                 aria-haspopup="menu"
               >
                 <span className="space-tile-art" aria-hidden="true">
-                  <SpaceArt space={space} playing={playing} page={pageOf(space)} />
+                  <SpaceArt space={space} playing={playing} page={pageOf(space)} look={lookOf(looks, space.id)} />
                   {busyId === space.id && <span className="space-tile-veil">Adding…</span>}
                   {dropId === space.id && <span className="space-tile-veil">Drop to set the cover</span>}
                 </span>
@@ -239,6 +254,7 @@ export function SpacesGrid(props: Props) {
           onOpen={open}
           onMenu={(space, event) => showMenu(event, stack.key, space)}
           onTakeOut={(space) => props.onUnstackSpace(space.id)}
+          onDelete={() => { props.onDissolveStack(stack.stack.id); setOpenStack(null); }}
           onClose={() => setOpenStack(null)}
         />
       )}

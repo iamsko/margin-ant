@@ -26,3 +26,18 @@ export function subscribeBookContext(f: () => void) {
 
 /** Sent to open a book on the Books shelf by its id. */
 export const OPEN_BOOK = "marginant:open-book";
+
+// The asked-for book waits here until a shelf that has it opens it, so a shelf still
+// loading (or still reading its list of books) does not miss the request.
+let pendingBook: string | null = null;
+/** Asks the Books shelf to open a book, now or as soon as one is ready. */
+export function requestOpenBook(id: string) {
+  pendingBook = id;
+  window.dispatchEvent(new CustomEvent(OPEN_BOOK, { detail: id }));
+}
+/** The book waiting to be opened, if any. */
+export const pendingBookId = () => pendingBook;
+/** Called by the shelf that opened it. */
+export function clearPendingBook(id: string) {
+  if (pendingBook === id) pendingBook = null;
+}

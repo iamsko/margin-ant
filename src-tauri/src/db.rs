@@ -214,6 +214,8 @@ fn normalize_theme(theme: &str) -> String {
     match theme.trim().to_ascii_lowercase().as_str() {
         "linen" => "linen".to_string(),
         "studio" => "studio".to_string(),
+        "vellum" => "vellum".to_string(),
+        "stone" => "stone".to_string(),
         "dusk" => "dusk".to_string(),
         "graphite" => "graphite".to_string(),
         "obsidian" => "obsidian".to_string(),
@@ -904,12 +906,7 @@ impl Database {
         if changed == 0 {
             return Err(format!("Space not found: {}", id));
         }
-        // A stack left with one space is no longer a stack.
-        conn.execute_batch(
-            "UPDATE spaces SET stack_id = NULL WHERE stack_id IN (SELECT stack_id FROM spaces WHERE stack_id IS NOT NULL GROUP BY stack_id HAVING COUNT(*) < 2);
-             DELETE FROM space_stacks WHERE id NOT IN (SELECT stack_id FROM spaces WHERE stack_id IS NOT NULL);",
-        )
-        .map_err(|e| e.to_string())?;
+        // A group stays, however few spaces are left in it.
         drop(conn);
         self.get_space(id)
     }
@@ -966,10 +963,48 @@ impl Database {
         })
     }
 
-    /// Ends a stack and leaves its spaces side by side.
+    /// Deletes a group and leaves its spaces side by side, where the group was.
     pub fn dissolve_stack(&self, stack: &str) -> Result<(), String> {
         self.change_shelf(|conn, _| {
             conn.execute("UPDATE spaces SET stack_id = NULL WHERE stack_id = ?1", params![stack])?;
+            conn.execute("DELETE FROM space_stacks WHERE id = ?1", params![stack])?;
+            Ok(())
+        })
+    }
+
+    /// Makes a new, empty group with a name.
+    pub fn create_stack(&self, name: &str) -> Result<SpaceStack, String> {
+        let name: String = name.trim().chars().take(60).collect();
+        if name.is_empty() {
+            return Err("A group needs a name.".to_string());
+        }
+        let stack = SpaceStack { id: Uuid::new_v4().to_string(), name };
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute("INSERT INTO space_stacks (id, name) VALUES (?1, ?2)", params![stack.id, stack.name])
+            .map_err(|e| e.to_string())?;
+        Ok(stack)
+    }
+
+    /// Puts a space into a group, after the group's other spaces. An empty group takes it at the end.
+    pub fn add_space_to_stack(&self, space: &str, stack: &str) -> Result<(), String> {
+        let moving = self.get_space(space)?;
+        if moving.archived {
+            return Err("Bring the space back before putting it in a group.".to_string());
+        }
+        {
+            let conn = self.conn.lock().map_err(|e| e.to_string())?;
+            let found: i64 = conn
+                .query_row("SELECT COUNT(*) FROM space_stacks WHERE id = ?1", params![stack], |row| row.get(0))
+                .map_err(|e| e.to_string())?;
+            if found == 0 {
+                return Err("That group no longer exists.".to_string());
+            }
+        }
+        self.change_shelf(|conn, order| {
+            conn.execute("UPDATE spaces SET stack_id = ?1 WHERE id = ?2", params![stack, space])?;
+            order.retain(|(id, _)| id != space);
+            let last = order.iter().rposition(|(_, in_stack)| in_stack.as_deref() == Some(stack));
+            order.insert(last.map_or(order.len(), |at| at + 1), (space.to_string(), Some(stack.to_string())));
             Ok(())
         })
     }
@@ -989,7 +1024,7 @@ impl Database {
         Ok(())
     }
 
-    // Changes stacks and order in one step. A stack with fewer than two spaces is removed.
+    // Changes groups and order in one step. A group stays however few spaces it holds, even none.
     fn change_shelf(
         &self,
         change: impl FnOnce(&Connection, &mut Vec<(String, Option<String>)>) -> rusqlite::Result<()>,
@@ -1006,11 +1041,6 @@ impl Database {
             for (place, (id, _)) in order.iter().enumerate() {
                 transaction.execute("UPDATE spaces SET sort_order = ?1 WHERE id = ?2", params![place as i64, id])?;
             }
-            transaction.execute_batch(
-                "UPDATE spaces SET stack_id = NULL WHERE stack_id IN
-                     (SELECT stack_id FROM spaces WHERE stack_id IS NOT NULL GROUP BY stack_id HAVING COUNT(*) < 2);
-                 DELETE FROM space_stacks WHERE id NOT IN (SELECT stack_id FROM spaces WHERE stack_id IS NOT NULL);",
-            )?;
             transaction.commit()
         };
         run(&mut conn).map_err(|e| format!("The spaces could not be rearranged: {}", e))
@@ -1045,7 +1075,7 @@ impl Database {
             return Err(format!("Space not found: {}", id));
         }
         drop(conn);
-        // A stack left with one space ends.
+        // Close the gap in the order; a group the space was in stays.
         self.change_shelf(|_, _| Ok(()))?;
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
 
@@ -2600,29 +2630,56 @@ mod tests {
     }
 
     #[test]
-    fn a_stack_ends_when_only_one_space_would_be_left_in_it() {
+    fn a_group_stays_however_few_spaces_are_left_in_it() {
         let db = Database::open_in_memory().unwrap();
         let id = four(&db);
         db.stack_spaces(&id[1], &id[3]).unwrap();
         db.stack_spaces(&id[1], &id[0]).unwrap();
-        // Taken out, a space sits just after the stack.
+        // Taken out, a space sits just after the group.
         db.unstack_space(&id[3]).unwrap();
         assert_eq!(shelf(&db), "East+ Personal+ North West");
         db.unstack_space(&id[0]).unwrap();
-        assert_eq!(shelf(&db), "East Personal North West");
-        assert!(db.list_stacks().unwrap().is_empty());
-        // Moving between stacks, deleting and unstacking all tidy up the same way.
-        db.stack_spaces(&id[0], &id[1]).unwrap();
-        db.stack_spaces(&id[2], &id[3]).unwrap();
-        db.stack_spaces(&id[2], &id[1]).unwrap();
+        assert_eq!(shelf(&db), "East+ Personal North West");
         assert_eq!(db.list_stacks().unwrap().len(), 1);
-        db.delete_space(&id[3]).unwrap();
+        db.unstack_space(&id[1]).unwrap();
+        assert!(!shelf(&db).contains('+'));
+        // Now empty, the group is still there, as is one whose last space was deleted or archived.
         assert_eq!(db.list_stacks().unwrap().len(), 1);
-        db.dissolve_stack(&db.list_stacks().unwrap()[0].id).unwrap();
+        let group = db.list_stacks().unwrap()[0].id.clone();
+        db.add_space_to_stack(&id[0], &group).unwrap();
+        db.delete_space(&id[0]).unwrap();
+        assert_eq!(db.list_stacks().unwrap().len(), 1);
+        db.add_space_to_stack(&id[1], &group).unwrap();
+        db.set_space_archived(&id[1], true).unwrap();
+        assert_eq!(db.list_stacks().unwrap().len(), 1);
+        // Deleting a group sets its spaces free, side by side.
+        db.add_space_to_stack(&id[2], &group).unwrap();
+        db.add_space_to_stack(&id[3], &group).unwrap();
+        db.dissolve_stack(&group).unwrap();
         assert!(db.list_stacks().unwrap().is_empty() && !shelf(&db).contains('+'));
-        db.stack_spaces(&id[0], &id[1]).unwrap();
-        db.delete_space(&id[1]).unwrap();
-        assert!(db.list_stacks().unwrap().is_empty() && !shelf(&db).contains('+'));
+    }
+
+    #[test]
+    fn a_group_is_made_with_a_name_and_filled_one_space_at_a_time() {
+        let db = Database::open_in_memory().unwrap();
+        let id = four(&db);
+        let group = db.create_stack("  Trips ").unwrap();
+        assert_eq!(group.name, "Trips");
+        assert_eq!(db.list_stacks().unwrap().len(), 1);
+        assert!(db.create_stack("   ").is_err());
+        // One space is enough to make a group show up, and each newcomer goes after the last.
+        db.add_space_to_stack(&id[3], &group.id).unwrap();
+        assert_eq!(shelf(&db), "Personal East West North+");
+        db.add_space_to_stack(&id[0], &group.id).unwrap();
+        assert_eq!(shelf(&db), "East West North+ Personal+");
+        // Moving a space from one group to another leaves the first group in place.
+        let other = db.create_stack("Work").unwrap();
+        db.add_space_to_stack(&id[3], &other.id).unwrap();
+        assert_eq!(db.list_stacks().unwrap().len(), 2);
+        assert!(db.add_space_to_stack("missing", &group.id).is_err());
+        assert!(db.add_space_to_stack(&id[1], "missing").is_err());
+        db.set_space_archived(&id[2], true).unwrap();
+        assert!(db.add_space_to_stack(&id[2], &group.id).is_err());
     }
 
     #[test]

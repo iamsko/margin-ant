@@ -10,6 +10,15 @@ pub struct ImportedMedia {
     pub media_url: String,
 }
 
+/// Largest pasted or dropped note picture stored, after the frontend has shrunk it.
+/// Matches MAX_IMPORT_BYTES in src/lib/imageImportPlan.ts.
+pub const MAX_IMPORT_BYTES: u64 = 15 * 1024 * 1024;
+const NOT_A_PICTURE: &str = "That file is not a supported picture. Use PNG, JPG, GIF, WebP, BMP, AVIF or SVG.";
+const TOO_LARGE: &str = "That picture is larger than 15 MB. Choose a smaller picture.";
+/// Largest picture copied in from disk. Not shrunk, so allowed to be bigger than a paste.
+pub const MAX_PATH_IMPORT_BYTES: u64 = 50 * 1024 * 1024;
+const TOO_LARGE_FILE: &str = "That picture is larger than 50 MB. Choose a smaller picture.";
+
 pub fn media_url(filename: &str) -> String {
     format!("http://folio-media.localhost/{}", filename)
 }
@@ -61,7 +70,11 @@ pub fn import_image_from_path(
 
     // A file chosen from disk must be a picture the app can show.
     if src.extension().and_then(|e| e.to_str()).is_none_or(|e| !content_type_for_ext(e).starts_with("image/")) {
-        return Err("That file is not a supported picture. Use PNG, JPG, GIF, WebP, BMP, AVIF or SVG.".to_string());
+        return Err(NOT_A_PICTURE.to_string());
+    }
+    let size = fs::metadata(src).map_err(|_| "That file could not be opened.".to_string())?.len();
+    if size > MAX_PATH_IMPORT_BYTES {
+        return Err(TOO_LARGE_FILE.to_string());
     }
 
     let ext = sanitize_ext(source_path);
@@ -81,16 +94,30 @@ pub fn import_image_from_bytes(
     filename: &str,
     base64_data: &str,
 ) -> Result<ImportedMedia, String> {
-    ensure_media_dir(media_dir)?;
+    // A name with an extension must name a picture; a bare name is stored as PNG.
+    if Path::new(filename).extension().and_then(|e| e.to_str()).is_some_and(|e| !content_type_for_ext(e).starts_with("image/")) {
+        return Err(NOT_A_PICTURE.to_string());
+    }
 
     let cleaned = match base64_data.split_once(",") {
         Some((prefix, rest)) if prefix.starts_with("data:") => rest,
         _ => base64_data,
     };
+    let cleaned = cleaned.trim();
+
+    // Four characters of base64 carry three bytes: refuse before decoding a huge payload.
+    if cleaned.len() as u64 / 4 * 3 > MAX_IMPORT_BYTES + 3 {
+        return Err(TOO_LARGE.to_string());
+    }
 
     let bytes = base64::engine::general_purpose::STANDARD
-        .decode(cleaned.trim())
-        .map_err(|e| format!("Invalid base64 image data: {}", e))?;
+        .decode(cleaned)
+        .map_err(|_| "The pasted picture could not be read.".to_string())?;
+    if bytes.len() as u64 > MAX_IMPORT_BYTES {
+        return Err(TOO_LARGE.to_string());
+    }
+
+    ensure_media_dir(media_dir)?;
 
     let ext = sanitize_ext(filename);
     let stored_name = format!("{}.{}", Uuid::new_v4(), ext);
@@ -159,6 +186,45 @@ mod tests {
         fs::write(&source, b"jpeg bytes").unwrap();
         let imported = import_image_from_path(&dir.join("media"), source.to_str().unwrap()).unwrap();
         assert!(imported.media_path.ends_with(".jpeg"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pasted_pictures_within_the_cap_are_stored() {
+        let dir = folder("bytes");
+        let data = base64::engine::general_purpose::STANDARD.encode(b"png bytes");
+        let imported = import_image_from_bytes(&dir, "shot.png", &format!("data:image/png;base64,{data}")).unwrap();
+        assert!(imported.media_path.ends_with(".png"));
+        assert_eq!(fs::read(dir.join(&imported.media_path)).unwrap(), b"png bytes");
+        let bare = import_image_from_bytes(&dir, "Pasted image", &data).unwrap();
+        assert!(bare.media_path.ends_with(".png"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pasted_files_over_the_cap_or_not_pictures_are_refused() {
+        let dir = folder("bytes-refused");
+        let huge = base64::engine::general_purpose::STANDARD.encode(vec![0u8; MAX_IMPORT_BYTES as usize + 1]);
+        let refused = import_image_from_bytes(&dir, "photo.jpg", &huge).unwrap_err();
+        assert!(refused.contains("15 MB"), "{refused}");
+        let data = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.7");
+        let refused = import_image_from_bytes(&dir, "report.pdf", &data).unwrap_err();
+        assert!(refused.contains("PNG, JPG"), "{refused}");
+        assert!(import_image_from_bytes(&dir, "x.png", "not base64!!").is_err());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_picture_from_disk_over_50_mb_is_refused() {
+        let dir = folder("huge");
+        let source = dir.join("huge.jpg");
+        fs::File::create(&source).unwrap().set_len(MAX_PATH_IMPORT_BYTES + 1).unwrap();
+        let refused = import_image_from_path(&dir.join("media"), source.to_str().unwrap()).unwrap_err();
+        assert!(refused.contains("50 MB"), "{refused}");
+        let ok = dir.join("ok.jpg");
+        fs::File::create(&ok).unwrap().set_len(MAX_PATH_IMPORT_BYTES).unwrap();
+        assert!(import_image_from_path(&dir.join("media"), ok.to_str().unwrap()).is_ok());
         let _ = fs::remove_dir_all(dir);
     }
 

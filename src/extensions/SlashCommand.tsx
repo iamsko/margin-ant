@@ -14,6 +14,7 @@ import {
   Heading3,
   ImagePlus,
   Info,
+  LayoutGrid,
   Lightbulb,
   List,
   ListOrdered,
@@ -26,6 +27,7 @@ import type { CalloutVariant } from "./CalloutBlock";
 
 export interface SlashCommandActions {
   onInsertImage: () => void;
+  onInsertGallery?: () => void;
   onInsertLinkCard: () => void;
 }
 
@@ -208,13 +210,29 @@ function buildSlashCommandItems(actions: SlashCommandActions): SlashCommandItem[
     {
       id: "image",
       title: "Image",
-      description: "Import & resize local media with caption",
+      description: "Add one or many photos (multiple creates a gallery)",
       category: "Rich Blocks & Media",
       keywords: ["image", "photo", "picture", "media", "png", "jpg"],
       Icon: ImagePlus,
       execute: (editor, range) => {
         editor.chain().focus().deleteRange(range).run();
         actions.onInsertImage();
+      },
+    },
+    {
+      id: "gallery",
+      title: "Photo Gallery",
+      description: "Arrange multiple photos in a strip, grid, collage, or reel",
+      category: "Rich Blocks & Media",
+      keywords: ["gallery", "photos", "collage", "grid", "strip", "album", "images"],
+      Icon: LayoutGrid,
+      execute: (editor, range) => {
+        editor.chain().focus().deleteRange(range).run();
+        if (actions.onInsertGallery) {
+          actions.onInsertGallery();
+        } else {
+          actions.onInsertImage();
+        }
       },
     },
     {

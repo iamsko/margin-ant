@@ -9,7 +9,7 @@
     <script>
       // Wear the saved theme before the first paint, so the app never flashes the wrong colours.
       (function () {
-        var dark = { dusk: 1, graphite: 1, obsidian: 1 }, ok = { linen: 1, studio: 1, dusk: 1, graphite: 1, obsidian: 1 };
+        var dark = { dusk: 1, graphite: 1, obsidian: 1 }, ok = { stone: 1, linen: 1, studio: 1, vellum: 1, dusk: 1, graphite: 1, obsidian: 1 };
         var old = { warm: "linen", sage: "linen", rose: "linen", light: "studio", sky: "studio", dark: "graphite", glass: "graphite", midnight: "obsidian", ember: "dusk" };
         var id = "linen";
         try { var v = (localStorage.getItem("marginant.theme") || "").toLowerCase(); id = ok[v] ? v : old[v] || "linen"; } catch (e) {}

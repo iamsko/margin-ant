@@ -1,8 +1,9 @@
 // The strip at the top of a space: a short list of priorities and a row of sticky notes. Plain data and pure changes,
 // so it can be tested without a screen. Each space keeps its own.
 
-export type Tone = "yellow" | "green" | "blue" | "grey";
-export const TONES: Tone[] = ["yellow", "green", "blue", "grey"];
+export type Tone = "yellow" | "green" | "blue" | "grey" | "pink";
+/** The order new notes take turns in. Pink came last, so older strips keep their turn order. */
+export const TONES: Tone[] = ["yellow", "green", "blue", "grey", "pink"];
 
 export interface Todo { id: string; text: string; done: boolean }
 export interface Sticky { id: string; text: string; tone: Tone }
@@ -78,6 +79,13 @@ export function editSticky(s: Strip, id: string, text: string): Strip {
 }
 export const toneSticky = (s: Strip, id: string, tone?: Tone): Strip => ({ ...s, stickies: s.stickies.map(x => (x.id === id ? { ...x, tone: tone ?? nextTone(x.tone) } : x)) });
 export const removeSticky = (s: Strip, id: string): Strip => ({ ...s, stickies: s.stickies.filter(x => x.id !== id) });
+
+/** A small lean for a note, from -1.5 to 1.5 degrees, worked out from its id so it stays put between renders. */
+export function tiltFor(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return Math.round((((h >>> 0) % 1000) / 999 * 3 - 1.5) * 100) / 100;
+}
 
 /** Moves one note to sit where another is. */
 export function moveSticky(s: Strip, id: string, before: string): Strip {

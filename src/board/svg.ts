@@ -1,5 +1,6 @@
 // Draws board items as SVG text. The screen and the "copy as image" export share this, so they always match.
-import { INK, boundsOf, brushOutline, headShape, inkJitter, inkOutline, linkGeometry, penWidth, shapeWidth, smoothPath, stampPoints, starPath, thin, type Item, type Pt, type TextFont } from "./model.ts";
+import { dashArray, shapeOutline } from "./style.ts";
+import { INK, paintOf, boundsOf, brushOutline, headShape, inkJitter, inkOutline, linkGeometry, penWidth, shapeWidth, smoothPath, stampPoints, starPath, thin, type Item, type Pt, type TextFont } from "./model.ts";
 
 const hexRe = /^#([0-9a-f]{6})$/i;
 
@@ -79,14 +80,19 @@ function draw(it: Item, exporting: boolean, lift: boolean, items: Item[]): strin
   if (it.t === "shape") {
     const sw = shapeWidth(it.size), col = penColor(it.color, lift);
     const { x, y, w, h } = it;
-    const paint = `fill="${it.fill ? col : "none"}" fill-opacity="0.14" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"`;
-    if (it.kind === "rect") return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(10, w / 4, h / 4)}" ${paint}/>`;
-    if (it.kind === "ellipse") return `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" ${paint}/>`;
-    if (it.kind === "triangle") return `<path d="M${x + w / 2} ${y}L${x + w} ${y + h}L${x} ${y + h}Z" ${paint}/>`;
-    // An arrow runs corner to corner, with an open head.
-    const head = Math.min(26, Math.hypot(w, h) / 3) + sw, a = Math.atan2(h, w);
-    const hx = (r: number) => x + w - Math.cos(a + r) * head, hy = (r: number) => y + h - Math.sin(a + r) * head;
-    return `<path d="M${x} ${y}L${x + w} ${y + h}M${hx(0.42)} ${hy(0.42)}L${x + w} ${y + h}L${hx(-0.42)} ${hy(-0.42)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (it.kind === "arrow") {
+      // An older board's arrow runs corner to corner, with an open head.
+      const head = Math.min(26, Math.hypot(w, h) / 3) + sw, a = Math.atan2(h, w);
+      const hx = (r: number) => x + w - Math.cos(a + r) * head, hy = (r: number) => y + h - Math.sin(a + r) * head;
+      return `<path d="M${x} ${y}L${x + w} ${y + h}M${hx(0.42)} ${hy(0.42)}L${x + w} ${y + h}L${hx(-0.42)} ${hy(-0.42)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+    const paint = paintOf(it);
+    const dash = dashArray(it.dash, sw);
+    // A wash is a little stronger on a dark page, where a faint one disappears.
+    const fill = paint === "solid" ? `fill="${col}" fill-opacity="1"` : paint === "tint" ? `fill="${col}" fill-opacity="${lift ? 0.2 : 0.11}"` : `fill="none"`;
+    // A solid shape's edge is a shade darker than its fill, so it keeps a crisp edge.
+    const edge = paint === "solid" ? mixHex(col, lift ? "#ffffff" : "#000000", 0.16) : col;
+    return `<path d="${shapeOutline(it.kind, x, y, w, h)}" ${fill} stroke="${edge}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
   }
   if (it.t === "link") {
     const geo = linkGeometry(it, items), col = penColor(it.color, lift), w = it.size;

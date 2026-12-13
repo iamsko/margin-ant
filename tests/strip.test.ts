@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   MAX_STICKIES, MAX_TEXT, MAX_TODOS, addSticky, addTodo, canAddTodo, clearDone, editSticky, editTodo, emptyStrip, isEmpty,
-  moveSticky, nextTone, parseStrip, removeSticky, setFolded, stripStoreName, toggleTodo, toneSticky,
+  moveSticky, nextTone, parseStrip, tiltFor, TONES, removeSticky, setFolded, stripStoreName, toggleTodo, toneSticky,
 } from "../src/strip/model.ts";
 
 test("a space's strip is saved under a safe file name", () => {
@@ -54,6 +54,11 @@ test("a note can be edited, recoloured, moved and removed", () => {
   assert.equal(s.stickies[0].tone, "blue");
   s = toneSticky(s, "a");
   assert.equal(s.stickies[0].tone, "grey");
+  s = toneSticky(s, "a");
+  assert.equal(s.stickies[0].tone, "pink");
+  s = toneSticky(s, "a");
+  assert.equal(s.stickies[0].tone, "yellow");
+  s = toneSticky(s, "a", "grey");
   s = moveSticky(s, "c", "a");
   assert.deepEqual(s.stickies.map(x => x.id), ["c", "a", "b"]);
   assert.equal(moveSticky(s, "c", "c"), s);
@@ -78,12 +83,12 @@ test("a saved strip is read back, and bad data is dropped", () => {
   assert.deepEqual(parseStrip("[1,2]"), emptyStrip());
   const good = parseStrip(JSON.stringify({
     todos: [{ id: "a", text: "Keep", done: true }, { id: "a", text: "Duplicate id" }, { id: "b", text: "" }, { id: 3, text: "No id" }, { id: "c", text: "Two" }, { id: "d", text: "Three" }, { id: "e", text: "Too many" }],
-    stickies: [{ id: "s1", text: "Note", tone: "green" }, { id: "s2", text: "Odd tone", tone: "purple" }, { text: "no id" }],
+    stickies: [{ id: "s1", text: "Note", tone: "green" }, { id: "s2", text: "Odd tone", tone: "purple" }, { text: "no id" }, { id: "s3", text: "Rose", tone: "pink" }],
     folded: true,
   }));
   assert.deepEqual(good.todos.map(t => t.id), ["a", "c", "d"]);
   assert.equal(good.todos[0].done, true);
-  assert.deepEqual(good.stickies.map(x => [x.id, x.tone]), [["s1", "green"], ["s2", "yellow"]]);
+  assert.deepEqual(good.stickies.map(x => [x.id, x.tone]), [["s1", "green"], ["s2", "yellow"], ["s3", "pink"]]);
   assert.equal(good.folded, true);
 });
 
@@ -93,4 +98,20 @@ test("folding and emptiness", () => {
   assert.equal(setFolded(s, false), s);
   assert.equal(setFolded(s, true).folded, true);
   assert.equal(isEmpty(addSticky(s, "x", "a")), false);
+});
+
+test("pink joins the colour turns at the end", () => {
+  assert.deepEqual(TONES, ["yellow", "green", "blue", "grey", "pink"]);
+  assert.equal(nextTone("grey"), "pink");
+  assert.equal(nextTone("pink"), "yellow");
+});
+
+test("each note leans a little, the same way every time", () => {
+  const ids = ["a", "b", "note-1", "f3c9a1e2-55aa-4c1d-9e1f-000000000001", ""];
+  for (const id of ids) {
+    const t = tiltFor(id);
+    assert.ok(t >= -1.5 && t <= 1.5, `${id} -> ${t}`);
+    assert.equal(tiltFor(id), t);
+  }
+  assert.ok(new Set(ids.map(tiltFor)).size > 2);
 });

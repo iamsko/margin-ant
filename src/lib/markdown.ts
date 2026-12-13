@@ -6,6 +6,7 @@
  * - Headings (# .. ######), Bold (**), Italic (*), Strikethrough (~~), Underline (<u>)
  * - Inline Code (`) & Fenced Code Blocks (```lang)
  * - Highlights: ==text== <-> <mark data-color="#FEF08A">, custom <mark data-color="...">
+ * - Private text: <span data-private="true">...</span> (kept as is both ways; AI only sees [private], see privateText.ts)
  * - Bullet lists, Ordered lists, Interactive Checklists (- [ ] / - [x]) with nesting
  * - GFM Tables (| Col | Col |) with column alignment & escaped pipes
  * - Editorial Callouts (> [!NOTE], TIP, IMPORTANT, WARNING, QUOTE) <-> <div data-callout="...">
@@ -101,6 +102,7 @@ function serializeImageElement(img: Element, fallbackCaption = ""): string {
   const width = rawW !== null && rawW !== "" && !Number.isNaN(Number(rawW)) ? Number(rawW) : null;
   const height = rawH !== null && rawH !== "" && !Number.isNaN(Number(rawH)) ? Number(rawH) : null;
   const align = img.getAttribute("data-align") || "center";
+  const frame = img.getAttribute("data-frame") || "clean";
   const offsetX = Number(img.getAttribute("data-offset-x") || 0) || 0;
   const offsetY = Number(img.getAttribute("data-offset-y") || 0) || 0;
   const caption = img.getAttribute("data-caption") || fallbackCaption || "";
@@ -109,6 +111,7 @@ function serializeImageElement(img: Element, fallbackCaption = ""): string {
     width !== null ||
     height !== null ||
     align !== "center" ||
+    frame !== "clean" ||
     offsetX !== 0 ||
     offsetY !== 0 ||
     caption.length > 0;
@@ -122,6 +125,7 @@ function serializeImageElement(img: Element, fallbackCaption = ""): string {
   if (width !== null) meta.width = width;
   if (height !== null) meta.height = height;
   meta.align = align;
+  if (frame !== "clean") meta.frame = frame;
   if (offsetX !== 0) meta.offsetX = offsetX;
   if (offsetY !== 0) meta.offsetY = offsetY;
   if (caption.length > 0) meta.caption = caption;
@@ -194,6 +198,9 @@ function serializeInlineNode(node: Node, ctx: SerializeContext = {}): string {
       }
       return `<mark data-color="${escapeAttr(rawColor)}">${inner}</mark>`;
     }
+    case "SPAN":
+      if (el.hasAttribute("data-private")) return inner ? `<span data-private="true">${inner}</span>` : "";
+      return inner;
     case "A": {
       const href = (el.getAttribute("href") || "").trim();
       if (!href) return inner;
@@ -458,6 +465,22 @@ function serializeBlockElement(el: Element): string {
     }
 
     if (
+      el.getAttribute("data-type") === "image-gallery" ||
+      el.hasAttribute("data-image-gallery")
+    ) {
+      const rawGallery = el.getAttribute("data-gallery") ?? "";
+      if (rawGallery) {
+        try {
+          const parsed = JSON.parse(rawGallery);
+          return `\`\`\`folio-gallery\n${JSON.stringify(parsed)}\n\`\`\``;
+        } catch {
+          // fall through
+        }
+      }
+      return "";
+    }
+
+    if (
       el.getAttribute("data-type") === "link-card" ||
       el.hasAttribute("data-link-card")
     ) {
@@ -569,6 +592,9 @@ function buildImageHtml(
   const align = typeof meta.align === "string" && meta.align ? meta.align : "center";
   attrs.push(`data-align="${escapeAttr(align)}"`);
 
+  if (typeof meta.frame === "string" && meta.frame && meta.frame !== "clean") {
+    attrs.push(`data-frame="${escapeAttr(meta.frame)}"`);
+  }
   if (typeof meta.offsetX === "number" && meta.offsetX !== 0) {
     attrs.push(`data-offset-x="${meta.offsetX}"`);
   }
@@ -623,8 +649,12 @@ function parseInlineFormatting(raw: string): string {
     }
   );
 
-  // 5. Handle supported inline HTML tags (<u>, <mark>, <br>) before escaping raw HTML
+  // 5. Handle supported inline HTML tags (<span data-private>, <u>, <mark>, <br>) before escaping raw HTML
   s = s.replace(/<br\s*\/?>/gi, () => putStash("<br>"));
+  // Private text first, so marks written inside it are kept inside it.
+  s = s.replace(/<span\b[^>]*?\sdata-private(?=[\s=>\/])[^>]*>([\s\S]*?)<\/span>/gi, (_, inner: string) =>
+    putStash(`<span data-private="true" class="private-text">${parseInlineFormatting(inner)}</span>`)
+  );
   s = s.replace(/<u>([\s\S]*?)<\/u>/gi, (_, inner: string) =>
     putStash(`<u>${parseInlineFormatting(inner)}</u>`)
   );
@@ -939,6 +969,17 @@ function parseFencedBlock(
 ): string {
   const normalizedLang = lang.trim().toLowerCase();
 
+  if (normalizedLang === "folio-gallery") {
+    try {
+      const parsed = JSON.parse(rawBody.trim());
+      if (parsed && typeof parsed === "object") {
+        return `<div data-type="image-gallery" data-image-gallery="true" data-gallery="${escapeAttr(JSON.stringify(parsed))}"></div>`;
+      }
+    } catch {
+      // Fallback to regular code block if JSON is invalid
+    }
+  }
+
   if (normalizedLang === "folio-link") {
     try {
       const parsed = JSON.parse(rawBody.trim()) as Record<string, unknown>;
@@ -994,7 +1035,7 @@ function isBlockBoundary(lines: string[], idx: number): boolean {
   if (isTableStart(lines, idx)) return true;
   if (matchListLine(line) !== null) return true;
   if (
-    /^\s*<div\s+[^>]*(?:data-callout|data-diagram-block|data-link-card|data-type="link-card")/i.test(
+    /^\s*<div\s+[^>]*(?:data-callout|data-diagram-block|data-link-card|data-type="link-card"|data-image-gallery|data-type="image-gallery")/i.test(
       line
     )
   ) {

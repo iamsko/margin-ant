@@ -5,6 +5,9 @@ import { discardCover, pickCoverFile, stageCoverFile } from "../lib/api";
 import { clipboardCover, DEFAULT_FRAME, parseFrame, serializeFrame, type CoverFrame } from "../lib/coverFrame";
 import { readPainting, type Painting } from "../lib/paintings";
 import { TEMPLATES } from "../lib/spaceTile";
+import { TAB_COLORS, TAB_NAMES, type FolderLook, type FolderTab } from "../lib/folderLook";
+import { lookOf, useFolderLooks } from "../lib/useFolderLooks";
+import { SpaceArt } from "./SpaceArt";
 import type { ImportedMedia, Space, SpaceDraft } from "../types";
 import { CoverEditor } from "./CoverEditor";
 import { ModalDialog } from "./ModalDialog";
@@ -32,6 +35,11 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
   const [dropping, setDropping] = useState(false);
   const [painting, setPainting] = useState<string | null>(null);
   const [template, setTemplate] = useState("blank");
+  const looks = useFolderLooks();
+  const [look, setLook] = useState<FolderLook | null>(null);
+  // The saved look arrives a moment after the box opens; until it is changed here, follow it.
+  const shown = look ?? lookOf(looks, space?.id);
+  const change = (part: Partial<FolderLook>) => setLook({ ...shown, ...part });
   // Covers copied in while this box is open. Whatever is not saved is thrown away.
   const staged = useRef(new Set<string>());
   const request = useRef(0);
@@ -135,6 +143,7 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
         coverPath: cover?.path ?? null,
         coverFrame: cover ? serializeFrame(frame) : null,
         folders: space ? undefined : TEMPLATES.find((t) => t.id === template)?.folders,
+        look: look ?? undefined,
       });
       open.current = false;
       discardAllBut(cover?.path ?? null);
@@ -160,7 +169,7 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
         </>
       }
     >
-      <div className="space-editor" onPaste={paste}>
+      <div className="space-editor" onPaste={paste} data-shape={shown.shape}>
         <CoverEditor
           url={cover?.url ?? null}
           frame={frame}
@@ -172,6 +181,56 @@ export function SpaceDialog({ space, onSave, onClose }: Props) {
         />
         {error ? <p className="cover-note" role="alert" data-testid="space-error">{error}</p> : null}
         <PaintingShelf chosen={painting} onChoose={choosePainting} />
+        <section className="folder-options" aria-label="How the space looks in the library">
+          <span className="folder-preview" aria-hidden="true">
+            <SpaceArt
+              space={{
+                id: space?.id ?? "new",
+                name: name.trim() || "Untitled",
+                cover_path: cover?.path ?? null,
+                cover_url: cover?.url ?? null,
+                cover_frame: cover ? serializeFrame(frame) : null,
+                big: false,
+                stack_id: null,
+                archived: false,
+                sort_order: 0,
+                created_at: "",
+                updated_at: "",
+              }}
+              playing={false}
+              look={shown}
+            />
+          </span>
+          <div className="folder-controls">
+            <div className="folder-seg" role="radiogroup" aria-label="Shape">
+              {(["folder", "square"] as const).map((shape) => (
+                <button key={shape} type="button" role="radio" aria-checked={shown.shape === shape} onClick={() => change({ shape })} data-testid={`folder-shape-${shape}`}>
+                  {shape === "folder" ? "Folder" : "Square"}
+                </button>
+              ))}
+            </div>
+            <div className="folder-swatches" role="radiogroup" aria-label="Folder colour" aria-disabled={shown.shape === "square" || undefined}>
+              {(["match", ...Object.keys(TAB_COLORS)] as FolderTab[]).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="radio"
+                  aria-checked={shown.tab === tab}
+                  aria-label={TAB_NAMES[tab]}
+                  title={TAB_NAMES[tab]}
+                  data-tab={tab}
+                  disabled={shown.shape === "square"}
+                  style={tab === "match" ? undefined : { background: TAB_COLORS[tab as Exclude<FolderTab, "match">] }}
+                  onClick={() => change({ tab })}
+                />
+              ))}
+            </div>
+            <div className="folder-toggles">
+              <label><input type="checkbox" checked={shown.paper} disabled={shown.shape === "square"} onChange={(event) => change({ paper: event.target.checked })} /> Paper inside</label>
+              <label><input type="checkbox" checked={shown.label} disabled={shown.shape === "square"} onChange={(event) => change({ label: event.target.checked })} /> Name on the front</label>
+            </div>
+          </div>
+        </section>
         <form id="space-form" onSubmit={save}>
           <input
             className="space-name"

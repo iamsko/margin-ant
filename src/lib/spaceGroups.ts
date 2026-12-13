@@ -6,20 +6,28 @@ export type GridItem<S extends Stacked> =
   | { kind: "space"; key: string; space: S }
   | { kind: "stack"; key: string; stack: { id: string; name: string }; spaces: S[] };
 
-/** One square for each space on its own, and one for each stack, where its first space is. */
+/**
+ * One square for each space on its own, and one for each group, where its first space is. A group made
+ * on its own stays, even with one space or none; the empty ones come first so they are easy to fill.
+ */
 export function gridItems<S extends Stacked>(spaces: readonly S[], stacks: readonly { id: string; name: string }[]): GridItem<S>[] {
   const members = new Map<string, S[]>();
   for (const space of spaces) {
     if (space.stack_id) members.set(space.stack_id, [...(members.get(space.stack_id) ?? []), space]);
   }
-  return spaces.flatMap((space): GridItem<S>[] => {
+  const named = new Map(stacks.map((s) => [s.id, s]));
+  const empty = stacks
+    .filter((s) => !members.has(s.id))
+    .map((stack): GridItem<S> => ({ kind: "stack", key: `stack:${stack.id}`, stack, spaces: [] }));
+  const placed = spaces.flatMap((space): GridItem<S>[] => {
     const together = space.stack_id ? members.get(space.stack_id)! : [];
-    if (together.length < 2) return [{ kind: "space", key: space.id, space }];
+    // A lone space is a group only if the group is known; older ones with no name on record need two.
+    if (together.length === 0 || (together.length < 2 && !named.has(space.stack_id!))) return [{ kind: "space", key: space.id, space }];
     if (together[0] !== space) return [];
     const id = space.stack_id!;
-    const stack = stacks.find((s) => s.id === id) ?? { id, name: "Stack" };
-    return [{ kind: "stack", key: `stack:${id}`, stack, spaces: together }];
+    return [{ kind: "stack", key: `stack:${id}`, stack: named.get(id) ?? { id, name: "Stack" }, spaces: together }];
   });
+  return [...empty, ...placed];
 }
 
 /** The order of the spaces once the squares are in the given order. */

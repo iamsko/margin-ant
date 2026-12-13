@@ -16,6 +16,7 @@ import { getAgentSettings, saveAgentSettings } from "../agent/settingsStore";
 import { getBookContext, subscribeBookContext } from "../agent/liveContext";
 import { getNote, searchNotes } from "../lib/api";
 import { markdownToHtml } from "../lib/markdown";
+import { keepPrivate, PRIVATE_TOKEN, redactPrivate } from "../lib/privateText";
 import { listBooks } from "../reading/books";
 import type { NoteSummary } from "../types";
 import { cleanClip, noteEditor } from "./clip";
@@ -44,7 +45,19 @@ const EFFORTS: { value: Effort; label: string }[] = [
   { value: "off", label: "No thinking" }, { value: "low", label: "Think low" }, { value: "medium", label: "Think medium" }, { value: "high", label: "Think high" },
 ];
 
-/** The words selected in the note, kept after a click elsewhere (such as in this tab) clears the real selection. */
+/** The selected words as the AI may see them: private words become [private]. */
+function selectedForAi(range: Range): string {
+  const inside = (n: Node) => (n.nodeType === Node.ELEMENT_NODE ? (n as Element) : n.parentElement)?.closest("[data-private]");
+  if (inside(range.commonAncestorContainer)) return PRIVATE_TOKEN;
+  const frag = range.cloneContents();
+  // A partly selected private span comes along whole as an element, so this catches it too.
+  if (!frag.querySelector("[data-private]") && !inside(range.startContainer) && !inside(range.endContainer)) return range.toString();
+  frag.querySelectorAll("[data-private]").forEach(el => el.replaceWith(PRIVATE_TOKEN));
+  frag.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, tr, br").forEach(el => el.after("\n"));
+  return frag.textContent ?? "";
+}
+
+/** The words selected in the note, kept after a click elsewhere (such as in this tab) clears the real selection. Private words are never kept. */
 function useNoteSelection(noteId: string) {
   const [words, setWords] = useState("");
   useEffect(() => {
@@ -53,7 +66,7 @@ function useNoteSelection(noteId: string) {
       const sel = window.getSelection();
       const editor = noteEditor();
       if (!sel || sel.isCollapsed || !sel.rangeCount || !editor || !editor.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
-      const text = sel.toString().trim();
+      const text = selectedForAi(sel.getRangeAt(0)).trim();
       if (text) setWords(text.slice(0, 20_000));
     };
     document.addEventListener("selectionchange", read);
@@ -145,7 +158,12 @@ export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, a
     }
     ids = ids.filter(id => id !== noteId).slice(0, 6);
     const found = (await Promise.all(ids.map(async id => {
-      try { const n = await getNote(id); return { id, title: n.title, text: (n.content_md || n.content_text || "").slice(0, 3000) }; } catch { return null; }
+      try {
+        const n = await getNote(id);
+        // Hidden before cutting, so a cut can never split a private span and leak its start.
+        const plain = /data-private/i.test(n.content_html || "") ? "" : n.content_text || "";
+        return { id, title: n.title, text: redactPrivate(n.content_md || plain).slice(0, 3000) };
+      } catch { return null; }
     }))).filter((f): f is NonNullable<typeof f> => !!f);
     const books = (await listBooks().catch(() => [])).map(b => ({ id: b.id, title: b.title, author: b.author ?? "" }));
     return { notes, found, books };
@@ -219,12 +237,17 @@ export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, a
         if (!hit) throw new Error(`There is no template called “${name}”.`);
         return hit;
       };
+      // The helper sees private words in templates as [private]; a rewrite must keep them or is refused.
+      const kept = (before: string, md: string) => { const r = keepPrivate(before, md); if (!r.ok) throw new Error(r.why); return r.md; };
       if (a.do === "template.create") {
         const list = getTemplates();
-        saveTemplates([...list.filter(t => t.name.trim().toLowerCase() !== a.name.trim().toLowerCase()), { id: newTemplateId(), name: a.name.trim(), md: a.md.replace(/\s+$/, "") + "\n" }]);
+        const same = list.find(t => t.name.trim().toLowerCase() === a.name.trim().toLowerCase());
+        const md = same ? kept(same.md, a.md) : a.md;
+        saveTemplates([...list.filter(t => t !== same), { id: newTemplateId(), name: a.name.trim(), md: md.replace(/\s+$/, "") + "\n" }]);
       } else if (a.do === "template.edit") {
         const t = find(a.name);
-        saveTemplates(getTemplates().map(x => (x.id === t.id ? { ...x, name: (a.newName ?? x.name).trim(), md: a.md.replace(/\s+$/, "") + "\n" } : x)));
+        const md = kept(t.md, a.md);
+        saveTemplates(getTemplates().map(x => (x.id === t.id ? { ...x, name: (a.newName ?? x.name).trim(), md: md.replace(/\s+$/, "") + "\n" } : x)));
       } else if (a.do === "template.delete") {
         const t = find(a.name);
         saveTemplates(getTemplates().filter(x => x.id !== t.id));
@@ -244,6 +267,9 @@ export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, a
         const html = `<p>${esc(a.text).replace(/\n/g, "<br>")}</p>`;
         // Same message the note's right-click menu sends to put words on the board (see SIDEKICK_OPEN).
         window.dispatchEvent(new CustomEvent("marginant:sidekick-open", { detail: { text: a.text, html, width: 300 } }));
+      } else if (a.do === "note.create") {
+        const md = a.template ? find(a.template).md : a.md;
+        await onAction({ ...a, md, template: undefined });
       } else await onAction(a);
       mark(line, k, "made");
       setProblem(p => { const { [key]: _gone, ...rest } = p; return rest; });
@@ -253,11 +279,31 @@ export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, a
 
   const answered = lines.flatMap(l => (l.role === "assistant" ? splitEdits(l.text).flatMap((s, k) => (s.kind === "quiz" && l.picked?.[k] !== undefined ? [l.picked[k] === s.quiz.answer] : [])) : []));
   const lastAssistant = lines.length - 1;
+  /** Cards in the newest reply that still wait for a press. */
+  const waiting = lastAssistant >= 0 && lines[lastAssistant].role === "assistant" && !lines[lastAssistant].error
+    ? splitEdits(lines[lastAssistant].text).flatMap((s, k) => (s.kind === "action" || s.kind === "note" || s.kind === "edit") && !lines[lastAssistant].done?.[k] ? [{ k, s }] : [])
+    : [];
+  const [allowing, setAllowing] = useState(false);
+  /** Does every waiting card in order, so the person does not press each one. A card that fails shows its problem and the rest carry on. */
+  async function allowAll() {
+    const line = lastAssistant;
+    setAllowing(true);
+    try {
+      for (const { k, s } of waiting) {
+        if (s.kind === "action") await act(line, k, s.action);
+        else if (s.kind === "note") await make(line, k, s.title, s.md);
+        else apply(line, k, s.edit);
+        await new Promise(r => window.setTimeout(r, 120));
+      }
+    } finally { setAllowing(false); }
+  }
   const choose = (line: number, k: number, i: number) => patchLine(line, l => ({ ...l, picked: { ...(l.picked ?? {}), [k]: i } }));
   const nextQuestion = (quiz: Quiz, i: number) =>
     void sendText(`Next question. (My last answer: "${quiz.options[i]}", which was ${i === quiz.answer ? "right" : `wrong; the right one was "${quiz.options[quiz.answer]}"`}.)`, "Next question");
 
-  const hasNoteText = !!(getMarkdown() ?? "").trim();
+  // Read after render: getMarkdown can flush the editor's state, which must not happen mid-render.
+  const [hasNoteText, setHasNoteText] = useState(false);
+  useEffect(() => { setHasNoteText(!!(getMarkdown() ?? "").trim()); }, [getMarkdown, noteId, lines.length]);
   const starters = [
     ...(hasNoteText ? [{ label: "Quiz me on this note", text: "Quiz me on this note." }, { label: "Summarise this note", text: "Summarise this note in a few lines." }] : []),
     ...(book ? [{ label: "Quiz me on this page", text: "Quiz me on this page of the book." }] : []),
@@ -366,6 +412,12 @@ export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, a
         <div ref={end} />
       </div>
 
+      {waiting.length > 1 && !busy && (
+        <div className="ask-allow">
+          <span>{waiting.length} things waiting</span>
+          <button type="button" className="ask-apply" disabled={allowing} onClick={() => void allowAll()} data-testid="ask-allow-all">{allowing ? "Working…" : "Allow all"}</button>
+        </div>
+      )}
       <form className="ask-compose" onSubmit={e => { e.preventDefault(); void sendText(draft.trim()); }}>
         <div className="ask-sees" aria-label="What the AI can see">
           <span className="ask-chip" title="The whole open note is sent with each message">Note: {noteTitle || "Untitled"}</span>

@@ -82,7 +82,7 @@ test("pictures: colours mix, text wraps, and items draw as svg", () => {
   assert.equal(mixHex("red", "#ffffff", 0.5), "red");
   assert.ok(wrapLines("a long line of words that must wrap somewhere", 100, 16).length > 1);
   assert.match(svgOf(line), /<path/);
-  assert.match(svgOf(box), /<rect/);
+  assert.match(svgOf(box), /<path d="M[^"]*A[^"]*Z"/);
   assert.equal(svgOf(note), "");
   assert.match(svgOf(note, true), /Call the shop/);
   assert.equal(boardSvg([], "#fff"), null);

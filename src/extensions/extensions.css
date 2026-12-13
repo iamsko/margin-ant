@@ -497,3 +497,38 @@ div[data-callout="quote"] > * {
   }
 }
 
+
+/* Private text (PrivateText.ts): readable here, hidden from every AI. A soft dashed outline and a tiny lock.
+   Theme tokens only, so it sits quietly in all five themes. */
+.private-text {
+  --private-line: color-mix(in srgb, var(--ink-muted) 55%, transparent);
+  border: 1px dashed var(--private-line);
+  border-radius: 4px;
+  padding: 0 0.22em 0 0.2em;
+  background-color: color-mix(in srgb, var(--ink-faint) 7%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.private-text::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.22em;
+  vertical-align: 0.02em;
+  background-color: var(--ink-muted);
+  opacity: 0.8;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+
+html[data-scheme="dark"] .private-text {
+  --private-line: color-mix(in srgb, var(--ink-muted) 65%, transparent);
+  background-color: color-mix(in srgb, var(--ink-faint) 12%, transparent);
+}
+
+@media print {
+  .private-text::before { display: none; }
+}

@@ -2,17 +2,36 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import "../styles/library-room-switch.css";
 
-export type LibraryRoom = "spaces" | "reading" | "diary" | "calendar" | "focus" | "skills" | "agent";
+export type LibraryRoom = "spaces" | "reading" | "calendar" | "focus" | "skills" | "agent";
 export const ROOM_PREFERENCE = "folio.library.room";
-export const ROOM_ORDER: readonly LibraryRoom[] = ["spaces", "calendar", "focus", "reading", "agent", "diary", "skills"];
-const names: Record<LibraryRoom,string> = {
-  spaces: "Spaces", reading: "Reading Room", diary: "Sketchbook", calendar: "Calendar", focus: "Focus",
+export const ROOM_ORDER: readonly LibraryRoom[] = ["spaces", "calendar", "focus", "reading", "agent", "skills"];
+/** Window events the command palette uses to steer the Spaces view. */
+export const ROOM_OPEN = "marginant:room-open";
+export const SETTINGS_OPEN = "marginant:settings-open";
+export type EnabledRooms = Record<Exclude<LibraryRoom, "spaces">, boolean>;
+/** Which optional rooms are turned on, as Settings › Mods left them. */
+export function readEnabledRooms(): EnabledRooms {
+  try {
+    return {
+      reading: localStorage.getItem("folio.reading-mod") === "on",
+      agent: localStorage.getItem("folio.agent-mod") !== "off",
+      // The calendar is on unless it was turned off.
+      calendar: localStorage.getItem("folio.calendar-mod") !== "off",
+      focus: localStorage.getItem("folio.focus-mod") !== "off",
+      skills: localStorage.getItem("folio.skills-mod") !== "off",
+    };
+  } catch {
+    return { reading: false, agent: true, calendar: true, focus: true, skills: true };
+  }
+}
+export const ROOM_NAMES: Readonly<Record<LibraryRoom,string>> = {
+  spaces: "Spaces", reading: "Reading Room", calendar: "Calendar", focus: "Focus",
   skills: "Skill Tree", agent: "Agent",
 };
+const names = ROOM_NAMES;
 const wordmarks = {
   spaces: <>Spaces</>,
   reading: <>Reading <em>Room</em></>,
-  diary: <>Sketch<em>book</em></>,
   calendar: <>Calen<em>dar</em></>,
   focus: <>Fo<em>cus</em></>,
   skills: <>Skill <em>Tree</em></>,

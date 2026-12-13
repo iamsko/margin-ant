@@ -25,6 +25,7 @@ const INLINE_SIGNS = [
   /==(?=[^\s=])[^=\n]*?[^\s=]==/, // highlight
   /~~(?=\S)[^~\n]*?\S~~/, // crossed out
   /`[^`\n]+`/, // code
+  /<span\b[^>]*\sdata-private(?=[\s=>\/])[^>]*>[\s\S]*?<\/span>/i, // private text
   /\[\[[^[\]\n]+\]\]/, // note link
   /\[[^[\]\n]+\]\((?:https?|mailto):[^)\s]+\)/, // web link
 ];

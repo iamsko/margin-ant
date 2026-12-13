@@ -223,6 +223,8 @@ pub fn run() {
             commands::unstack_space,
             commands::dissolve_stack,
             commands::rename_stack,
+            commands::create_stack,
+            commands::add_space_to_stack,
             covers::stage_cover_file,
             covers::stage_cover_data,
             covers::stage_cover_address,

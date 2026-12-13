@@ -1,0 +1,70 @@
+/* Desk lamp: focus lighting. No coloured light and no glowing shapes: things you are not working on simply
+   recede, the way a room falls back when one lamp lights the page.
+   - The paragraph you are writing stays at full strength; the ones beside it are a little dimmer; the
+     rest of the note is quiet (rules for the current paragraph are written by DeskLamp.tsx).
+   - The open folder and note stay clear; other folders and notes and the toolbar buttons sit back.
+     Anything you point at comes back to full strength, so nothing is hard to use.
+   - A faint shade gathers at the window's edges.
+   --lamp-strength (0..1, set on <html>) scales all of it. */
+
+html {
+  --lamp-strength: 0.6;
+  --lamp-far: calc(1 - (0.42 + 0.4 * var(--lamp-strength)));    /* 0.34 at the default */
+  --lamp-near: calc(1 - (0.2 + 0.25 * var(--lamp-strength)));    /* 0.65 */
+  --lamp-chrome: calc(1 - (0.3 + 0.4 * var(--lamp-strength)));   /* 0.46 */
+  --lamp-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Only small leaf elements are dimmed: rows, cards, buttons, paragraphs. Never whole panels, because
+   opacity on a panel traps its own pop-ups (menus, colour pickers) inside it and they stop working. */
+.folio-prose .ProseMirror > *,
+.workspace-rail .folder-row,
+.notes-pane .note-card,
+.editor-toolbar .toolbar-btn,
+.editor-topbar button,
+.note-bar button {
+  transition: opacity 300ms var(--lamp-ease);
+}
+
+html.lamp-on .workspace-rail .folder-row:not(.is-active),
+html.lamp-on .notes-pane .note-card:not(.is-active),
+html.lamp-on .editor-toolbar .toolbar-btn:not(.is-active):not([aria-expanded="true"]),
+html.lamp-on .editor-topbar button:not([aria-expanded="true"]),
+html.lamp-on .note-bar button:not([aria-expanded="true"]) {
+  opacity: var(--lamp-chrome);
+}
+
+/* Pointing at something brings it back at once. */
+html.lamp-on :is(.workspace-rail .folder-row, .notes-pane .note-card, .editor-toolbar .toolbar-btn,
+  .editor-topbar button, .note-bar button):is(:hover, :focus-visible) {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+
+/* Faint shade at the window edges. Pointer-events none, above the panes, below every popover (30+). */
+.desk-lamp {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 80% at 50% 45%,
+    rgb(0 0 0 / 0) 55%,
+    rgb(0 0 0 / calc(0.05 * var(--lamp-strength))) 72%,
+    rgb(0 0 0 / calc(0.16 * var(--lamp-strength))) 88%,
+    rgb(0 0 0 / calc(0.26 * var(--lamp-strength))) 100%);
+  opacity: 0;
+  transition: opacity 500ms var(--lamp-ease);
+}
+.desk-lamp[data-on="true"] { opacity: 1; }
+
+/* Turning on: a tungsten bulb takes a moment and gives one small flicker. */
+html.lamp-warming .desk-lamp { animation: lamp-warm 760ms linear both; }
+@keyframes lamp-warm {
+  0% { opacity: 0; }
+  12% { opacity: 0.7; }
+  18% { opacity: 0.35; }
+  30% { opacity: 0.85; }
+  100% { opacity: 1; }
+}
+
+@media print { .desk-lamp { display: none; } }

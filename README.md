@@ -20,10 +20,7 @@ sko starts with Spaces. Open **Settings → Mods** to add any of these rooms. Cl
 | Room | What you can do |
 | --- | --- |
 | Reading Room | Bring in a PDF or ebook, highlight a passage, and bookmark where you stopped. |
-| Sketchbook | Write across an open notebook, sketch in the margins, and paste in photos. |
 | Second Brain | Keep a collection of linked notes and choose whether to share it with a compatible agent. |
-
-![An open Sketchbook with a freehand pen stroke](docs/media/sketchbook.png)
 
 You can turn a room off and come back to its contents later.
 

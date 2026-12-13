@@ -324,3 +324,141 @@ dialog.folio-dialog:has(.space-editor) {
   color: var(--ink-muted);
   font-size: 12.5px;
 }
+
+/* ---------- How the space looks in the library ---------- */
+
+/* As a folder, the cover is cut to the shape of the folder's front. */
+.space-editor[data-shape="folder"] .cover-stage {
+  width: min(100%, 400px, calc((100dvh - 470px) * 1.446));
+  aspect-ratio: 120 / 83;
+}
+
+.folder-options {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-list);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.folder-preview {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 108px;
+  aspect-ratio: 6 / 5;
+}
+
+/* The square shape, shown the same size. */
+.folder-preview > .library-cover-frame,
+.folder-preview > .space-tile-page {
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+.folder-preview > .space-tile-page {
+  position: absolute;
+  inset: 0;
+  padding: 10px;
+  background: var(--bg-surface);
+  font-size: 11px;
+}
+
+.folder-preview .folder { --front-radius: 8px; }
+.folder-preview .folder-label { left: 6px; bottom: 6px; padding: 3px 6px 2px; font-size: 10px; }
+.folder-preview .space-tile-page { padding: 9px 9px 0; gap: 4px; }
+.folder-preview .space-tile-page b { font-size: 11px; }
+.folder-preview .space-tile-page span { font-size: 9.5px; line-height: 1.4; }
+
+.folder-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.folder-seg {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-sunken, rgba(0, 0, 0, 0.05));
+}
+
+.folder-seg button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.folder-seg button[aria-checked="true"] {
+  background: var(--bg-surface);
+  color: var(--ink-primary, inherit);
+  box-shadow: 0 0 0 0.5px var(--border-subtle), 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.folder-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.folder-swatches[aria-disabled] { opacity: 0.4; }
+
+.folder-swatches button {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+
+.folder-swatches button:active:not(:disabled) { transform: scale(0.92); }
+.folder-swatches button:disabled { cursor: default; }
+
+/* Match: half light, half dark, with a soft blur of colour, like a picture's average. */
+.folder-swatches button[data-tab="match"] {
+  background: conic-gradient(from 210deg, #d9b48a, #7c9a8f, #3f5268, #b98a7a, #d9b48a);
+  filter: saturate(0.85);
+}
+
+.folder-swatches button[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--bg-list), 0 0 0 3.5px var(--ink-primary, currentColor);
+}
+
+.folder-swatches button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.folder-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+
+.folder-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.folder-toggles input { margin: 0; accent-color: var(--ink-primary, currentColor); }
+.folder-toggles label:has(input:disabled) { opacity: 0.45; cursor: default; }

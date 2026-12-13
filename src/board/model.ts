@@ -15,12 +15,21 @@ export function inkJitter(seed: string, i: number): { rot: number; dy: number; s
   return { rot: (a - 0.5) * 6, dy: (b - 0.5) * 0.12, sc: 0.95 + c * 0.1 };
 }
 export type TextAlign = "left" | "center" | "right";
-export type ShapeKind = "rect" | "ellipse" | "triangle" | "arrow";
+export type ShapeKind = "rect" | "pill" | "ellipse" | "diamond" | "triangle" | "hexagon" | "star" | "bubble" | "arrow";
+/** How a shape is painted: a line only, a light wash of its colour inside, or filled solid. */
+export type Paint = "outline" | "tint" | "solid";
+/** The page a board is drawn on. */
+export type Paper = "grid" | "plain" | "white" | "black" | "dots" | "lines" | "blueprint" | "chalk" | "kraft";
+export const PAPER_LIST: Paper[] = ["plain", "white", "black", "dots", "grid", "lines", "kraft", "blueprint", "chalk"];
+export const cleanPaper = (value: unknown): Paper =>
+  typeof value === "string" && (PAPER_LIST as string[]).includes(value) ? (value as Paper) : "grid";
 /** A point on a board: x, y, and how wide the pen was there, from 0 to 1 (1 when not known). */
 export type Pt = [number, number, number?];
 
 export interface Stroke { id: string; t: "stroke"; pen: Pen; color: string; size: number; pts: Pt[] }
-export interface Shape { id: string; t: "shape"; kind: ShapeKind; color: string; size: number; x: number; y: number; w: number; h: number; fill?: boolean }
+export interface Shape { id: string; t: "shape"; kind: ShapeKind; color: string; size: number; x: number; y: number; w: number; h: number; /** older boards: true meant a tint */ fill?: boolean; paint?: Paint; dash?: "solid" | "dashed" | "dotted" }
+/** How a shape is painted, for new and older shapes alike. */
+export const paintOf = (s: Shape): Paint => s.paint ?? (s.fill ? "tint" : "outline");
 export interface Label { id: string; t: "text"; color: string; x: number; y: number; w: number; text: string; size: number; bold?: boolean; italic?: boolean; font?: TextFont; align?: TextAlign; /** measured height */ h?: number; /** width set by hand, otherwise it follows the words */ fixed?: boolean }
 export interface Sticky { id: string; t: "sticky"; color: string; x: number; y: number; w: number; h: number; text: string; size?: number; bold?: boolean; italic?: boolean; font?: TextFont; align?: TextAlign }
 
@@ -35,7 +44,7 @@ export interface Anchor { x: number; y: number; /** the item this end is tied to
 export interface Link { id: string; t: "link"; color: string; /** line width in pixels */ size: number; a: Anchor; b: Anchor; route: Route; /** how far the line bends: -3 to 3 for a curve, -1 to 1 for an elbow */ bend: number; head: Head; tail: Head; dash: Dash; label?: string }
 export type Item = Stroke | Shape | Label | Sticky | Link;
 
-export interface Board { id: string; title: string; items: Item[]; view: { x: number; y: number; z: number }; updated: number }
+export interface Board { id: string; title: string; items: Item[]; view: { x: number; y: number; z: number }; updated: number; /** the page; grid when not chosen */ paper?: Paper }
 export interface BoardMeta { id: string; title: string; updated: number }
 
 /** The first colour is "ink": it shows as near-black on a light page and near-white on a dark one. */
@@ -213,8 +222,8 @@ export function touches(it: Item, x: number, y: number, slack: number, items: It
     const b = boundsOf(it);
     const sw = shapeWidth(it.size);
     if (!contains(b, x, y, slack + sw)) return false;
-    // A shape is picked by its outline, not by empty space inside it, unless it is small.
-    if (b.w < 40 || b.h < 40) return true;
+    // A shape is picked by its outline, not by empty space inside it, unless it is small or filled.
+    if (b.w < 40 || b.h < 40 || (it.kind !== "arrow" && paintOf(it) !== "outline")) return true;
     const inner = { x: b.x + slack + sw, y: b.y + slack + sw, w: b.w - 2 * (slack + sw), h: b.h - 2 * (slack + sw) };
     return it.kind === "arrow" ? true : !contains(inner, x, y);
   }
@@ -254,6 +263,7 @@ export function parseBoard(text: string | null): Board | null {
       id: raw.id, title: typeof raw.title === "string" ? raw.title : "Untitled board", items,
       view: { x: Number(v.x) || 0, y: Number(v.y) || 0, z: clamp(Number(v.z) || 1, MIN_Z, MAX_Z) },
       updated: Number(raw.updated) || Date.now(),
+      paper: cleanPaper(raw.paper),
     };
   } catch { return null; }
 }

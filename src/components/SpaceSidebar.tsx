@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { Folder, Space } from "../types";
 import { PopupMenu, type MenuItem } from "./PopupMenu";
+import { Ambience } from "./Ambience";
 import "../styles/sidebar-plain.css";
 
 interface SpaceSidebarProps {
@@ -312,6 +313,7 @@ export function SpaceSidebar({
         </div>
       </section>
       <footer className="rail-footer">
+        <Ambience />
         <button
           type="button"
           className="rail-trash"

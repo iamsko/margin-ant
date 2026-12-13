@@ -1,6 +1,5 @@
 import { clearGlassWindow } from "./lib/glass";
 import { PaneCreateMenu } from "./components/PaneCreateMenu";
-import { SpaceStrip } from "./strip/SpaceStrip";
 import { useMemo, useCallback, useEffect, useRef, useState } from "react";
 import "./styles/safety.css";
 import "./styles/notes-plain.css";
@@ -28,6 +27,8 @@ import {
   setSpaceArchived,
   listStacks,
   stackSpaces,
+  createStack,
+  addSpaceToStack,
   unstackSpace,
   dissolveStack,
   renameStack,
@@ -67,6 +68,9 @@ import { usePhoneSync } from "./phone/phoneAccess";
 import { startReleaseUpdateWatcher } from "./lib/updater";
 import { CommandPalette } from "./components/CommandPalette";
 import { BoardHost } from "./board/BoardHost";
+import { DeskLamp } from "./components/DeskLamp";
+import { PullChain } from "./components/PullChain";
+import { useDeskLamp } from "./lib/useDeskLamp";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { HistoryModal } from "./components/HistoryModal";
@@ -79,6 +83,7 @@ import { NoteEditor, type NoteEditorHandle } from "./components/NoteEditor";
 import { NoteTabsBar } from "./components/NoteTabsBar";
 import { SidekickPane, SIDEKICK_OPEN } from "./sidekick/SidekickPane";
 import { markdownToHtml } from "./lib/markdown";
+import { keepPrivate, PRIVATE_REFUSAL } from "./lib/privateText";
 import { applyTheme, savedTheme, themeFrom } from "./lib/themes";
 import type { Action as AiAction } from "./agent/assist";
 import { findInNote } from "./sidekick/findInNote";
@@ -87,10 +92,12 @@ import type { Item as SidekickItem } from "./sidekick/sidekickModel";
 import { NotesListPane } from "./components/NotesListPane";
 import { PaneResizer } from "./components/PaneResizer";
 import { SpaceDialog } from "./components/SpaceDialog";
+import { saveFolderLook } from "./lib/useFolderLooks";
 import { zoomBetween } from "./lib/spaceZoom";
 import { flushSync } from "react-dom";
 import { SpaceSidebar } from "./components/SpaceSidebar";
 import { SpacesView } from "./components/SpacesView";
+import { ROOM_OPEN, ROOM_PREFERENCE, SETTINGS_OPEN, type LibraryRoom } from "./components/LibraryRoomSwitch";
 import { TextPromptModal } from "./components/TextPromptModal";
 import { TrashModal } from "./components/TrashModal";
 
@@ -203,6 +210,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => savedTheme() ?? "linen");
   const [editorMode, setEditorMode] = useState<EditorMode>("rich");
   const [focusMode, setFocusMode] = useState(false);
+  const lamp = useDeskLamp();
   // The folders rail and the notes list can each be closed. The choice is remembered.
   const [railOpen, setRailOpen] = useState(() => { try { return localStorage.getItem("marginant.rail") !== "0"; } catch { return true; } });
   const [listOpen, setListOpen] = useState(() => { try { return localStorage.getItem("marginant.list") !== "0"; } catch { return true; } });
@@ -672,11 +680,18 @@ export default function App() {
     }
   }, [activeFolderId, activeSpaceId, showError, refreshGlobalCaches]);
 
-  // Global keyboard shortcuts: Ctrl+P, Ctrl+K (outside editor), Ctrl+\, Ctrl+Shift+M, Ctrl+F, Ctrl+N
+  // Global keyboard shortcuts: Ctrl+P, Ctrl+K (outside editor), Ctrl+\, Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+F, Ctrl+N
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
-      if (document.querySelector(".diary-room, .calendar-room, .focus-room") || document.querySelector('[data-library-room="reading"]')) return;
+      if (e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+        if (e.isComposing) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        window.dispatchEvent(new CustomEvent("marginant:lamp-toggle"));
+        return;
+      }
+      if (document.querySelector(".calendar-room, .focus-room") || document.querySelector('[data-library-room="reading"]')) return;
       const key = e.key.toLowerCase();
 
       if (key === "p") {
@@ -761,6 +776,21 @@ export default function App() {
     );
   };
 
+  // The command palette's room and Settings jumps: switch to the Spaces view, then steer it.
+  const handleOpenLibraryRoom = async (room: Exclude<LibraryRoom, "spaces">) => {
+    try { localStorage.setItem(ROOM_PREFERENCE, room); } catch { /* the event still steers an open view */ }
+    if (viewMode === "spaces") {
+      window.dispatchEvent(new CustomEvent(ROOM_OPEN, { detail: { room } }));
+      return;
+    }
+    await handleOpenSpacesView();
+  };
+
+  const handleOpenSettings = async () => {
+    if (viewMode !== "spaces") await handleOpenSpacesView();
+    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(SETTINGS_OPEN)));
+  };
+
   // Space handlers
   const handleSelectSpace = async (spaceId: string) => {
     try {
@@ -781,6 +811,8 @@ export default function App() {
   const handleSaveSpace = async (draft: SpaceDraft) => {
     await editorRef.current?.flushSave();
     const saved = await saveSpace(draft);
+    // The look is a nicety: failing to keep it must not undo the saved space.
+    if (draft.look) await saveFolderLook(saved.id, draft.look).catch(() => showError("The folder look could not be saved"));
     if (draft.id) {
       setSpaces((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
       showToast("Space saved");
@@ -1278,6 +1310,23 @@ export default function App() {
       return hits[0];
     };
     switch (a.do) {
+      case "note.create": {
+        const folderId = a.folder ? findFolder(a.folder).id : activeFolderId;
+        if (!folderId) throw new Error("Open a folder first, or say which folder to use.");
+        await editorRef.current?.flushSave();
+        const title = a.title.trim();
+        const md = a.md ?? "";
+        const created = await createNote(folderId, title);
+        const updated = md.trim()
+          ? await updateNote(created.id, { title, content_json: "", content_html: markdownToHtml(md), content_md: md, content_text: plainText(md) })
+          : created;
+        if (folderId !== activeFolderId) setActiveFolderId(folderId);
+        setNotes(await listNotes(folderId));
+        void refreshGlobalCaches();
+        setActiveNoteId(updated.id);
+        setActiveNote(updated);
+        return;
+      }
       case "note.rename": {
         const id = needNote();
         await editorRef.current?.flushSave();
@@ -1298,13 +1347,20 @@ export default function App() {
       case "note.write": {
         const id = a.id || needNote();
         const mode = a.mode ?? "replace";
+        // The AI read private words as [private]. Replacing a note must keep each one, or it is refused.
+        const written = (before: string) => {
+          if (mode === "append") return `${before.replace(/\s+$/, "")}${before.trim() ? "\n\n" : ""}${a.md}`;
+          const kept = keepPrivate(before, a.md);
+          if (!kept.ok) throw new Error(kept.why);
+          return kept.md;
+        };
         if (id === activeNoteId && editorRef.current) {
-          const now = editorRef.current.getMarkdown();
-          editorRef.current.setMarkdown(mode === "append" ? `${now.replace(/\s+$/, "")}${now.trim() ? "\n\n" : ""}${a.md}` : a.md);
+          editorRef.current.setMarkdown(written(editorRef.current.getMarkdown()));
           return;
         }
         const n = await getNote(id);
-        const md = mode === "append" ? `${n.content_md.replace(/\s+$/, "")}${n.content_md.trim() ? "\n\n" : ""}${a.md}` : a.md;
+        if (mode !== "append" && !n.content_md && /data-private/i.test(n.content_html || "")) throw new Error(PRIVATE_REFUSAL);
+        const md = written(n.content_md);
         await updateNote(id, {
           title: n.title, content_json: "", content_html: markdownToHtml(md), content_md: md, content_text: plainText(md),
           annotations_json: n.annotations_json, tags_json: n.tags_json, manual_tags_json: n.manual_tags_json ?? undefined,
@@ -1576,7 +1632,7 @@ export default function App() {
 
   useEffect(() => {
     const handleNavigationKeys = (e: KeyboardEvent) => {
-      if (document.querySelector(".diary-room, .calendar-room, .focus-room")) return;
+      if (document.querySelector(".calendar-room, .focus-room")) return;
       if (
         commandPaletteOpen ||
         confirmState !== null ||
@@ -1671,6 +1727,8 @@ export default function App() {
           stacks={stacks}
           onOpenSpace={handleSelectSpace}
           onStackSpaces={(onto, moving) => void rearrangeSpaces(stackSpaces(onto, moving))}
+          onAddToStack={(spaceId, stackId) => void rearrangeSpaces(addSpaceToStack(spaceId, stackId))}
+          onCreateStack={(name) => void createStack(name).then(async () => setStacks(await listStacks())).catch((err) => showError(typeof err === "string" ? err : "The group could not be made."))}
           onUnstackSpace={(id) => void rearrangeSpaces(unstackSpace(id))}
           onDissolveStack={(id) => void rearrangeSpaces(dissolveStack(id))}
           onRenameStack={(id, name) => void rearrangeSpaces(renameStack(id, name))}
@@ -1692,7 +1750,7 @@ export default function App() {
         />
       ) : (
         <div
-          className={`app-shell${focusMode ? " is-focus-mode" : ""}${!focusMode && activeSpaceId ? ` has-strip${railOpen ? " rail-open" : ""}` : ""}`}
+          className={`app-shell${focusMode ? " is-focus-mode" : ""}`}
           style={
             focusMode
               ? undefined
@@ -1701,7 +1759,6 @@ export default function App() {
                 }
           }
         >
-          {!focusMode && activeSpaceId ? <SpaceStrip key={activeSpaceId} spaceId={activeSpaceId} from={railOpen ? 3 : 1} /> : null}
 
           {!focusMode && railOpen ? (
             <SpaceSidebar
@@ -1872,6 +1929,8 @@ export default function App() {
       )}
 
       <BoardHost />
+      <DeskLamp on={lamp.on && !focusMode} strength={lamp.settings.strength} />
+      {!focusMode ? <PullChain on={lamp.on} /> : null}
       {/* Command Palette (Ctrl+P) */}
       <PaneCreateMenu activeFolderId={activeFolderId} folders={folders} canCreateFolder={!!activeSpaceId} onNote={id => void handleCreateNote(id)} onFolder={() => setPromptState({kind:"create-folder"})} />
       <CommandPalette
@@ -1905,6 +1964,11 @@ export default function App() {
         onOpenSpacesGallery={() => void handleOpenSpacesView()}
         onBackupVault={() => void handleBackupVault()}
         onOpenVaultFolder={() => void handleOpenVaultFolder()}
+        onOpenRoom={(room) => void handleOpenLibraryRoom(room)}
+        onOpenSettings={() => void handleOpenSettings()}
+        onOpenTrash={() => void openTrash()}
+        onOpenNoteHistory={() => void openNoteHistory()}
+        ambienceAvailable={viewMode === "workspace" && !focusMode && railOpen}
       />
 
       {/* Modals */}

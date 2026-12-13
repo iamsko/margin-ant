@@ -1,6 +1,6 @@
-// Highlights look like a textbook marker: a soft pastel bar behind the lower part of the line, with the text left in the
-// theme's own ink. The colour a note stores is the pastel; how it is painted (solid on a light page, a soft wash on a
-// dark one) is decided by styles/highlight.css, so the words stay readable in every theme.
+// Highlights look like a real marker on paper: a band of translucent ink with soft, streaky edges and darker ends,
+// with the text left in the theme's own ink. The colour a note stores is a name for the colour; the ink it is painted
+// with comes from markerInk, and how it is painted is decided by styles/highlight.css, so the words stay readable in every theme.
 
 /** Written in a note as plain ==text==, so it must not change. */
 export const DEFAULT_HIGHLIGHT = "#FEF08A";
@@ -16,6 +16,25 @@ export const HIGHLIGHT_SWATCHES = [
   { name: "Red", color: "#FECACA" },
   { name: "Grey", color: "#E5E7EB" },
 ] as const;
+
+/**
+ * The ink each set colour is painted with: the colour a real highlighter leaves on paper. Notes keep storing the
+ * pastel names above, so older notes and ==text== pick up the new ink without being rewritten.
+ */
+const MARKER_INK: Record<string, string> = {
+  "#fef08a": "#f6df52", // yellow: the classic, a touch green like real fluorescent ink
+  "#bbf7d0": "#b2e38f",
+  "#bfdbfe": "#a6d4f2",
+  "#fbcfe8": "#f6b0cb",
+  "#fed7aa": "#fbc47d",
+  "#ddd6fe": "#d2b9f2",
+  "#a5f3fc": "#9fe2dc",
+  "#fecaca": "#f5aaa1",
+  "#e5e7eb": "#dad5cb", // grey: soft pencil lead
+};
+
+/** What a highlight colour is painted with. */
+export const markerInk = (colour: string): string => MARKER_INK[colour.toLowerCase()] ?? colour;
 
 const DARK_INK = "#1d1c19";
 const LIGHT_INK = "#ffffff";
@@ -51,5 +70,6 @@ export function readableInk(colour: string): string {
  */
 export function highlightStyle(colour: string): string {
   const safe = SAFE_COLOUR.test(colour) ? colour : DEFAULT_HIGHLIGHT;
-  return readableInk(safe) === LIGHT_INK ? `--hl: ${safe}; --hl-ink-light: ${LIGHT_INK}` : `--hl: ${safe}`;
+  const ink = markerInk(safe);
+  return readableInk(ink) === LIGHT_INK ? `--hl: ${ink}; --hl-ink-light: ${LIGHT_INK}` : `--hl: ${ink}`;
 }

@@ -161,3 +161,10 @@ test("a skill tree action needs a title and well-formed skills", () => {
   assert.equal(readAction('{"do":"board.tree","title":"T","nodes":[]}'), null);
   assert.equal(readAction('{"do":"board.tree","title":"T","nodes":[{"id":"a"}]}'), null);
 });
+
+test("the helper can make a note in a folder from a template, even with no note open", () => {
+  const a = readAction('{"do":"note.create","title":"Basics","folder":"Car basics","template":"Brake bleed"}');
+  assert.equal(a?.do, "note.create");
+  assert.equal(readAction('{"do":"note.create"}'), null);
+  assert.match(buildContext("", {} as never), /note\.create/);
+});

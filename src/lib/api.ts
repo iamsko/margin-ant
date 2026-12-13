@@ -42,6 +42,8 @@ export const listStacks = () => invoke<SpaceStack[]>("list_stacks");
 export const stackSpaces = (onto: string, moving: string) => invoke<void>("stack_spaces", { onto, moving });
 export const unstackSpace = (id: string) => invoke<void>("unstack_space", { id });
 export const dissolveStack = (id: string) => invoke<void>("dissolve_stack", { id });
+export const createStack = (name: string) => invoke<SpaceStack>("create_stack", { name });
+export const addSpaceToStack = (space: string, stack: string) => invoke<void>("add_space_to_stack", { space, stack });
 export const renameStack = (id: string, name: string) => invoke<void>("rename_stack", { id, name });
 
 // A chosen cover is copied in at once so it can be shown, and thrown away if it is not saved.
@@ -312,22 +314,40 @@ export async function importImageFromBytes(
   });
 }
 
+const IMAGE_DIALOG_FILTERS = [
+  {
+    name: "Images",
+    extensions: ["png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif", "svg"],
+  },
+];
+
 export async function pickImageFile(): Promise<string | null> {
   const selected = await open({
     multiple: false,
     directory: false,
-    filters: [
-      {
-        name: "Images",
-        extensions: ["png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "avif"],
-      },
-    ],
+    filters: IMAGE_DIALOG_FILTERS,
   });
 
   if (typeof selected === "string") {
     return selected;
   }
   return null;
+}
+
+export async function pickImageFiles(): Promise<string[]> {
+  const selected = await open({
+    multiple: true,
+    directory: false,
+    filters: IMAGE_DIALOG_FILTERS,
+  });
+
+  if (typeof selected === "string") {
+    return [selected];
+  }
+  if (Array.isArray(selected)) {
+    return selected.filter((p): p is string => typeof p === "string" && p.length > 0);
+  }
+  return [];
 }
 
 // Link Metadata, Reader Preview & External Browser

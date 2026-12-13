@@ -5,8 +5,8 @@ import { AlignCenter, AlignLeft, AlignRight, ArrowLeft, ArrowLeftRight, Bold, Ch
 import { useWindowCloseSave } from "../lib/windowCloseSave";
 import { confirmRemoval } from "../components/HoldDelete";
 import {
-  COLORS, DEFAULT_LINK, DEFAULT_SIZES, MAX_Z, MIN_Z, TEXT_STEPS, attachAt, boundsOf, clamp, portAt, portsOf, fitView, freeEnds, hits, linkGeometry, moveItem, newBoard, penWidth, removeItems, thin, toWorld, topItemAt, uid, zoomAt,
-  type Anchor, type Board, type Link, type BoardMeta, type Box, type Item, type Pen, type Pt, type ShapeKind, type TextAlign, type TextFont,
+  DEFAULT_LINK, MAX_Z, MIN_Z, TEXT_STEPS, attachAt, boundsOf, paintOf, clamp, portAt, portsOf, fitView, freeEnds, hits, linkGeometry, moveItem, newBoard, penWidth, removeItems, thin, toWorld, topItemAt, uid, zoomAt,
+  type Anchor, type Board, type Dash, type Shape, type Link, type BoardMeta, type Box, type Item, type Pen, type Pt, type ShapeKind, type TextAlign, type TextFont,
 } from "./model";
 import { eraseBoard, loadBoard, loadIndex, saveBoard, saveIndex } from "./storage";
 import { FONT_STACKS, boardPng, penColor, stickyFill, stickyInk, svgOf } from "./svg";
@@ -14,10 +14,14 @@ import { Swatches, Toolbar, type TextKind, type Tool } from "./Toolbar";
 import { Inked } from "./Inked";
 import { LinkControls, type LinkStyle } from "./LinkControls";
 import { Minimap } from "./Minimap";
+import { ShapeControls } from "./ShapeControls";
+import { PAPER_COLOR, PAPER_LIST, PAPER_NAMES, darkPaper, parseKept, wordStyleOf, type Kept, type Paint, type Paper, type WordStyle } from "./style";
 import "./board.css";
 
 const LAST = "marginant.board.last";
-const STICKY_W = 200, STICKY_H = 84, TEXT_PX = 28;
+const KEPT = "marginant.board.style";
+const readKept = (): Kept => { try { return parseKept(localStorage.getItem(KEPT)); } catch { return parseKept(null); } };
+const STICKY_W = 200, STICKY_H = 84;
 type Words = Extract<Item, { t: "text" | "sticky" }>;
 
 type Gesture =
@@ -41,14 +45,23 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
   const boardRef = useRef<Board | null>(null);
   boardRef.current = board;
 
+  // The tools come back the way they were left: colour, pen, shape and how text was last set.
+  const [kept0] = useState(readKept);
   const [tool, setToolState] = useState<Tool>("pen");
-  const [pen, setPen] = useState<Pen>("pen");
-  const [shape, setShape] = useState<ShapeKind>("rect");
-  const [filled, setFilled] = useState(false);
+  const [pen, setPen] = useState<Pen>(kept0.pen);
+  const [shape, setShape] = useState<ShapeKind>(kept0.shape);
+  const [paint, setPaint] = useState<Paint>(kept0.paint);
+  const [dash, setDash] = useState<Dash>(kept0.dash);
   const [textKind, setTextKind] = useState<TextKind>("text");
-  const [color, setColor] = useState(COLORS[0]);
-  const [sizes, setSizes] = useState(DEFAULT_SIZES);
-  const [shapeSize, setShapeSize] = useState(5);
+  const [color, setColor] = useState(kept0.color);
+  const [sizes, setSizes] = useState(kept0.sizes);
+  const [shapeSize, setShapeSize] = useState(kept0.shapeSize);
+  const [textStyle, setTextStyle] = useState<WordStyle>(kept0.text);
+  const [noteStyle, setNoteStyle] = useState<WordStyle>(kept0.note);
+  useEffect(() => {
+    const kept: Kept = { color, pen, sizes, shape: shape === "arrow" ? "rect" : shape, paint, dash, shapeSize, text: textStyle, note: noteStyle };
+    try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch { /* not remembered */ }
+  }, [color, pen, sizes, shape, paint, dash, shapeSize, textStyle, noteStyle]);
   const [cardOpen, setCardOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem("marginant.board.tools") === "0"; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem("marginant.board.tools", collapsed ? "0" : "1"); } catch { /* not remembered */ } }, [collapsed]);
@@ -64,7 +77,11 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
   const [spaceDown, setSpaceDown] = useState(false);
   const [panning, setPanning] = useState(false);
   const [area, setArea] = useState({ w: 0, h: 0 });
-  const [dark, setDark] = useState(false);
+  const [themeDark, setDark] = useState(false);
+  const paper: Paper = board?.paper ?? "grid";
+  // A coloured page decides for itself whether ink goes light; the others follow the theme.
+  const dark = PAPER_COLOR[paper] ? darkPaper(paper) : themeDark;
+  const setPaper = (next: Paper) => setBoard(b => (b ? { ...b, paper: next } : b));
   const [fmtColors, setFmtColors] = useState(false);
   const [lk, setLk] = useState<LinkStyle>(DEFAULT_LINK);
   const [snapId, setSnapId] = useState<string | null>(null);
@@ -213,8 +230,8 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
     const b = boardRef.current; if (!b) return;
     commitEditing();
     const it: Item = kind === "sticky"
-      ? { id: uid(), t: "sticky", color, x: x - STICKY_W / 2, y: y - 24, w: STICKY_W, h: STICKY_H, text: "", size: 17 }
-      : { id: uid(), t: "text", color, x, y: y - TEXT_PX * 0.7, w: 60, text: "", size: TEXT_PX, font: "sans", align: "left" };
+      ? { id: uid(), t: "sticky", color, x: x - STICKY_W / 2, y: y - 24, w: STICKY_W, h: STICKY_H, text: "", ...noteStyle }
+      : { id: uid(), t: "text", color, x, y: y - textStyle.size * 0.7, w: 60, text: "", ...textStyle };
     const prev = b.items;
     setItems(items => [...items, it]);
     startEdit(it, true, prev);
@@ -420,7 +437,7 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
       let w = wx - g.x0, h = wy - g.y0;
       if (e.shiftKey && shape !== "arrow") { const m = Math.max(Math.abs(w), Math.abs(h)); w = Math.sign(w || 1) * m; h = Math.sign(h || 1) * m; }
       const flat = shape !== "arrow";
-      setDraft({ id: "draft", t: "shape", kind: shape, color, size: shapeSize, fill: filled, x: flat ? Math.min(g.x0, g.x0 + w) : g.x0, y: flat ? Math.min(g.y0, g.y0 + h) : g.y0, w: flat ? Math.abs(w) : w, h: flat ? Math.abs(h) : h });
+      setDraft({ id: "draft", t: "shape", kind: shape, color, size: shapeSize, paint, dash, x: flat ? Math.min(g.x0, g.x0 + w) : g.x0, y: flat ? Math.min(g.y0, g.y0 + h) : g.y0, w: flat ? Math.abs(w) : w, h: flat ? Math.abs(h) : h });
       return;
     }
     if (g.k === "link") {
@@ -573,7 +590,16 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
   // ---- text formatting ------------------------------------------------------------------------
   const words = items.filter((i): i is Words => sel.includes(i.id) && (i.t === "text" || i.t === "sticky"));
   const showFmt = words.length > 0 && (tool === "select" || !!editing) && !panning && !busy;
-  const format = (fn: (i: Words) => Item) => change(list => list.map(i => (sel.includes(i.id) && (i.t === "text" || i.t === "sticky") ? fn(i) : i)));
+  const format = (fn: (i: Words) => Words) => {
+    change(list => list.map(i => (sel.includes(i.id) && (i.t === "text" || i.t === "sticky") ? fn(i) : i)));
+    // The next text or note starts the way this one was just set.
+    const first = words[0];
+    if (!first) return;
+    const after = fn(first);
+    if (after.t === "sticky") setNoteStyle(s => wordStyleOf({ ...after, size: after.size ?? s.size }, s));
+    else setTextStyle(s => wordStyleOf(after, s));
+    if (after.color !== first.color) setColor(after.color);
+  };
   const sizeOf = (i: Words) => (i.t === "text" ? i.size : i.size ?? 16);
   const step = (dir: 1 | -1) => format(i => {
     const cur = sizeOf(i);
@@ -591,6 +617,13 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
   })();
 
   const onlyWords = sel.length > 0 && words.length === sel.length;
+  const selShapes = items.filter((i): i is Shape => sel.includes(i.id) && i.t === "shape" && i.kind !== "arrow");
+  /** Restyles the picked shapes, and the next shapes drawn start the same way. */
+  const restyleShapes = (patch: { paint?: Paint; dash?: Dash }) => {
+    if (patch.paint) setPaint(patch.paint);
+    if (patch.dash) setDash(patch.dash);
+    change(list => list.map(i => (sel.includes(i.id) && i.t === "shape" && i.kind !== "arrow" ? { ...i, ...patch, fill: undefined } : i)));
+  };
 
   // ---- arrows ---------------------------------------------------------------------------------
   const link1 = sel.length === 1 ? items.find((i): i is Link => i.id === sel[0] && i.t === "link") : undefined;
@@ -615,7 +648,11 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
   // A fine rule every step, a stronger one every fifth, and the steps double as you zoom out so the sheet never turns to mush.
   let g = 24 * view.z; while (g < 14) g *= 2; while (g > 56) g /= 2;
   const at = `${view.x}px ${view.y}px`, big = `${g * 5}px ${g * 5}px`, small = `${g}px ${g}px`;
-  const grid = { backgroundSize: `${big}, ${big}, ${small}, ${small}`, backgroundPosition: `${at}, ${at}, ${at}, ${at}` };
+  const grid: CSSProperties =
+    paper === "grid" || paper === "blueprint" ? { backgroundSize: `${big}, ${big}, ${small}, ${small}`, backgroundPosition: `${at}, ${at}, ${at}, ${at}` }
+    : paper === "dots" ? { backgroundSize: small, backgroundPosition: `${view.x - g / 2}px ${view.y - g / 2}px` }
+    : paper === "lines" ? { backgroundSize: `100% ${g * 1.25}px`, backgroundPosition: `0 ${view.y}px` }
+    : {};
   const cursor = panning ? "grabbing" : spaceDown || tool === "move" ? "grab" : tool === "select" ? "default" : tool === "text" ? "text" : tool === "shape" || tool === "arrow" ? "crosshair" : "none";
   const ringSize = tool === "eraser" ? 20 : tool === "pen" ? Math.max(6, penWidth(pen, size) * view.z) : 0;
   const empty = !!board && items.length === 0 && !draft && !editing;
@@ -630,6 +667,14 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
         {[...metas].sort((a, b) => b.updated - a.updated).map(m => (
           <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === board?.id} className="wb-pop-item" onClick={() => void switchTo(m.id)}>
             <span>{m.id === board?.id ? board.title || "Untitled board" : m.title}</span>{m.id === board?.id ? <Check size={14} /> : null}
+          </button>
+        ))}
+      </div>
+      <div className="wb-pop-sep" />
+      <div className="wb-papers" role="radiogroup" aria-label="Page">
+        {PAPER_LIST.map(p => (
+          <button key={p} type="button" role="radio" aria-checked={paper === p} className={`wb-paperpick${paper === p ? " is-on" : ""}`} onClick={() => setPaper(p)} title={PAPER_NAMES[p]}>
+            <span className="wb-paperswatch" data-paper={p} aria-hidden="true" /><em>{PAPER_NAMES[p]}</em>
           </button>
         ))}
       </div>
@@ -650,8 +695,8 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className={`wb${dark ? " is-dark" : ""}${busy ? " is-busy" : ""}${spaceDown || tool === "move" ? " is-moving" : ""}`} ref={root} tabIndex={-1} data-testid="whiteboard" role="application" aria-label="Whiteboard">
-      <div className="wb-surface" ref={surface} style={{ ...grid, cursor }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onDoubleClick={onDouble} onContextMenu={e => e.preventDefault()} onPointerLeave={() => { if (ring.current) ring.current.style.opacity = "0"; }} onPointerEnter={() => { if (ring.current) ring.current.style.opacity = "1"; }}>
+    <div data-paper={paper} className={`wb${dark ? " is-dark" : ""}${busy ? " is-busy" : ""}${spaceDown || tool === "move" ? " is-moving" : ""}`} ref={root} tabIndex={-1} data-testid="whiteboard" role="application" aria-label="Whiteboard">
+      <div className="wb-surface" data-paper={paper} ref={surface} style={{ ...grid, cursor }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onDoubleClick={onDouble} onContextMenu={e => e.preventDefault()} onPointerLeave={() => { if (ring.current) ring.current.style.opacity = "0"; }} onPointerEnter={() => { if (ring.current) ring.current.style.opacity = "1"; }}>
         <svg className="wb-svg" width="100%" height="100%">
           <g transform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
             {svgItems.map(s => <g key={s.id} dangerouslySetInnerHTML={{ __html: s.html }} />)}
@@ -735,6 +780,10 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
 
       {tool === "select" && sel.length && !onlyWords && !link1 ? (
         <div className="wb-selbar" role="toolbar" aria-label="Selection">
+          {selShapes.length ? <>
+            <ShapeControls paint={paintOf(selShapes[0])} onPaint={p => restyleShapes({ paint: p })} dash={selShapes[0].dash ?? "solid"} onDash={d => restyleShapes({ dash: d })} />
+            <span className="wb-fmt-rule" />
+          </> : null}
           <Swatches color={color} onColor={recolor} />
           <span className="wb-fmt-rule" />
           <button type="button" onClick={duplicate} aria-label="Duplicate" title="Duplicate (Ctrl D)"><Copy size={15} /></button>
@@ -761,7 +810,7 @@ export function Whiteboard({ onClose }: { onClose: () => void }) {
         <button type="button" onClick={fit} aria-label="Fit everything" title="Fit everything (0)"><Maximize2 size={15} strokeWidth={1.6} /></button>
       </div>
 
-      <Toolbar tool={tool} onTool={setTool} pen={pen} onPen={setPen} shape={shape} onShape={setShape} filled={filled} onFilled={setFilled} textKind={textKind} onTextKind={setTextKind}
+      <Toolbar tool={tool} onTool={setTool} pen={pen} onPen={setPen} shape={shape} onShape={setShape} paint={paint} onPaint={setPaint} dash={dash} onDash={setDash} textKind={textKind} onTextKind={setTextKind}
         color={color} onColor={recolor} size={size} onSize={setSize} cardOpen={cardOpen} onCard={setCardOpen} collapsed={collapsed} onCollapsed={setCollapsed}
         menuOpen={menuOpen} onMenu={() => setMenuOpen(o => !o)} menu={menu} lk={lk} onLk={patchLink} linkSelected={showLink} />
 

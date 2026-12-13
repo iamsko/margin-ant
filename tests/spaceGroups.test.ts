@@ -17,6 +17,17 @@ test("stacked spaces share one square, placed where the first of them is", () =>
   assert.equal(items[3].kind, "space");
 });
 
+test("a group made on its own stays on the page with one space or none, empty ones first", () => {
+  const known = [{ id: "s1", name: "Trips" }, { id: "s2", name: "Work" }, { id: "s3", name: "Later" }];
+  const items = gridItems([space("a"), space("b", "s1"), space("c", "s2"), space("d", "s2")], known);
+  assert.deepEqual(items.map((i) => i.key), ["stack:s3", "a", "stack:s1", "stack:s2"]);
+  const [empty, , one] = items;
+  assert.deepEqual(empty.kind === "stack" && empty.spaces, []);
+  assert.deepEqual(one.kind === "stack" && one.spaces.map((s) => s.id), ["b"]);
+  // An empty group takes no space in the saved order.
+  assert.deepEqual(flatOrder(["stack:s3", "a", "stack:s1", "stack:s2"], items), ["a", "b", "c", "d"]);
+});
+
 test("a stack whose name has not arrived yet is still shown", () => {
   const [stack] = gridItems([space("b", "s1"), space("d", "s1")], []);
   assert.equal(stack.kind === "stack" && stack.stack.name, "Stack");

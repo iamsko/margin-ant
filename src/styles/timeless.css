@@ -1,0 +1,585 @@
+/* ============================================================================
+   Margin Ant — Timeless Archival Editorial Design System
+   Clean, quiet, desaturated, tidy — unifying every page and room.
+   ============================================================================ */
+
+/* ---------- 1. Global Typography, Rendering & Quiet Chrome ---------- */
+
+html,
+body {
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Wire the optical editorial serif into every room that uses --library-serif or --serif */
+.spaces-library,
+.folio-settings,
+.reading-shelf,
+.focus-room,
+.calendar-room {
+  --library-serif: var(--font-serif);
+  --serif: var(--font-serif);
+}
+
+/* Quiet, slender scrollbars across all panes */
+* {
+  scrollbar-color: color-mix(in srgb, var(--scrollbar-thumb) 65%, transparent) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--scrollbar-thumb) 55%, transparent);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb);
+}
+
+/* Crisp, restrained focus indicators */
+:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--accent) 68%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- 2. Spaces Gallery (Home) ---------- */
+
+.spaces-library {
+  background: var(--bg-canvas);
+}
+
+/* Archival double-hairline masthead rule — tidy & timeless */
+.spaces-library .library-masthead {
+  position: relative;
+  border-bottom: 1px solid var(--border-strong);
+  padding-bottom: clamp(18px, 2.8vh, 26px);
+}
+
+.spaces-library .library-masthead::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.spaces-library .folio-dial .dial-name,
+.spaces-library .library-heading,
+.spaces-library h1 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+
+.spaces-library .library-search,
+.spaces-library input[type="search"] {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: color-mix(in srgb, var(--bg-surface) 72%, transparent);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.spaces-library .library-search:focus-within {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+}
+
+/* Space cards: subtle tactile frame & calm lift */
+.spaces-library .space-tile,
+.spaces-library .space-card {
+  border-radius: var(--radius-md);
+  transition:
+    transform 220ms var(--ease-out),
+    box-shadow 220ms var(--ease-out),
+    border-color 180ms var(--ease-out);
+}
+
+.spaces-library .space-tile:hover,
+.spaces-library .space-card:hover {
+  transform: translateY(-2px);
+}
+
+.spaces-library .space-tile-title,
+.spaces-library .space-card-title {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+/* ---------- 3. Workspace Sidebar & Folders ---------- */
+
+.sidebar-pane.workspace-rail {
+  border-right: 1px solid var(--border-subtle);
+}
+
+.workspace-wordmark {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.workspace-rail .rail-section-label,
+.sidebar-pane .folders-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.workspace-rail .space-switcher-name {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.folder-row {
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.folder-row.is-active {
+  background: color-mix(in srgb, var(--ink-primary) 6%, transparent);
+}
+
+.folder-row.is-active::before {
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* ---------- 4. Notes List & Top-of-Mind Strip ---------- */
+
+.notes-pane.note-index {
+  border-right: 1px solid var(--border-subtle);
+}
+
+.note-index .index-heading {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.022em;
+}
+
+.note-index .index-total {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+
+.note-index .index-compose {
+  border-radius: var(--radius-sm);
+  transition: background-color 150ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.note-index .index-compose:active:enabled {
+  transform: scale(0.95);
+}
+
+.note-index .index-search {
+  border-radius: var(--radius-sm);
+  border-color: var(--border-hairline);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.note-index .index-search:focus-within {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.note-index .note-card,
+.note-index .index-item {
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.note-index .note-card-title,
+.note-index .index-item-title {
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+
+.note-index .note-card-meta,
+.note-index .index-item-date {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 5. Note Editor: Sheet, Typography & Chrome ---------- */
+
+.editor-pane {
+  background: var(--bg-surface);
+}
+
+.editor-topbar {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.editor-breadcrumb {
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  color: var(--ink-muted);
+}
+
+.note-tabs-bar {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* Editorial prose rhythm: crisp serif headings paired with readable humanist body */
+.folio-prose .ProseMirror {
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+  line-height: 1.74;
+  letter-spacing: -0.003em;
+}
+
+.folio-prose .ProseMirror h1 {
+  font-family: var(--font-serif);
+  font-size: 2em;
+  font-weight: 500;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  margin: 1.35em 0 0.5em;
+}
+
+.folio-prose .ProseMirror h2 {
+  font-family: var(--font-serif);
+  font-size: 1.48em;
+  font-weight: 500;
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+  margin: 1.25em 0 0.45em;
+}
+
+.folio-prose .ProseMirror h3 {
+  font-family: var(--font-serif);
+  font-size: 1.18em;
+  font-weight: 550;
+  line-height: 1.32;
+  letter-spacing: -0.012em;
+  margin: 1.15em 0 0.4em;
+}
+
+.folio-prose .ProseMirror blockquote {
+  border-left: 2px solid var(--border-strong);
+  padding: 2px 0 2px 18px;
+  margin: 1.2em 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.08em;
+  color: var(--ink-secondary);
+}
+
+.folio-prose .ProseMirror hr {
+  border: 0;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--border-hairline) 15%,
+    var(--border-hairline) 85%,
+    transparent
+  );
+  margin: 26px 0;
+}
+
+/* Ledger-style editorial tables — crisp horizontal rules instead of heavy grid boxes */
+.folio-prose .ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 18px 0;
+  font-size: 14px;
+}
+
+.folio-prose .ProseMirror th {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+  background: transparent;
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  border-left: 0;
+  border-right: 0;
+  padding: 9px 12px;
+}
+
+.folio-prose .ProseMirror td {
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 9px 12px;
+}
+
+.folio-prose .ProseMirror code {
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+  border-radius: 4px;
+  padding: 0.12em 0.36em;
+  background: var(--bg-code);
+}
+
+.editor-footer {
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+/* ---------- 6. Settings Page ---------- */
+
+.folio-settings .fs-nav h1 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+
+.folio-settings .fs-content h2 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.028em;
+}
+
+.folio-settings .fs-nav nav button {
+  position: relative;
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.folio-settings .fs-nav nav button[aria-current] {
+  font-weight: 600;
+}
+
+.folio-settings .fs-nav nav button[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.folio-settings .fs-rooms h3 {
+  font-family: var(--font-serif);
+  font-weight: 450;
+  letter-spacing: -0.02em;
+}
+
+.folio-settings .fs-seg {
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  border-color: var(--border-hairline);
+}
+
+.folio-settings .fs-seg button {
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+/* ---------- 7. Reading Room & Book Shelf ---------- */
+
+.reading-shelf .shelf-header h2,
+.reading-shelf .shelf-resume h2,
+.reading-shelf .shelf-empty h2,
+.reading-shelf .shelf-book-info > strong {
+  font-family: var(--font-serif);
+  font-weight: 450;
+  letter-spacing: -0.02em;
+}
+
+.reading-shelf .shelf-cover {
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.16),
+    inset -1px 0 0 rgba(0, 0, 0, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.reading-shelf .shelf-resume {
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-surface) 75%, var(--bg-hover));
+  border: 1px solid var(--border-hairline);
+}
+
+/* ---------- 8. Calendar, Routine & Journal ---------- */
+
+.calendar-room {
+  /* Desaturated archival mineral pigments instead of neon chips */
+  --c-amber: #c79565;
+  --c-violet: #9e94b5;
+  --c-sky: #7393ad;
+  --c-sage: #84a17c;
+  --c-rose: #b88794;
+  --c-gold: #c2ab6e;
+  --c-slate: #c6bfb3;
+}
+
+.calendar-room .cal-top .folio-dial .dial-name {
+  font-family: var(--font-serif);
+  letter-spacing: -0.02em;
+}
+
+.calendar-room .cal-seg {
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.calendar-room .cal-seg button {
+  border-radius: var(--radius-sm);
+}
+
+.calendar-room .cal-tabs button {
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- 9. Focus Room (Braun / Quiet Desk Instrument) ---------- */
+
+.focus-room {
+  font-family: var(--font-sans);
+}
+
+.focus-room[data-accent="blue"] { --accent: #7a98b8; --on-tone: #0c1014; }
+.focus-room[data-accent="amber"] { --accent: #c99d5c; --on-tone: #141008; }
+.focus-room[data-accent="green"] { --accent: #7da688; --on-tone: #0a120c; }
+.focus-room[data-accent="red"] { --accent: #c2746c; --on-tone: #140a09; }
+
+[data-scheme="light"] .focus-room[data-accent="blue"] { --accent: #3d5875; --on-tone: #fafaf8; }
+[data-scheme="light"] .focus-room[data-accent="amber"] { --accent: #8f6828; --on-tone: #fafaf8; }
+[data-scheme="light"] .focus-room[data-accent="green"] { --accent: #3f6a4d; --on-tone: #fafaf8; }
+[data-scheme="light"] .focus-room[data-accent="red"] { --accent: #964139; --on-tone: #fafaf8; }
+
+.focus-room .face-ring-fill,
+.focus-room .face-seg-svg .on {
+  filter: none;
+}
+
+.focus-room .focus-plan li[data-state="now"] {
+  box-shadow: none;
+}
+
+.focus-room .focus-play {
+  box-shadow: 0 4px 18px color-mix(in srgb, #000 18%, transparent);
+}
+
+/* ---------- 10. Sidekick & AI Agent Room ---------- */
+
+.sidekick {
+  --amber: #cfa968;
+  --rose: #c28b94;
+  --cyan: #7aa3a8;
+  --violet: #9790b3;
+  --green: #82a68a;
+}
+
+.sidekick-head strong {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  letter-spacing: -0.015em;
+}
+
+.sk-clip-plain,
+.sk-source {
+  font-family: var(--font-serif);
+}
+
+.sk-write {
+  font-family: var(--font-sans);
+}
+
+/* ---------- 11. Command Palette, Modals & Popups ---------- */
+
+.command-palette-dialog,
+.modal-dialog-surface,
+.popup-menu {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+}
+
+.command-palette-dialog {
+  box-shadow: var(--shadow-dialog);
+}
+
+.command-palette-dialog kbd,
+.folio-slash-kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  border-radius: 4px;
+}
+
+.folio-floating-menu {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+}
+
+/* ---------- 12. Agent Room, Top-of-Mind Strip, Whiteboard & Theme Picker ---------- */
+
+.agent-empty h1,
+.agent-settings-head h1,
+.agent-card h2 {
+  font-family: var(--font-serif);
+  font-weight: 450;
+  letter-spacing: -0.022em;
+}
+
+.agent-card {
+  border-top: 1px solid var(--border-strong);
+}
+
+.agent-line.is-user {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+}
+
+.agent-compose {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-hairline);
+  overflow: hidden;
+  transition: border-color 160ms var(--ease-out);
+}
+
+.agent-compose:focus-within {
+  border-color: var(--border-strong);
+}
+
+.agent-compose textarea {
+  border-radius: 0 !important;
+}
+
+.agent-bar {
+  border-radius: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.theme-card {
+  border-radius: var(--radius-md);
+}
+
+.theme-card strong {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.wb {
+  font-family: var(--font-sans);
+}
+
+.wb-sticky {
+  border-radius: var(--radius-sm);
+}

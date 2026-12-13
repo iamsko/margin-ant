@@ -1,7 +1,7 @@
 // The Sidekick panel beside a note. Select words in the note, press on them and drag them across:
 // they land as a cut-out excerpt. Excerpted words stay highlighted in the note, and a selected
 // excerpt draws a line back to where it came from, across the divider.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { X } from "lucide-react";
 import { captureSelection, noteEditor, onSelection, type Clip } from "./clip";
@@ -9,11 +9,13 @@ import { locatePassage } from "./findInNote";
 import { curve, emptySidekick, readSidekick, type Item, type SidekickDoc, type Tone } from "./sidekickModel";
 import { Workspace, type WorkspaceApi } from "./Workspace";
 import { AskPane } from "./AskPane";
-import { ReadingRoom } from "../reading/ReadingRoom";
-import { OPEN_BOOK } from "../agent/liveContext";
+import { requestOpenBook } from "../agent/liveContext";
 import type { NoteSummary } from "../types";
 import type { Action } from "../agent/assist";
 import "./sidekick.css";
+
+// The shelf loads only when the Books tab is first opened.
+const ReadingRoom = lazy(() => import("../reading/ReadingRoom").then(m => ({ default: m.ReadingRoom })));
 
 /** Sent by the note's right-click menu with the selected words. */
 export const SIDEKICK_OPEN = "marginant:sidekick-open";
@@ -63,6 +65,21 @@ export function SidekickPane({ noteId, noteTitle, onClose, onFind, incoming, onI
   const timer = useRef(0);
   const api = useRef<WorkspaceApi | null>(null);
   const board = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
+
+  // The lamp's pull chain hangs from the window's top-right corner, right over this pane's tabs. While the
+  // pane is open, pull-chain.css slides the chain left of it, using the pane's measured width.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const html = document.documentElement;
+    const set = () => html.style.setProperty("--sidekick-w", `${Math.round(el.getBoundingClientRect().width)}px`);
+    set();
+    html.classList.add("has-sidekick");
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); html.classList.remove("has-sidekick"); html.style.removeProperty("--sidekick-w"); };
+  }, []);
   const [drag, setDrag] = useState<{ clip: Clip; x: number; y: number; over: boolean } | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
 
@@ -197,7 +214,7 @@ export function SidekickPane({ noteId, noteTitle, onClose, onFind, incoming, onI
   const excerpts = doc?.items.filter(i => i.kind === "excerpt").length ?? 0;
 
   return (
-    <aside className="sidekick" aria-label="Sidekick" style={{ width }}>
+    <aside className="sidekick" aria-label="Sidekick" style={{ width }} ref={root}>
       <div className="sidekick-divider" role="separator" aria-orientation="vertical" aria-label="Resize Sidekick" title="Drag to resize"
         onPointerDown={e => {
           if (e.button !== 0) return;
@@ -221,10 +238,10 @@ export function SidekickPane({ noteId, noteTitle, onClose, onFind, incoming, onI
         {doc ? <Workspace key={noteId} doc={doc} onChange={change} apiRef={api} onFind={onFind} onSelectItem={setChosen} />
           : <p className="sidekick-loading">{noteId ? "Opening…" : "Open a note to use its board. Ask and Books work without one."}</p>}
       </div>
-      {booksUsed && <div className="sidekick-books" hidden={tab !== "books"}><ReadingRoom active={tab === "books"} /></div>}
+      {booksUsed && <div className="sidekick-books" hidden={tab !== "books"}><Suspense fallback={null}><ReadingRoom active={tab === "books"} /></Suspense></div>}
       {tab === "ask" && <AskPane noteId={noteId} noteTitle={noteTitle} getMarkdown={getMarkdown} setMarkdown={setMarkdown}
         allNotes={allNotes} folders={folders} onOpenNote={onOpenNote} onCreateNote={onCreateNote} onAction={onAction}
-        onOpenBook={(id) => { pickTab("books"); window.setTimeout(() => window.dispatchEvent(new CustomEvent(OPEN_BOOK, { detail: id })), 250); }} />}
+        onOpenBook={(id) => { pickTab("books"); requestOpenBook(id); }} />}
       {drag && (
         <div className="sidekick-ghost" data-over={drag.over || undefined} style={{ left: drag.x, top: drag.y, width: Math.min(280, drag.clip.width) }}>
           <div className="sk-clip folio-prose"><div className="ProseMirror" dangerouslySetInnerHTML={{ __html: drag.clip.html }} /></div>

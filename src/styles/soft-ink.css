@@ -1,0 +1,28 @@
+/* Soft ink and paper.
+   - Letters you type fade in over about half a second, like ink settling (SoftInk.ts marks them).
+   - The page has a faint paper grain, made from an SVG noise filter, so there is no image file. */
+
+.folio-prose .ProseMirror .ink-fresh {
+  animation: ink-settle 600ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes ink-settle {
+  from { opacity: 0.12; filter: blur(0.7px); }
+  45% { filter: blur(0); }
+  to { opacity: 1; filter: none; }
+}
+
+/* Paper grain on the writing page. Darker flecks on light paper, lighter ones on dark. */
+html .editor-pane {
+  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 0 0.15 0 0 0 0.075 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-image: var(--paper-grain);
+  background-size: 220px 220px;
+}
+html[data-scheme="dark"] .editor-pane {
+  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.96 0 0 0 0 0.9 0 0 0 0.045 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* With reduced motion turned on in Windows, keep the gentle fade (nothing moves) but drop the blur. */
+@media (prefers-reduced-motion: reduce) {
+  .folio-prose .ProseMirror .ink-fresh { animation-name: ink-settle-plain; }
+}
+@keyframes ink-settle-plain { from { opacity: 0.12; } to { opacity: 1; } }

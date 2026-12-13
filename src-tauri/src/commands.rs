@@ -104,6 +104,16 @@ pub fn dissolve_stack(ctx: State<'_, AppContext>, id: String) -> Result<(), Stri
 }
 
 #[tauri::command]
+pub fn create_stack(ctx: State<'_, AppContext>, name: String) -> Result<SpaceStack, String> {
+    ctx.db.create_stack(&name)
+}
+
+#[tauri::command]
+pub fn add_space_to_stack(ctx: State<'_, AppContext>, space: String, stack: String) -> Result<(), String> {
+    ctx.db.add_space_to_stack(&space, &stack)
+}
+
+#[tauri::command]
 pub fn rename_stack(ctx: State<'_, AppContext>, id: String, name: String) -> Result<(), String> {
     ctx.db.rename_stack(&id, &name)
 }

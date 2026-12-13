@@ -1,27 +1,55 @@
-/* Highlights: a textbook marker. A soft bar behind the lower part of the line, never a block that hides the words.
-   A note stores a pastel colour as --hl. On a light page it is painted as is; on a dark page it becomes a soft wash,
-   so the text keeps the theme's ink and stays readable. */
+/* Highlights: a real highlighter on paper. One pass of translucent ink over the words, a little wider than them,
+   with soft edges, faint streaks from the felt tip, and a touch more ink at each end where the tip landed and lifted.
+   On a light page the ink is multiplied into the page, so the paper and the letters show through it as they would.
+   On a dark page there is no paper to soak into, so it becomes a soft wash and the text keeps the theme's ink.
+   A note stores a colour name as data-color; the ink it is painted with arrives as --hl (see lib/highlight). */
 
 .folio-prose .ProseMirror mark,
 mark[data-color] {
-  --hl-fill: var(--hl, #fef08a);
+  --hl-fill: var(--hl, #f6df52);
+  --hl-edge: color-mix(in srgb, var(--hl-fill) 55%, transparent);
+  --hl-pool: color-mix(in srgb, var(--hl-fill) 92%, #6b4a00 8%);
   color: var(--ink-primary);
   background-color: transparent;
-  background-image: linear-gradient(transparent 14%, var(--hl-fill) 14%, var(--hl-fill) 94%, transparent 94%);
-  border-radius: 2px;
-  padding: 0;
+  background-repeat: no-repeat;
+  background-image:
+    /* more ink at each end, where the tip landed and lifted */
+    linear-gradient(90deg, var(--hl-pool), transparent 0.5em, transparent calc(100% - 0.5em), var(--hl-pool)),
+    /* faint streaks along the line, left by the felt tip */
+    repeating-linear-gradient(180deg, transparent 0 0.17em, rgb(255 255 255 / 0.18) 0.17em 0.21em, transparent 0.21em 0.3em),
+    /* the band itself, with soft top and bottom edges like ink soaking into paper */
+    linear-gradient(180deg, transparent 6%, var(--hl-edge) 11%, var(--hl-fill) 17%, var(--hl-fill) 88%, var(--hl-edge) 94%, transparent 99%);
+  background-size: 100% 78%, 100% 78%, 100% 100%;
+  background-position: 0 58%, 0 58%, 0 0;
+  /* A marker overshoots the words a little on each side. */
+  margin: 0 -0.08em;
+  padding: 0 0.08em;
+  border-radius: 0.14em 0.3em 0.18em 0.34em / 0.3em 0.2em 0.36em 0.22em;
+  mix-blend-mode: multiply;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
 
 html[data-scheme="dark"] .folio-prose .ProseMirror mark,
 html[data-scheme="dark"] mark[data-color] {
-  --hl-fill: color-mix(in srgb, var(--hl, #fef08a) 40%, transparent);
+  --hl-fill: color-mix(in srgb, var(--hl, #f6df52) 44%, transparent);
+  --hl-edge: color-mix(in srgb, var(--hl, #f6df52) 22%, transparent);
+  --hl-pool: color-mix(in srgb, var(--hl, #f6df52) 54%, transparent);
+  mix-blend-mode: normal;
 }
 
-/* A strong colour picked by hand, on a light page, takes white text. */
+html[data-scheme="dark"] .folio-prose .ProseMirror mark,
+html[data-scheme="dark"] mark[data-color] {
+  background-image:
+    linear-gradient(90deg, var(--hl-pool), transparent 0.5em, transparent calc(100% - 0.5em), var(--hl-pool)),
+    linear-gradient(180deg, transparent 6%, var(--hl-edge) 11%, var(--hl-fill) 17%, var(--hl-fill) 88%, var(--hl-edge) 94%, transparent 99%);
+  background-size: 100% 78%, 100% 100%;
+  background-position: 0 58%, 0 0;
+}
+
+/* A strong colour picked by hand, on a light page, takes white text, and is painted as is rather than multiplied. */
 html[data-scheme="light"] .folio-prose .ProseMirror mark[style*="--hl-ink-light"],
-html[data-scheme="light"] mark[data-color][style*="--hl-ink-light"] { color: var(--hl-ink-light); }
+html[data-scheme="light"] mark[data-color][style*="--hl-ink-light"] { color: var(--hl-ink-light); mix-blend-mode: normal; }
 
 /* Highlights saved by earlier versions asked for the theme's own text colour. */
 .folio-prose .ProseMirror mark[style*="color: inherit"] { color: var(--ink-primary) !important; }
@@ -37,10 +65,7 @@ html[data-scheme="light"] mark[data-color][style*="--hl-ink-light"] { color: var
 .highlight-menu-anchor .highlight-popover { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 236px; max-width: none; padding: 10px; background: var(--bg-raised); border: 1px solid var(--border-hairline); box-shadow: var(--shadow-popover); border-radius: 10px; }
 .hl-title { grid-column: 1 / -1; margin: 0 2px 2px; color: var(--ink-muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
 .hl-chip { display: grid; place-items: center; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; cursor: pointer; transition: transform 120ms var(--ease-out), border-color 120ms ease; }
-.hl-chip span { display: block; width: 100%; padding: 4px 0; text-align: center; font-size: 12.5px; font-weight: 500; color: var(--ink-primary); border-radius: 3px;
-  --hl-fill: var(--hl);
-  background-image: linear-gradient(transparent 14%, var(--hl-fill) 14%, var(--hl-fill) 94%, transparent 94%); }
-html[data-scheme="dark"] .hl-chip span { --hl-fill: color-mix(in srgb, var(--hl) 40%, transparent); }
+.hl-chip mark { display: block; width: 100%; margin: 0; padding: 4px 0; text-align: center; font-size: 12.5px; font-weight: 500; }
 .hl-chip:hover { transform: scale(1.06); border-color: var(--border-strong); }
 .hl-chip[aria-pressed="true"] { border-color: var(--ink-primary); }
 .hl-chip:focus-visible, .hl-main:focus-visible, .hl-caret:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }

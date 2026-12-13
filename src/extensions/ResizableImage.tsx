@@ -1,22 +1,42 @@
-import { mediaSrc } from "../lib/mediaSrc";
-import { confirmRemoval } from "../components/HoldDelete";
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  Expand,
+  Frame,
   GripVertical,
-  Maximize2,
+  ImagePlus,
   MessageSquareText,
   PanelLeft,
   PanelRight,
   PenLine,
-  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { AnnotateModal } from "../components/AnnotateModal";
+import { confirmRemoval } from "../components/HoldDelete";
+import { mediaSrc } from "../lib/mediaSrc";
+import {
+  createGalleryData,
+  IMAGE_WIDTH_PRESETS,
+  isImageFrame,
+  nextImageFrame,
+  snapImageWidth,
+  type ImageFrame,
+} from "../lib/imageGalleryModel";
+import {
+  importNoteImageFiles,
+  openImageLightbox,
+  pickAndImportNoteImages,
+} from "../lib/noteImageImport";
 
 export type ImageAlign =
   | "left"
@@ -36,6 +56,7 @@ declare module "@tiptap/core" {
         width?: number | null;
         height?: number | null;
         align?: ImageAlign;
+        frame?: ImageFrame;
         offsetX?: number;
         offsetY?: number;
         caption?: string;
@@ -43,6 +64,12 @@ declare module "@tiptap/core" {
     };
   }
 }
+
+const FRAME_LABELS: Record<ImageFrame, string> = {
+  clean: "Clean",
+  framed: "Framed",
+  lifted: "Lifted",
+};
 
 function ResizableImageView({
   node,
@@ -55,18 +82,17 @@ function ResizableImageView({
   const src = (node.attrs.src as string) || "";
   const alt = (node.attrs.alt as string) || "";
   const width = (node.attrs.width as number | null) ?? null;
-  const height = (node.attrs.height as number | null) ?? null;
   const align = ((node.attrs.align as ImageAlign) || "center") as ImageAlign;
-  const offsetX = (node.attrs.offsetX as number) || 0;
-  const offsetY = (node.attrs.offsetY as number) || 0;
+  const frame: ImageFrame = isImageFrame(node.attrs.frame) ? node.attrs.frame : "clean";
   const caption = (node.attrs.caption as string) || "";
   const showCaption = Boolean(node.attrs.showCaption) || caption.length > 0;
 
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [liveSize, setLiveSize] = useState<{ w: number; h: number } | null>(null);
-  const [liveOffset, setLiveOffset] = useState<{ x: number; y: number } | null>(null);
+  const [liveResize, setLiveResize] = useState<{ w: number; pct: number; snapped: boolean } | null>(null);
   const [editingCaption, setEditingCaption] = useState(false);
   const [annotating, setAnnotating] = useState(false);
+  const [fileDropOver, setFileDropOver] = useState(false);
 
   useEffect(() => {
     if (!selected) {
@@ -88,10 +114,17 @@ function ResizableImageView({
     e.stopPropagation();
   };
 
-  const startResize = (
-    e: ReactMouseEvent,
-    mode: "nw" | "ne" | "sw" | "se" | "e" | "s"
-  ) => {
+  const getContainerWidth = (): number => {
+    const pm = wrapperRef.current?.closest(".ProseMirror") as HTMLElement | null;
+    if (pm) {
+      const style = window.getComputedStyle(pm);
+      const pad = parseFloat(style.paddingLeft || "0") + parseFloat(style.paddingRight || "0");
+      return Math.max(320, Math.round(pm.clientWidth - pad));
+    }
+    return 720;
+  };
+
+  const startEdgeResize = (e: ReactMouseEvent, side: "left" | "right") => {
     e.preventDefault();
     e.stopPropagation();
 
@@ -99,284 +132,340 @@ function ResizableImageView({
     if (!imgEl) return;
 
     const rect = imgEl.getBoundingClientRect();
+    const containerW = getContainerWidth();
     const startX = e.clientX;
-    const startY = e.clientY;
-    const startW = Math.max(48, Math.round(rect.width));
-    const startH = Math.max(48, Math.round(rect.height));
-    const ratio = startW / Math.max(1, startH);
+    const startW = Math.max(120, Math.round(rect.width));
+    // Centered images grow symmetrically from both edges so resizing feels balanced.
+    const multiplier = align === "center" ? 2 : 1;
 
-    let nextW = startW;
-    let nextH = startH;
+    let finalW = startW;
 
     const onMove = (ev: MouseEvent) => {
       const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+      const delta = side === "right" ? dx : -dx;
+      const rawW = startW + delta * multiplier;
+      const snapped = ev.shiftKey
+        ? { width: Math.max(120, Math.min(containerW, Math.round(rawW))), snappedPct: null }
+        : snapImageWidth(rawW, containerW);
+      finalW = snapped.width;
+      const pct = Math.min(100, Math.max(10, Math.round((finalW / containerW) * 100)));
+      setLiveResize({ w: finalW, pct, snapped: snapped.snappedPct !== null });
+    };
 
-      if (mode === "e") {
-        nextW = Math.max(80, Math.round(startW + dx));
-        nextH = startH;
-      } else if (mode === "s") {
-        nextW = startW;
-        nextH = Math.max(60, Math.round(startH + dy));
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      setLiveResize(null);
+      if (finalW >= containerW - 8) {
+        updateAttributes({ width: null, height: null, align: "full", offsetX: 0, offsetY: 0 });
       } else {
-        const horiz = mode === "nw" || mode === "sw" ? -dx : dx;
-        const vert = mode === "nw" || mode === "ne" ? -dy : dy;
-        nextW = Math.max(80, Math.round(startW + horiz));
-        if (ev.shiftKey) {
-          nextH = Math.max(60, Math.round(startH + vert));
-        } else {
-          nextH = Math.max(60, Math.round(nextW / ratio));
-        }
+        updateAttributes({
+          width: finalW,
+          height: null,
+          align: align === "full" ? "center" : align,
+          offsetX: 0,
+          offsetY: 0,
+        });
       }
-
-      setLiveSize({ w: nextW, h: nextH });
-    };
-
-    const onUp = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      setLiveSize(null);
-      updateAttributes({
-        width: nextW,
-        height: nextH,
-      });
     };
 
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   };
 
-  const startReposition = (e: ReactMouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const origX = offsetX;
-    const origY = offsetY;
-
-    let nextX = origX;
-    let nextY = origY;
-
-    const onMove = (ev: MouseEvent) => {
-      nextX = Math.round(origX + (ev.clientX - startX));
-      nextY = Math.round(origY + (ev.clientY - startY));
-      setLiveOffset({ x: nextX, y: nextY });
-    };
-
-    const onUp = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      setLiveOffset(null);
-      updateAttributes({ offsetX: nextX, offsetY: nextY });
-    };
-
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
+  const applySizePreset = (pct: number) => {
+    if (pct >= 100) {
+      updateAttributes({ align: "full", width: null, height: null, offsetX: 0, offsetY: 0 });
+      return;
+    }
+    const containerW = getContainerWidth();
+    const nextW = Math.max(160, Math.round((containerW * pct) / 100));
+    updateAttributes({
+      width: nextW,
+      height: null,
+      align: align === "full" ? "center" : align,
+      offsetX: 0,
+      offsetY: 0,
+    });
   };
 
-  // Grab the picture itself and put it anywhere; a plain click still just selects it.
-  const startBodyDrag = (e: ReactMouseEvent) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest(".img-handle, .folio-image-caption, button, input")) return;
-    e.preventDefault();
-    selectThisNode();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const origX = offsetX;
-    const origY = offsetY;
-    let nextX = origX;
-    let nextY = origY;
-    let moved = false;
-    const limit = (v: number) => Math.max(-3000, Math.min(3000, Math.round(v)));
-    const onMove = (ev: MouseEvent) => {
-      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
-      moved = true;
-      nextX = limit(origX + (ev.clientX - startX));
-      nextY = limit(origY + (ev.clientY - startY));
-      setLiveOffset({ x: nextX, y: nextY });
-    };
-    const onUp = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      setLiveOffset(null);
-      if (moved) updateAttributes({ offsetX: nextX, offsetY: nextY });
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
+  /** Upgrade this single image + newly added images into a clean side-by-side Gallery. */
+  const upgradeToGalleryWith = (added: Array<{ src: string; alt: string }>) => {
+    if (added.length === 0 || typeof getPos !== "function") return;
+    const pos = getPos();
+    if (typeof pos !== "number") return;
+    const gallery = createGalleryData(
+      [
+        { src, alt, caption },
+        ...added.map((a) => ({ src: a.src, alt: a.alt, caption: "" })),
+      ],
+      { frame }
+    );
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => {
+        const galleryNode = editor.schema.nodes.imageGallery?.create(gallery);
+        if (!galleryNode) return false;
+        tr.replaceWith(pos, pos + node.nodeSize, galleryNode);
+        return true;
+      })
+      .run();
   };
 
-  const displayW = liveSize ? liveSize.w : width;
-  const displayH = liveSize ? liveSize.h : height;
-  const tx = liveOffset ? liveOffset.x : offsetX;
-  const ty = liveOffset ? liveOffset.y : offsetY;
+  const handlePairMore = async () => {
+    const added = await pickAndImportNoteImages();
+    upgradeToGalleryWith(added);
+  };
+
+  const handleFileDragOver = (e: ReactDragEvent) => {
+    const hasFiles = Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    if (hasFiles) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "copy";
+      if (!fileDropOver) setFileDropOver(true);
+    }
+  };
+
+  const handleFileDragLeave = (e: ReactDragEvent) => {
+    if (!wrapperRef.current?.contains(e.relatedTarget as globalThis.Node | null)) {
+      setFileDropOver(false);
+    }
+  };
+
+  const handleFileDrop = async (e: ReactDragEvent) => {
+    const files = e.dataTransfer?.files;
+    if (files && files.length > 0) {
+      const hasImage = Array.from(files).some((f) => f.type.startsWith("image/"));
+      if (hasImage) {
+        e.preventDefault();
+        e.stopPropagation();
+        setFileDropOver(false);
+        const imported = await importNoteImageFiles(files);
+        upgradeToGalleryWith(imported);
+      }
+    }
+  };
+
+  const displayW = liveResize ? liveResize.w : width;
+  const currentPct = (() => {
+    if (align === "full") return 100;
+    if (!displayW) return null;
+    const cw = getContainerWidth();
+    return Math.round((displayW / cw) * 100);
+  })();
 
   const figureStyle: React.CSSProperties = {
-    transform: tx || ty ? `translate(${tx}px, ${ty}px)` : undefined,
     width: align === "full" ? "100%" : displayW ? `${displayW}px` : undefined,
   };
 
   const imgStyle: React.CSSProperties = {
     width: align === "full" ? "100%" : displayW ? `${displayW}px` : undefined,
-    height: displayH && align !== "full" ? `${displayH}px` : "auto",
-    objectFit: displayW && displayH ? "cover" : undefined,
+    height: "auto",
   };
 
   return (
     <NodeViewWrapper
-      className={`folio-image-node align-${align}${selected ? " is-selected" : ""}`}
+      ref={wrapperRef}
+      className={`folio-image-node align-${align} is-frame-${frame}${selected ? " is-selected" : ""}${liveResize ? " is-resizing" : ""}${fileDropOver ? " is-drop-target" : ""}`}
       data-testid="resizable-image-node"
     >
-      <figure className="folio-image-figure" style={figureStyle}>
-        {selected ? (
-          <div
-            className="folio-image-toolbar"
-            contentEditable={false}
-            onMouseDown={stopTbMouseDown}
-            data-testid="image-floating-toolbar"
+      <figure
+        className="folio-image-figure"
+        style={figureStyle}
+        onDragOver={handleFileDragOver}
+        onDragLeave={handleFileDragLeave}
+        onDrop={(e) => void handleFileDrop(e)}
+      >
+        <div
+          className={`folio-media-bar folio-image-toolbar${selected ? " is-visible" : ""}`}
+          contentEditable={false}
+          onMouseDown={stopTbMouseDown}
+          data-testid="image-floating-toolbar"
+        >
+          <span
+            className="img-tb-btn img-tb-drag"
+            data-drag-handle=""
+            title="Drag image to move it in the note"
+            aria-label="Drag to move image"
+            data-testid="image-drag-handle"
           >
-            <button
-              type="button"
-              className="img-tb-btn img-tb-drag"
-              title="Drag to reposition"
-              aria-label="Drag to reposition image"
-              onMouseDown={startReposition}
-              data-testid="image-drag-handle"
-            >
-              <GripVertical size={13} />
-            </button>
-            <span className="img-tb-sep" />
-            <button
-              type="button"
-              className={`img-tb-btn${align === "left" ? " is-active" : ""}`}
-              title="Align Left"
-              aria-label="Align Left"
-              onMouseDown={stopTbMouseDown}
-              onClick={() => updateAttributes({ align: "left" })}
-              data-testid="image-align-left"
-            >
-              <AlignLeft size={13} />
-            </button>
-            <button
-              type="button"
-              className={`img-tb-btn${align === "center" ? " is-active" : ""}`}
-              title="Align Center"
-              aria-label="Align Center"
-              onMouseDown={stopTbMouseDown}
-              onClick={() => updateAttributes({ align: "center" })}
-              data-testid="image-align-center"
-            >
-              <AlignCenter size={13} />
-            </button>
-            <button
-              type="button"
-              className={`img-tb-btn${align === "right" ? " is-active" : ""}`}
-              title="Align Right"
-              aria-label="Align Right"
-              onMouseDown={stopTbMouseDown}
-              onClick={() => updateAttributes({ align: "right" })}
-              data-testid="image-align-right"
-            >
-              <AlignRight size={13} />
-            </button>
-            <button
-              type="button"
-              className={`img-tb-btn${align === "float-left" ? " is-active" : ""}`}
-              title="Float Left"
-              aria-label="Float Left"
-              onMouseDown={stopTbMouseDown}
-              onClick={() => updateAttributes({ align: "float-left" })}
-              data-testid="image-align-float-left"
-            >
-              <PanelLeft size={13} />
-            </button>
-            <button
-              type="button"
-              className={`img-tb-btn${align === "float-right" ? " is-active" : ""}`}
-              title="Float Right"
-              aria-label="Float Right"
-              onMouseDown={stopTbMouseDown}
-              onClick={() => updateAttributes({ align: "float-right" })}
-              data-testid="image-align-float-right"
-            >
-              <PanelRight size={13} />
-            </button>
-            <button
-              type="button"
-              className={`img-tb-btn${align === "full" ? " is-active" : ""}`}
-              title="Full Width"
-              aria-label="Full Width"
-              onMouseDown={stopTbMouseDown}
-              onClick={() =>
-                updateAttributes({ align: "full", width: null, height: null })
-              }
-              data-testid="image-align-full"
-            >
-              <Maximize2 size={13} />
-            </button>
-            <span className="img-tb-sep" />
-            <button
-              type="button"
-              className={`img-tb-btn${showCaption ? " is-active" : ""}`}
-              title="Toggle Caption"
-              aria-label="Toggle Caption"
-              onMouseDown={stopTbMouseDown}
-              onClick={() => {
-                const next = !showCaption;
-                updateAttributes({
-                  showCaption: next,
-                  caption: next ? caption : "",
-                });
-                setEditingCaption(next);
-              }}
-              data-testid="image-caption-toggle"
-            >
-              <MessageSquareText size={13} />
-            </button>
-            <button
-              type="button"
-              className="img-tb-btn"
-              title="Draw on this picture"
-              aria-label="Draw on this picture"
-              onMouseDown={stopTbMouseDown}
-              onClick={() => setAnnotating(true)}
-              data-testid="image-annotate-btn"
-            >
-              <PenLine size={13} />
-            </button>
-            <button
-              type="button"
-              className="img-tb-btn"
-              title="Reset Size & Position"
-              aria-label="Reset Size and Position"
-              onMouseDown={stopTbMouseDown}
-              onClick={() =>
-                updateAttributes({
-                  width: null,
-                  height: null,
-                  offsetX: 0,
-                  offsetY: 0,
-                  align: "center",
-                })
-              }
-              data-testid="image-reset-btn"
-            >
-              <RotateCcw size={13} />
-            </button>
-            <button
-              type="button"
-              className="img-tb-btn is-danger"
-              title="Delete Image"
-              aria-label="Delete Image"
-              onMouseDown={stopTbMouseDown}
-              onClick={async()=>{if(await confirmRemoval("Delete image?"))deleteNode();}}
-              data-testid="image-delete-btn"
-            >
-              <Trash2 size={13} />
-            </button>
-          </div>
-        ) : null}
+            <GripVertical size={13} />
+          </span>
 
-        <div className="folio-image-frame" onMouseDown={startBodyDrag} onClick={selectThisNode} style={{ cursor: liveOffset ? "grabbing" : "grab" }}>
+          <span className="img-tb-sep" />
+
+          {/* Editorial size presets */}
+          <div className="img-tb-seg" role="group" aria-label="Image size">
+            {IMAGE_WIDTH_PRESETS.map((preset) => {
+              const isActive =
+                (preset.pct === 100 && align === "full") ||
+                (currentPct !== null &&
+                  preset.pct < 100 &&
+                  Math.abs(currentPct - preset.pct) <= 6);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`img-tb-btn img-tb-num${isActive ? " is-active" : ""}`}
+                  title={`Size: ${preset.pct}%`}
+                  onClick={() => applySizePreset(preset.pct)}
+                  data-testid={preset.pct === 100 ? "image-align-full" : `image-size-${preset.id}`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="img-tb-sep" />
+
+          <button
+            type="button"
+            className={`img-tb-btn${align === "left" ? " is-active" : ""}`}
+            title="Align Left"
+            aria-label="Align Left"
+            onClick={() => updateAttributes({ align: "left" })}
+            data-testid="image-align-left"
+          >
+            <AlignLeft size={13} />
+          </button>
+          <button
+            type="button"
+            className={`img-tb-btn${align === "center" ? " is-active" : ""}`}
+            title="Align Center"
+            aria-label="Align Center"
+            onClick={() => updateAttributes({ align: "center" })}
+            data-testid="image-align-center"
+          >
+            <AlignCenter size={13} />
+          </button>
+          <button
+            type="button"
+            className={`img-tb-btn${align === "right" ? " is-active" : ""}`}
+            title="Align Right"
+            aria-label="Align Right"
+            onClick={() => updateAttributes({ align: "right" })}
+            data-testid="image-align-right"
+          >
+            <AlignRight size={13} />
+          </button>
+          <button
+            type="button"
+            className={`img-tb-btn${align === "float-left" ? " is-active" : ""}`}
+            title="Wrap text on right"
+            aria-label="Float Left"
+            onClick={() =>
+              updateAttributes({
+                align: "float-left",
+                width: width ?? Math.round(getContainerWidth() * 0.42),
+              })
+            }
+            data-testid="image-align-float-left"
+          >
+            <PanelLeft size={13} />
+          </button>
+          <button
+            type="button"
+            className={`img-tb-btn${align === "float-right" ? " is-active" : ""}`}
+            title="Wrap text on left"
+            aria-label="Float Right"
+            onClick={() =>
+              updateAttributes({
+                align: "float-right",
+                width: width ?? Math.round(getContainerWidth() * 0.42),
+              })
+            }
+            data-testid="image-align-float-right"
+          >
+            <PanelRight size={13} />
+          </button>
+
+          <span className="img-tb-sep" />
+
+          <button
+            type="button"
+            className={`img-tb-btn${frame !== "clean" ? " is-active" : ""}`}
+            title={`Style: ${FRAME_LABELS[frame]} (click to cycle)`}
+            aria-label={`Style: ${FRAME_LABELS[frame]}`}
+            onClick={() => updateAttributes({ frame: nextImageFrame(frame) })}
+          >
+            <Frame size={13} />
+          </button>
+
+          <button
+            type="button"
+            className="img-tb-btn img-tb-accent"
+            title="Add more photos beside this one (creates a gallery)"
+            aria-label="Add photos beside this image"
+            onClick={() => void handlePairMore()}
+            data-testid="image-pair-btn"
+          >
+            <ImagePlus size={13} />
+          </button>
+
+          <button
+            type="button"
+            className={`img-tb-btn${showCaption ? " is-active" : ""}`}
+            title="Caption"
+            aria-label="Toggle Caption"
+            onClick={() => {
+              const next = !showCaption;
+              updateAttributes({
+                showCaption: next,
+                caption: next ? caption : "",
+              });
+              setEditingCaption(next);
+            }}
+            data-testid="image-caption-toggle"
+          >
+            <MessageSquareText size={13} />
+          </button>
+
+          <button
+            type="button"
+            className="img-tb-btn"
+            title="Draw on photo"
+            aria-label="Draw on this picture"
+            onClick={() => setAnnotating(true)}
+            data-testid="image-annotate-btn"
+          >
+            <PenLine size={13} />
+          </button>
+
+          <button
+            type="button"
+            className="img-tb-btn"
+            title="View full size"
+            aria-label="View full size"
+            onClick={() => openImageLightbox(src)}
+          >
+            <Expand size={13} />
+          </button>
+
+          <button
+            type="button"
+            className="img-tb-btn is-danger"
+            title="Delete Image"
+            aria-label="Delete Image"
+            onClick={async () => {
+              if (await confirmRemoval("Delete image?")) deleteNode();
+            }}
+            data-testid="image-delete-btn"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+
+        <div
+          className="folio-image-frame"
+          onClick={selectThisNode}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            openImageLightbox(src);
+          }}
+        >
           <img
             ref={imgRef}
             src={mediaSrc(src)}
@@ -386,47 +475,32 @@ function ResizableImageView({
             className="folio-image-el"
           />
 
-          {selected ? (
-            <>
-              <span
-                className="img-handle img-handle-nw"
-                onMouseDown={(e) => startResize(e, "nw")}
-                title="Resize (hold Shift for freeform)"
-              />
-              <span
-                className="img-handle img-handle-ne"
-                onMouseDown={(e) => startResize(e, "ne")}
-                title="Resize (hold Shift for freeform)"
-              />
-              <span
-                className="img-handle img-handle-sw"
-                onMouseDown={(e) => startResize(e, "sw")}
-                title="Resize (hold Shift for freeform)"
-              />
-              <span
-                className="img-handle img-handle-se"
-                onMouseDown={(e) => startResize(e, "se")}
-                title="Resize (hold Shift for freeform)"
-                data-testid="image-resize-se"
-              />
-              <span
-                className="img-handle img-handle-e"
-                onMouseDown={(e) => startResize(e, "e")}
-                title="Resize width"
-                data-testid="image-resize-e"
-              />
-              <span
-                className="img-handle img-handle-s"
-                onMouseDown={(e) => startResize(e, "s")}
-                title="Resize height"
-                data-testid="image-resize-s"
-              />
-            </>
+          {/* Sleek Notion/Craft-style side resize rails */}
+          <span
+            className="img-rail img-rail-l"
+            onMouseDown={(e) => startEdgeResize(e, "left")}
+            title="Drag to resize (hold Shift for free width)"
+            data-testid="image-resize-w"
+          />
+          <span
+            className="img-rail img-rail-r"
+            onMouseDown={(e) => startEdgeResize(e, "right")}
+            title="Drag to resize (hold Shift for free width)"
+            data-testid="image-resize-e"
+          />
+
+          {liveResize ? (
+            <div
+              className={`img-size-pill${liveResize.snapped ? " is-snapped" : ""}`}
+              contentEditable={false}
+            >
+              {liveResize.pct}% · {liveResize.w}px
+            </div>
           ) : null}
 
-          {liveSize ? (
-            <div className="img-size-pill" contentEditable={false}>
-              {liveSize.w} × {liveSize.h}
+          {fileDropOver ? (
+            <div className="folio-gallery-drop-badge" contentEditable={false}>
+              Drop to pair side-by-side
             </div>
           ) : null}
         </div>
@@ -444,13 +518,26 @@ function ResizableImageView({
               value={caption}
               autoFocus={editingCaption}
               onChange={(e) => updateAttributes({ caption: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === "Escape") {
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
               data-testid="image-caption-input"
             />
           </figcaption>
         ) : null}
       </figure>
+
       {annotating ? (
-        <AnnotateModal src={src} onClose={() => setAnnotating(false)} onSave={(url) => { updateAttributes({ src: url }); setAnnotating(false); }} />
+        <AnnotateModal
+          src={src}
+          onClose={() => setAnnotating(false)}
+          onSave={(url) => {
+            updateAttributes({ src: url });
+            setAnnotating(false);
+          }}
+        />
       ) : null}
     </NodeViewWrapper>
   );
@@ -497,6 +584,14 @@ export const ResizableImage = Node.create({
         default: "center",
         parseHTML: (el) => el.getAttribute("data-align") || "center",
         renderHTML: (attrs) => ({ "data-align": attrs.align || "center" }),
+      },
+      frame: {
+        default: "clean",
+        parseHTML: (el) => el.getAttribute("data-frame") || "clean",
+        renderHTML: (attrs) =>
+          attrs.frame && attrs.frame !== "clean"
+            ? { "data-frame": String(attrs.frame) }
+            : {},
       },
       offsetX: {
         default: 0,
@@ -552,7 +647,7 @@ export const ResizableImage = Node.create({
         if (t?.closest("[data-drag-handle]")) return false;
         if (
           t?.closest(
-            "button, input, .folio-image-toolbar, .img-handle, .folio-image-caption"
+            "button, input, .folio-media-bar, .img-rail, .folio-image-caption"
           )
         ) {
           return true;

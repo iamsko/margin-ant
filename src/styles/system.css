@@ -1,0 +1,276 @@
+/* One control system for every room.
+
+   The rooms grew their own buttons, menus and switches: eleven icon-button sizes, nine corner radii,
+   green filled buttons in one room and ink in the next. This file is loaded last and puts them all on
+   one set of rules. Every theme follows it; only the colours come from the theme.
+
+   Rules start with html[data-theme] so they also win over rooms that load later (whiteboard, reader,
+   mods), whose own stylesheets arrive after this one. */
+
+:root {
+  --ctl-h: 32px;            /* standard control */
+  --ctl-h-sm: 28px;         /* compact: icon buttons, toolbars, small actions */
+  --ctl-r: 6px;             /* every button, input and segment */
+  --panel-r: 10px;          /* menus, popovers, cards, banners */
+  --dialog-r: 12px;         /* dialogs */
+  --ctl-fill: var(--ink-primary);
+  --ctl-on-fill: var(--bg-surface);
+  --ctl-line: color-mix(in srgb, var(--ink-primary) 20%, transparent);
+  --ctl-hover: color-mix(in srgb, var(--ink-primary) 7%, transparent);
+  --ctl-press: color-mix(in srgb, var(--ink-primary) 11%, transparent);
+  --ctl-lift: 0 1px 0 color-mix(in srgb, var(--ink-primary) 7%, transparent);
+  --ctl-fill-lift: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.08);
+  --ctl-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ctl-focus: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+/* ---------- Focus and disabled: one look everywhere ---------- */
+html[data-theme] :is(button, a, [role="button"], [role="tab"], [role="switch"], summary, select):focus-visible {
+  outline: 2px solid var(--ctl-focus);
+  outline-offset: 2px;
+}
+html[data-theme] button:disabled,
+html[data-theme] button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Filled: the one main action in a place. Always ink, never a second colour. ---------- */
+html[data-theme] :is(.btn-primary, .btn-danger, .library-create, .library-empty-cta,
+  .fs-update-btn-primary, .sko-update-primary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--ctl-h);
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--ctl-r);
+  background: var(--ctl-fill);
+  color: var(--ctl-on-fill);
+  font: 600 13px/1 var(--font-sans);
+  letter-spacing: 0;
+  box-shadow: var(--ctl-fill-lift);
+  filter: none;
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 120ms var(--ctl-ease);
+}
+html[data-theme] :is(.btn-primary, .library-create, .library-empty-cta, .fs-update-btn-primary, .sko-update-primary):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ctl-fill) 86%, var(--bg-surface));
+  filter: none;
+}
+html[data-theme] .btn-danger { background: var(--danger); color: var(--on-accent); }
+html[data-theme] .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+
+/* ---------- Outlined: every other labelled button ---------- */
+html[data-theme] :is(.btn-secondary, .fs-update-btn-secondary, .trash-empty-btn, .cal-today-btn,
+  .cal-pick-btn, .space-archive-toggle, .library-quiet) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--ctl-h);
+  height: auto;
+  padding: 0 14px;
+  border: 1px solid var(--ctl-line);
+  border-radius: var(--ctl-r);
+  background: var(--bg-raised);
+  color: var(--ink-primary);
+  font: 500 13px/1 var(--font-sans);
+  box-shadow: var(--ctl-lift);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms var(--ctl-ease);
+}
+html[data-theme] :is(.btn-secondary, .fs-update-btn-secondary, .trash-empty-btn, .cal-today-btn,
+  .cal-pick-btn, .space-archive-toggle, .library-quiet):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink-primary) 5%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--ink-primary) 30%, transparent);
+}
+/* The rail's empty-state button and dialog side actions stay quiet: no box, same shape. */
+html[data-theme] .workspace-rail .btn-secondary { border-color: transparent; background: transparent; box-shadow: none; }
+
+/* Small outlined buttons: tables, link previews, image tools. Same family, compact height. */
+html[data-theme] :is(.ghost-btn, .table-ctrl-btn, .img-tb-btn, .trash-delete-btn) {
+  min-height: var(--ctl-h-sm);
+  border-radius: var(--ctl-r);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms var(--ctl-ease);
+}
+html[data-theme] :is(.table-ctrl-btn, .img-tb-btn) {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 9px;
+  border: 1px solid var(--ctl-line);
+  background: var(--bg-raised);
+  font-size: 12px;
+}
+html[data-theme] :is(.ghost-btn, .table-ctrl-btn, .img-tb-btn):hover:not(:disabled) { background: var(--ctl-hover); }
+
+/* Buttons that sit on a picture keep their dark glass, with the shared shape. */
+html[data-theme] :is(.folio-tile-btn, .folio-lightbox-btn) { border-radius: var(--ctl-r); }
+
+/* ---------- Icon buttons: one size, one corner, one hover ---------- */
+html[data-theme] :is(.dialog-close-btn, .find-bar-btn, .sko-update-close, .sidekick-close,
+  .narration-icon-btn, .rail-collapse, .ask-quiet, .wb-back) {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+  min-width: var(--ctl-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ctl-r);
+  background: transparent;
+  color: var(--ink-secondary);
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms var(--ctl-ease);
+}
+html[data-theme] :is(.toolbar-btn, .sticky-btn, .all-spaces-btn, .sidebar-icon-btn, .rail-trash,
+  .rail-folder-options, .focus-icon, .cal-icon, .wb-tbtn, .link-card-delete-btn,
+  .rt-menu-btn, .index-compose, .narration-preview-btn) {
+  border-radius: var(--ctl-r);
+}
+html[data-theme] .cal-icon { width: var(--ctl-h); height: var(--ctl-h); }
+html[data-theme] :is(.dialog-close-btn, .find-bar-btn, .sko-update-close, .sidekick-close, .narration-icon-btn,
+  .rail-collapse, .ask-quiet, .wb-back, .toolbar-btn, .sticky-btn, .all-spaces-btn, .sidebar-icon-btn, .rail-trash,
+  .rail-folder-options, .focus-icon, .cal-icon, .rt-menu-btn, .index-compose):hover:not(:disabled) {
+  background: var(--ctl-hover);
+  color: var(--ink-primary);
+}
+
+/* Press: every button answers the click the same way. */
+html[data-theme] :is(.btn-primary, .btn-secondary, .btn-danger, .library-create, .library-empty-cta,
+  .fs-update-btn-primary, .fs-update-btn-secondary, .sko-update-primary, .trash-empty-btn, .cal-today-btn,
+  .cal-pick-btn, .space-archive-toggle, .library-quiet, .ghost-btn, .table-ctrl-btn, .img-tb-btn,
+  .dialog-close-btn, .find-bar-btn, .sko-update-close, .sidekick-close, .narration-icon-btn, .rail-collapse,
+  .ask-quiet, .toolbar-btn, .sticky-btn, .all-spaces-btn, .cal-icon, .move-option-btn):active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] :is(button, [role="button"]):active { transform: none !important; }
+}
+
+/* ---------- Segmented choices: a sunken track, the chosen one lifted out of it ---------- */
+html[data-theme] :is(.search-scope-toggle, .editor-mode-toggle, .link-preview-mode-toggle,
+  .fs-seg, .cal-seg, .folder-seg, .wb-seg, .sticky-seg, .sidekick-tabs) {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--ctl-r) + 2px);
+  background: var(--bg-sunken);
+  box-shadow: none;
+}
+html[data-theme] :is(.search-scope-toggle, .editor-mode-toggle, .link-preview-mode-toggle,
+  .fs-seg, .cal-seg, .folder-seg, .wb-seg, .sticky-seg, .sidekick-tabs) > button {
+  border: 0;
+  border-radius: var(--ctl-r);
+  background: transparent;
+  color: var(--ink-secondary);
+  opacity: 1;
+  font-weight: 500;
+  box-shadow: none;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+html[data-theme] :is(.search-scope-toggle, .editor-mode-toggle, .link-preview-mode-toggle,
+  .fs-seg, .cal-seg, .folder-seg, .wb-seg, .sticky-seg, .sidekick-tabs) > button:hover {
+  background: transparent;
+  color: var(--ink-primary);
+}
+html[data-theme] :is(.search-scope-toggle, .editor-mode-toggle, .link-preview-mode-toggle,
+  .fs-seg, .cal-seg, .folder-seg, .wb-seg, .sticky-seg, .sidekick-tabs) > button:is(.is-active, .is-on, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
+  background: var(--bg-raised);
+  color: var(--ink-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border-hairline), 0 1px 2px color-mix(in srgb, var(--ink-primary) 14%, transparent);
+}
+
+/* Loose choice rows (space templates) use the same chosen look without a track. */
+html[data-theme] .space-template button { border-radius: var(--ctl-r); }
+html[data-theme] .space-template button[aria-checked="true"] {
+  background: var(--bg-raised);
+  color: var(--ink-primary);
+  box-shadow: 0 0 0 1px var(--border-hairline), 0 1px 2px color-mix(in srgb, var(--ink-primary) 14%, transparent);
+}
+
+/* ---------- Switches: one size, ink when on ---------- */
+html[data-theme] .focus-switch { width: 32px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--ink-primary) 22%, transparent); }
+html[data-theme] .focus-switch::after { width: 14px; height: 14px; background: var(--bg-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.22); }
+html[data-theme] .focus-switch:checked { background: var(--ctl-fill); }
+html[data-theme] .focus-switch:checked::after { transform: translateX(14px); }
+html[data-theme] .fs-mod-toggle span { border-radius: 999px; border-color: transparent; background: color-mix(in srgb, var(--ink-primary) 22%, transparent); }
+html[data-theme] .fs-mod-toggle span::after { top: 2px; left: 2px; width: 12px; height: 12px; background: var(--bg-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.22); }
+html[data-theme] .fs-mod-toggle[aria-checked="true"] span { background: var(--ctl-fill); border-color: transparent; }
+html[data-theme] .ask-switch i { width: 28px; height: 16px; border-radius: 999px; }
+html[data-theme] .ask-switch i::after { width: 12px; height: 12px; }
+html[data-theme] .ask-switch[aria-checked="true"] i { background: var(--ctl-fill); }
+html[data-theme] .ask-switch[aria-checked="true"] i::after { transform: translateX(12px); }
+
+/* ---------- Text fields ---------- */
+html[data-theme] :is(.form-input, .search-input, .app-select-trigger, .library-filter input, .nt-custom input, .wb-linklabel) {
+  min-height: var(--ctl-h);
+  border: 1px solid var(--ctl-line);
+  border-radius: var(--ctl-r);
+  background: var(--bg-raised);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+html[data-theme] :is(.form-input, .search-input, .library-filter input, .nt-custom input, .wb-linklabel):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+html[data-theme] :is(.form-input, .search-input, .library-filter input)::placeholder { color: var(--ink-faint); }
+
+/* ---------- Dialogs: one shell, serif title like every other room's heading ---------- */
+html[data-theme] dialog.folio-dialog {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--dialog-r);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-dialog);
+}
+html[data-theme] .folio-dialog .dialog-title {
+  font: 500 19px/1.25 var(--font-serif);
+  letter-spacing: -0.005em;
+  color: var(--ink-primary);
+}
+html[data-theme] .folio-dialog .dialog-footer {
+  background: var(--bg-list);
+  border-top: 1px solid var(--border-subtle);
+}
+html[data-theme] .move-option-btn {
+  min-height: var(--ctl-h);
+  border-radius: var(--ctl-r);
+  border-color: var(--border-subtle);
+  font-size: 13px;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms var(--ctl-ease);
+}
+html[data-theme] .move-option-btn:hover { background: var(--ctl-hover); border-color: var(--border-hairline); }
+
+/* ---------- Menus and popovers: same panel, same rows ---------- */
+html[data-theme] :is(.popup-menu, .nt-menu, .space-menu-popover, .pane-create-menu,
+  .folio-floating-menu, .highlight-popover, .edition-popover, .app-select-list) {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--panel-r);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-popover);
+}
+html[data-theme] :is(.popup-menu, .nt-menu, .pane-create-menu, .space-menu-popover) :is(button, [role="menuitem"], .space-menu-item) {
+  border-radius: var(--ctl-r);
+}
+html[data-theme] :is(.popup-menu, .nt-menu, .pane-create-menu, .space-menu-popover) :is(button, [role="menuitem"], .space-menu-item):hover:not(:disabled) {
+  background: var(--ctl-hover);
+}
+html[data-theme] .command-palette-dialog { border-radius: var(--dialog-r); }
+
+/* ---------- Cards and previews: one corner, one edge, one lift ---------- */
+html[data-theme] :is(.link-card-surface, .now-card, .agent-card, .run-card, .rt-empty-card, .editor-drop-card,
+  .theme-card, .sko-update-banner) {
+  border-radius: var(--panel-r);
+}
+html[data-theme] :is(.link-card-surface, .agent-card, .run-card) {
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+}
+
+/* ---------- One type family for the chrome ---------- */
+html[data-theme] :is(.wb, .wb-surface) { font-family: var(--font-sans); }
+html[data-theme] .sticky-rail { font-family: var(--font-sans); }

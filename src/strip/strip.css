@@ -1,83 +1,537 @@
-/* The strip at the top of a space. Every colour is a theme token, so it follows all five themes. */
+/* Top of mind — a row of real paper sticky notes across the top of a space, then a small pad to peel
+   the next one from. A sticky note is flat, square paper: glued along the top, so the top lies flat and
+   the bottom lifts a little off the surface, catching light and casting a soft shadow underneath.
+   Paper tones are the only colours not taken from the theme; everything around the paper is. */
 
-/* The notes screen gets a top row for the strip; the side rail runs the full height. */
 .app-shell.has-strip { grid-template-rows: auto minmax(0, 1fr); }
 .app-shell.has-strip > * { grid-row: 2; }
 .app-shell.has-strip > .workspace-rail,
 .app-shell.has-strip > .workspace-rail + .pane-resizer { grid-row: 1 / -1; }
 .app-shell.has-strip > .space-strip { grid-row: 1; grid-column: var(--ss-from, 1) / -1; }
 
-.space-strip { min-width: 0; padding: 4px 16px 12px; background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); font-family: var(--font-sans); color: var(--ink-primary); }
-html.has-window-chrome .ss-head { padding-right: 144px; }
-.space-strip button, .space-strip textarea, .space-strip input { font: inherit; color: inherit; }
-.space-strip :is(button, label):focus-visible, .space-strip :has(> input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.space-strip {
+  --ss-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Paper keeps its colour in dark themes, only dimmer and a touch greyer so it does not glare. */
+  --ss-dim: 0%;
+  --ss-dim-to: #34332f;
+  --ss-ink: #2a2620;
+  --ss-shadow-near: rgba(40, 30, 12, 0.10);
+  --ss-shadow: rgba(40, 30, 12, 0.22);
+  --ss-shadow-lift: rgba(40, 30, 12, 0.24);
 
-.ss-head { display: flex; align-items: center; gap: 12px; min-height: 28px; min-width: 0; }
-.ss-fold { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 4px 8px 4px 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font-size: 12px; letter-spacing: 0.02em; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+  min-width: 0;
+  padding: 3px 20px 0;
+  background: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-sans);
+  color: var(--ink-primary);
+}
+
+html[data-scheme="dark"] .space-strip {
+  --ss-dim: 24%;
+  --ss-shadow-near: rgba(0, 0, 0, 0.30);
+  --ss-shadow: rgba(0, 0, 0, 0.50);
+  --ss-shadow-lift: rgba(0, 0, 0, 0.55);
+}
+
+.space-strip[data-folded] { padding-top: 0; padding-bottom: 4px; }
+
+html.has-window-chrome .ss-head { padding-right: 190px; }
+
+.space-strip button,
+.space-strip textarea,
+.space-strip input {
+  font: inherit;
+  color: inherit;
+}
+
+/* ---------- Paper tones ---------- */
+
+.space-strip .tone-yellow { --paper-base: #fbe98f; }
+.space-strip .tone-green  { --paper-base: #cfe6b4; }
+.space-strip .tone-blue   { --paper-base: #c3ddf1; }
+.space-strip .tone-grey   { --paper-base: #ece7dc; }
+.space-strip .tone-pink   { --paper-base: #f7c9d5; }
+
+.space-strip :is(.ss-paper, .ss-dot, .ss-tab, .ss-pad-sheet) {
+  --paper: color-mix(in oklab, var(--paper-base, #f6e59c), var(--ss-dim-to) var(--ss-dim));
+  --paper-band: var(--paper);
+  --paper-lit: color-mix(in oklab, var(--paper), #fff 22%);
+  --paper-edge: color-mix(in oklab, var(--paper), #3a2c10 9%);
+  --ink-soft: color-mix(in oklab, var(--ss-ink) 66%, var(--paper));
+}
+
+/* ---------- Header ---------- */
+
+.ss-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 22px;
+  min-width: 0;
+}
+
+.space-strip[data-folded] .ss-head { min-height: 28px; align-items: stretch; }
+
+.ss-fold {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  flex: none;
+  padding: 2px 6px 2px 2px;
+  margin-left: -2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
 .ss-fold:hover { color: var(--ink-primary); background: var(--bg-hover); }
-.ss-fold svg { transition: transform 180ms var(--ease-out); }
+.ss-fold:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 2px; }
+
+.ss-fold svg {
+  color: var(--ink-muted);
+  transition: transform 180ms var(--ss-ease);
+}
+
 .space-strip[data-folded] .ss-fold svg { transform: rotate(-90deg); }
 
-.ss-chips { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow: hidden; cursor: pointer; }
-.ss-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 220px; padding: 3px 10px; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ss-chip.is-quiet { border-style: dashed; color: var(--ink-muted); background: transparent; }
-.ss-ring { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
-.ss-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.ss-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
 
-.ss-body { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 2.2fr); gap: 12px; align-items: start; margin-top: 4px; animation: ss-in 200ms var(--ease-out); }
-@keyframes ss-in { from { opacity: 0; transform: translateY(-4px); } }
-@media (prefers-reduced-motion: reduce) { .ss-body { animation: none; } .ss-fold svg { transition: none; } }
-@media (max-width: 760px) { .ss-body { grid-template-columns: minmax(0, 1fr); } }
+/* Folded: the notes peek down from the top edge like tabs. */
+.ss-tabs {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px 4px;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  cursor: pointer;
+}
 
-.ss-todos { padding: 10px 12px 8px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 10px; box-shadow: var(--shadow-card); }
-.ss-label { margin: 0 0 4px; color: var(--ink-muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
-.ss-list { margin: 0; padding: 0; list-style: none; }
-.ss-todo { display: flex; align-items: flex-start; gap: 9px; padding: 3px 0; font-size: 13px; line-height: 1.45; }
-.ss-todo[data-done] .ss-text { color: var(--ink-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+.ss-tabs:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: -1px; border-radius: var(--radius-sm); }
 
-.ss-check { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 20px; cursor: pointer; }
-.ss-check input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.ss-box { position: relative; width: 15px; height: 15px; border: 1.5px solid var(--border-strong); border-radius: 4px; transition: background-color 140ms ease, border-color 140ms ease; }
-.ss-box::after { content: ""; position: absolute; inset: 1px; background: var(--bg-surface); -webkit-mask: var(--icon-check) center / contain no-repeat; mask: var(--icon-check) center / contain no-repeat; opacity: 0; transform: scale(0.7); transition: opacity 140ms ease, transform 160ms var(--ease-out); }
-.ss-check:hover .ss-box { border-color: var(--ink-secondary); }
-.ss-check input:checked + .ss-box { background: var(--ink-primary); border-color: var(--ink-primary); }
-.ss-check input:checked + .ss-box::after { opacity: 1; transform: none; }
+.ss-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 150px;
+  height: 21px;
+  padding: 3px 9px 0;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(to bottom, var(--paper-band), var(--paper) 9px);
+  color: var(--ss-ink);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 3px -1px var(--ss-shadow), 0 0 0 0.5px var(--ss-shadow-near);
+  transform: translateY(-3px) rotate(var(--tilt, 0deg));
+  transform-origin: 50% 0;
+  transition: transform 200ms var(--ss-ease);
+}
 
-.ss-text { display: block; flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; text-align: left; line-height: inherit; cursor: text; overflow-wrap: anywhere; }
-.ss-field { display: block; flex: 1; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 3px; outline: 0; resize: none; background: transparent; line-height: inherit; overflow: hidden; }
-.ss-field::placeholder { color: var(--ink-muted); }
-.ss-todo .ss-field { box-shadow: 0 1px 0 var(--border-strong); }
+.ss-tab > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 
-.ss-x { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--ink-muted); cursor: pointer; opacity: 0; transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease; }
-.ss-x:hover { background: var(--bg-hover); color: var(--ink-primary); }
-.ss-todo:hover .ss-x, .ss-todo:focus-within .ss-x, .ss-sticky:hover .ss-x, .ss-sticky:focus-within .ss-x { opacity: 1; }
+.ss-tabs:hover .ss-tab { transform: translateY(0) rotate(0deg); }
+.ss-tabs:active .ss-tab { transform: translateY(-1px) scale(0.98); }
 
-.ss-add { display: block; width: 100%; margin: 4px 0 0; padding: 5px 0; border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; outline: 0; background: transparent; font-size: 13px; }
-.ss-add::placeholder { color: var(--ink-faint); }
-.ss-add:focus { border-top-color: var(--border-strong); }
-.ss-note-line { margin: 6px 0 0; color: var(--ink-muted); font-size: 12px; }
-.ss-clear { margin: 6px 0 0; padding: 2px 0; border: 0; background: transparent; color: var(--ink-muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.ss-clear:hover { color: var(--ink-primary); }
+.ss-tab-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
 
-.ss-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 156px; margin: 0; padding: 0 2px 2px 0; list-style: none; overflow-y: auto; scrollbar-width: thin; }
-.space-strip .tone-yellow { --tone: var(--warning); }
-.space-strip .tone-green { --tone: var(--success); }
-.space-strip .tone-blue { --tone: var(--info); }
-.space-strip .tone-grey { --tone: var(--ink-muted); }
-.ss-sticky { position: relative; display: flex; min-height: 66px; padding: 9px 12px; border-radius: 8px; font-size: 13px; line-height: 1.4; background: color-mix(in srgb, var(--tone, var(--ink-muted)) 17%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--tone, var(--ink-muted)) 34%, transparent); cursor: grab; touch-action: none; user-select: none; transition: box-shadow 140ms ease, opacity 140ms ease; }
-.ss-sticky:hover { box-shadow: var(--shadow-card); }
-.ss-sticky.is-dragging { opacity: 0.45; }
-.ss-sticky.is-over { box-shadow: 0 0 0 2px var(--focus-ring); }
-.ss-sticky .ss-text, .ss-sticky .ss-field { cursor: inherit; align-self: flex-start; padding-right: 38px; }
-.ss-sticky .ss-field { cursor: text; }
-.ss-draft { --tone: var(--ink-muted); background: var(--bg-surface); border-style: dashed; cursor: text; }
-.ss-tools { position: absolute; top: 5px; right: 5px; display: flex; align-items: center; gap: 2px; }
-.ss-sticky .ss-x { width: 18px; height: 18px; }
-.ss-tone { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; background: transparent; cursor: pointer; opacity: 0; transition: opacity 120ms ease; }
-.ss-sticky:hover .ss-tone, .ss-sticky:focus-within .ss-tone { opacity: 1; }
-.ss-tone i { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink-primary) 25%, transparent); }
+.ss-tabs-empty {
+  align-self: center;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
 
-.ss-sticky-slot { display: flex; }
-.ss-new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 66px; padding: 0; border: 1px dashed var(--border-hairline); border-radius: 8px; background: transparent; color: var(--ink-muted); font-size: 12.5px; cursor: pointer; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
-.ss-new:hover { background: var(--bg-hover); color: var(--ink-primary); border-color: var(--border-strong); }
-.ss-new:active, .ss-fold:active { transform: scale(0.98); }
+/* ---------- The row ---------- */
+
+.ss-body {
+  min-width: 0;
+  animation: ss-in 180ms var(--ss-ease);
+}
+
+@keyframes ss-in {
+  from { opacity: 0; transform: translateY(-3px); }
+}
+
+.ss-rail {
+  --fl: 0px;
+  --fr: 0px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  /* Room inside the scroller for tilted corners, the hover lift and the shadow underneath. */
+  padding: 6px 10px 12px;
+  margin: 0 -10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+}
+
+.ss-rail::-webkit-scrollbar { display: none; }
+.ss-rail[data-fade-l] { --fl: 28px; }
+.ss-rail[data-fade-r] { --fr: 28px; }
+
+.ss-row {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- A sheet of paper ---------- */
+
+/* Outer box: where the note sits in the row (drag offset, FLIP). Inner .ss-sheet: how it lifts and leans. */
+.ss-note,
+.ss-pad-slot {
+  position: relative;
+  flex: none;
+  height: 116px;
+}
+
+.ss-note {
+  width: 116px;
+  transform: translate(var(--dx, 0px), var(--dy, 0px));
+  transition: transform 220ms var(--ss-ease);
+  touch-action: none;
+  cursor: grab;
+}
+
+.ss-row[data-dragging] .ss-note.is-dragging {
+  z-index: 3;
+  transition: none;
+  cursor: grabbing;
+}
+
+.ss-sheet {
+  position: relative;
+  height: 100%;
+  isolation: isolate;
+  transform: translateY(var(--lift, 0px)) rotate(var(--rot, var(--tilt, 0deg))) scale(var(--s, 1));
+  transform-origin: 50% 35%;
+  transition: transform 200ms var(--ss-ease), opacity 160ms var(--ss-ease);
+}
+
+/* The shadow under the bottom edge, deeper at the curled right corner. */
+.ss-sheet::before,
+.ss-sheet::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* The bottom edge lifts off the surface: a soft shadow under it, wider than the contact at the top. */
+.ss-sheet::before {
+  left: 5%;
+  right: 5%;
+  bottom: 2px;
+  height: 40px;
+  border-radius: 50%;
+  box-shadow: 0 9px 12px -6px var(--ss-shadow);
+}
+
+/* The longer shadow of a lifted note; only its opacity moves. */
+.ss-sheet::after {
+  inset: 14px 5px 2px;
+  border-radius: 6px;
+  box-shadow: 0 12px 16px -6px var(--ss-shadow-lift);
+  opacity: 0;
+  transition: opacity 200ms var(--ss-ease);
+}
+
+.ss-paper {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 1px;
+  /* Flat where it is glued; the lifted lower half catches a little more light. */
+  background: linear-gradient(to bottom, var(--paper) 0 52%, var(--paper-lit) 100%);
+  color: var(--ss-ink);
+  box-shadow:
+    0 0 0 0.5px var(--paper-edge),
+    0 1px 1px var(--ss-shadow-near);
+}
+
+/* The faint line where the glue strip ends. */
+.ss-paper::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 22px;
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--paper), #3a2c10 3%), transparent);
+  pointer-events: none;
+}
+
+/* A little light on the lifted bottom edge. */
+.ss-paper::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+
+/* Hover and focus: the note lifts and straightens a little. */
+.ss-note:is(:hover, :focus-within) > .ss-sheet {
+  --lift: -3px;
+  --rot: calc(var(--tilt, 0deg) * 0.25);
+}
+
+.ss-note:is(:hover, :focus-within) > .ss-sheet::after { opacity: 0.7; }
+
+.ss-note:active > .ss-sheet { --s: 0.98; }
+
+.ss-note.is-dragging > .ss-sheet {
+  --lift: -6px;
+  --rot: calc(var(--tilt, 0deg) * 1.5 + 1.5deg);
+  --s: 1.02;
+}
+
+.ss-note.is-dragging > .ss-sheet::after { opacity: 1; }
+
+/* Removed: it crumples away. */
+.ss-note.is-leaving { pointer-events: none; }
+.ss-note.is-leaving > .ss-sheet {
+  transform: rotate(calc(var(--tilt, 0deg) * 3 - 3deg)) scale(0.9);
+  opacity: 0;
+  transition-duration: 160ms;
+}
+
+/* Peeled off the pad: lifts, turns a little and lands. */
+.ss-draft > .ss-sheet { animation: ss-peel 240ms var(--ss-ease) both; }
+.ss-draft { cursor: text; transition: transform 220ms var(--ss-ease); }
+
+@keyframes ss-peel {
+  from { transform: translate(14px, -10px) rotate(-6deg) scale(1.03); opacity: 0.4; }
+}
+
+/* ---------- Words on a note ---------- */
+
+.space-strip .ss-text {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: inherit;
+}
+
+.ss-note .ss-text,
+.ss-note .ss-field {
+  position: absolute;
+  inset: 12px 22px 12px 12px;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.45;
+  letter-spacing: -0.006em;
+}
+
+.ss-note .ss-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.space-strip .ss-field {
+  display: block;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--ss-ink);
+  caret-color: var(--ss-ink);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.ss-field::placeholder { color: var(--ink-soft); opacity: 1; }
+
+.ss-field::selection { background: color-mix(in oklab, var(--ss-ink) 18%, transparent); }
+
+.ss-note:has(.ss-text:focus-visible) .ss-paper {
+  outline: 1.5px solid color-mix(in oklab, var(--ss-ink) 50%, transparent);
+  outline-offset: 2px;
+}
+
+.ss-text:focus-visible { outline: 0; }
+
+/* Remove, in the adhesive band. */
+.ss-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+.ss-note .ss-x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; }
+.ss-x:hover { background: color-mix(in oklab, var(--ss-ink) 9%, transparent); color: var(--ss-ink); }
+.ss-x:active { transform: scale(0.94); }
+.ss-x:focus-visible { opacity: 1; outline: 1.5px solid color-mix(in oklab, var(--ss-ink) 50%, transparent); outline-offset: 0; }
+
+.ss-note:is(:hover, :focus-within) .ss-x { opacity: 1; }
+
+/* Colour dots along the bottom edge. */
+.ss-dots {
+  position: absolute;
+  left: 11px;
+  bottom: 6px;
+  display: flex;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.ss-note:is(:hover, :focus-within) .ss-dots { opacity: 1; }
+
+.ss-dot {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ss-dot::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px rgba(40, 30, 12, 0.22);
+  transition: transform 140ms var(--ss-ease);
+}
+
+.ss-dot:hover::before { transform: scale(1.18); }
+.ss-dot[aria-checked="true"]::before { box-shadow: inset 0 0 0 1px rgba(40, 30, 12, 0.22), 0 0 0 1.5px var(--ss-ink); }
+.ss-dot:focus-visible { outline: 0; }
+.ss-dot:focus-visible::before { box-shadow: 0 0 0 1.5px var(--ss-ink), 0 0 0 3px var(--paper); }
+
+/* ---------- The pad to peel from ---------- */
+
+.ss-pad-slot {
+  width: 116px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 220ms var(--ss-ease);
+}
+
+.space-strip .ss-pad {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 140ms var(--ss-ease);
+}
+
+.ss-pad:active:not(:disabled) { transform: scale(0.97); }
+.ss-pad:disabled { cursor: default; opacity: 0.45; }
+.ss-pad:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 4px; border-radius: 3px; }
+
+.ss-pad-sheet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 1px;
+  background: linear-gradient(to bottom, var(--paper) 0 52%, var(--paper-lit) 100%);
+  color: var(--ink-soft);
+  box-shadow: 0 0 0 0.5px var(--paper-edge), 0 1px 1.5px var(--ss-shadow-near);
+  transform-origin: 0 100%;
+  transition: transform 200ms var(--ss-ease);
+}
+
+.ss-pad-sheet:nth-child(1) { transform: translate(3px, 4px) rotate(2.2deg); filter: brightness(0.94); }
+.ss-pad-sheet:nth-child(2) { transform: translate(1.5px, 2px) rotate(1deg); filter: brightness(0.97); }
+.ss-pad-top {
+  transform: rotate(-0.6deg);
+  gap: 6px;
+  grid-auto-flow: column;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: 0 0 0 0.5px var(--paper-edge), 0 2px 3px var(--ss-shadow-near);
+}
+
+/* Hover: the top sheet's corner lifts, ready to peel. */
+.ss-pad:is(:hover, :focus-visible):not(:disabled) .ss-pad-top { transform: translateY(-3px) rotate(-3deg); }
+.ss-pad:is(:hover, :focus-visible):not(:disabled) .ss-pad-sheet:nth-child(2) { transform: translate(1.5px, 2px) rotate(0.4deg); }
+
+.ss-hint {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+/* ---------- Motion stays on ----------
+   The app turns motion off for reduced-motion users, but these few movements are small, quick and move
+   nothing else on screen, and the owner asked for them. Durations are restated so they survive. */
+@media (prefers-reduced-motion: reduce) {
+  .space-strip :is(.ss-note, .ss-pad-slot, .ss-sheet) { transition-duration: 220ms !important; }
+  .space-strip .ss-sheet::after,
+  .space-strip .ss-dot::before { transition-duration: 200ms !important; }
+  .space-strip :is(.ss-pad-sheet, .ss-tab) { transition-duration: 200ms !important; }
+  .space-strip :is(.ss-x, .ss-dots, .ss-pad, .ss-fold svg) { transition-duration: 140ms !important; }
+  .space-strip .ss-note.is-leaving > .ss-sheet { transition-duration: 160ms !important; }
+  .space-strip .ss-draft > .ss-sheet { animation-duration: 240ms !important; }
+  .space-strip .ss-body { animation-duration: 180ms !important; }
+}
+
+/* Words start at the top of the note, as you would write them. (A button centres its content by default.) */
+.ss-note .ss-text { display: flex; align-items: flex-start; }
+.space-strip .ss-pad-top { justify-content: center; align-content: center; }

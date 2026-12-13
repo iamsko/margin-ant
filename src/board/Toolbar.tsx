@@ -1,8 +1,10 @@
 // The dock: one quiet row of tools at the bottom. The tool in hand has a small panel above it for its options.
 // The row can fold down to a single dot, and it steps aside while you draw.
 import type { ReactNode } from "react";
-import { Brush, ChevronDown, Circle, Eraser, Hand, Highlighter, MoreHorizontal, MousePointer2, Pencil, PenTool, Shapes, Square, StickyNote, Triangle, Type, MoveUpRight } from "lucide-react";
-import { PEN_LIST, type Pen, type ShapeKind } from "./model";
+import { Brush, ChevronDown, Eraser, Hand, Highlighter, MoreHorizontal, MousePointer2, Pencil, PenTool, Shapes, StickyNote, Type, MoveUpRight } from "lucide-react";
+import { PEN_LIST, type Dash, type Pen, type ShapeKind } from "./model";
+import { ShapeControls } from "./ShapeControls";
+import type { Paint } from "./style";
 import { LinkControls, type LinkStyle } from "./LinkControls";
 import { Swatches } from "./Swatches";
 
@@ -15,7 +17,8 @@ interface Props {
   tool: Tool; onTool: (t: Tool) => void;
   pen: Pen; onPen: (p: Pen) => void;
   shape: ShapeKind; onShape: (s: ShapeKind) => void;
-  filled: boolean; onFilled: (f: boolean) => void;
+  paint: Paint; onPaint: (p: Paint) => void;
+  dash: Dash; onDash: (d: Dash) => void;
   textKind: TextKind; onTextKind: (k: TextKind) => void;
   color: string; onColor: (c: string) => void;
   size: number; onSize: (n: number) => void;
@@ -65,13 +68,7 @@ export function Toolbar(p: Props) {
                 })}
               </div>
             ) : null}
-            {p.tool === "shape" ? (
-              <div className="wb-seg" role="radiogroup" aria-label="Shape">
-                {([["rect", Square, "Box"], ["ellipse", Circle, "Oval"], ["triangle", Triangle, "Triangle"]] as const).map(([id, Icon, label]) => (
-                  <button key={id} type="button" role="radio" aria-checked={p.shape === id} title={label} aria-label={label} className={p.shape === id ? "is-on" : ""} onClick={() => p.onShape(id)}><Icon size={17} strokeWidth={1.7} /><em>{label}</em></button>
-                ))}
-              </div>
-            ) : null}
+            {p.tool === "shape" ? <ShapeControls kind={p.shape} onKind={p.onShape} paint={p.paint} onPaint={p.onPaint} dash={p.dash} onDash={p.onDash} /> : null}
             {p.tool === "arrow" ? <LinkControls value={p.lk} onChange={p.onLk} /> : null}
             {p.tool === "text" ? (
               <div className="wb-seg" role="radiogroup" aria-label="Kind">
@@ -85,12 +82,6 @@ export function Toolbar(p: Props) {
               <div className="wb-row">
                 <input type="range" min={1} max={40} value={p.size} onChange={e => p.onSize(Number(e.target.value))} aria-label="Thickness" style={{ ["--fill" as string]: `${((p.size - 1) / 39) * 100}%` }} />
                 <span className="wb-dotprev" aria-hidden="true"><i style={{ width: 4 + p.size * 0.5, height: 4 + p.size * 0.5, background: p.color }} /></span>
-              </div>
-            ) : null}
-            {p.tool === "shape" && p.shape !== "arrow" ? (
-              <div className="wb-seg wb-seg-sm" role="radiogroup" aria-label="Fill">
-                <button type="button" role="radio" aria-checked={!p.filled} className={!p.filled ? "is-on" : ""} onClick={() => p.onFilled(false)}>Outline</button>
-                <button type="button" role="radio" aria-checked={p.filled} className={p.filled ? "is-on" : ""} onClick={() => p.onFilled(true)}>Tinted</button>
               </div>
             ) : null}
             {p.tool !== "arrow" ? <Swatches color={p.color} onColor={p.onColor} /> : null}

@@ -1,4 +1,3 @@
-import { NodeSelection } from "@tiptap/pm/state";
 import { captureSelection } from "../sidekick/clip";
 import { confirmRemoval } from "./HoldDelete";
 import {
@@ -6,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -65,14 +65,22 @@ import {
   Quote,
   Minus,
   TextSelect,
+  Lock,
 } from "lucide-react";
 import { PopupMenu, type MenuItem } from "./PopupMenu";
+import { fetchLinkMetadata } from "../lib/api";
+import { createGalleryData } from "../lib/imageGalleryModel";
 import {
-  fetchLinkMetadata,
-  importImageFromBytes,
-  importImageFromPath,
-  pickImageFile,
-} from "../lib/api";
+  collectNoteImagesFromDoc,
+  extractClipboardImageFiles,
+  importNoteImageFiles,
+  insertMediaNodeCleanly,
+  LIGHTBOX_OPEN_EVENT,
+  pickAndImportNoteImages,
+  type ImportedNoteImage,
+  type LightboxImage,
+} from "../lib/noteImageImport";
+import { ImageLightbox } from "./ImageLightbox";
 import {
   computeReadingStats,
   htmlToMarkdown,
@@ -85,11 +93,17 @@ import { CalloutBlock } from "../extensions/CalloutBlock";
 import { CodeBlockStyled } from "../extensions/CodeBlockStyled";
 import { LinkCard } from "../extensions/LinkCard";
 import { ResizableImage } from "../extensions/ResizableImage";
+import { ImageGallery } from "../extensions/ImageGallery";
 import { ReadableHighlight } from "../extensions/ReadableHighlight";
+import { PrivateText } from "../extensions/PrivateText";
+import { SoftInk } from "../extensions/SoftInk";
+import { FindInNote } from "../extensions/FindInNote";
+import { FindBar } from "./FindBar";
+import "../styles/soft-ink.css";
 import { ChecklistItem } from "../extensions/ChecklistItem";
 import { HighlighterIcon } from "./HighlighterIcon";
 import { TitleStyleMenu, useTitleStyle } from "./TitleStyleMenu";
-import { DEFAULT_HIGHLIGHT, HIGHLIGHT_SWATCHES } from "../lib/highlight";
+import { DEFAULT_HIGHLIGHT, HIGHLIGHT_SWATCHES, markerInk } from "../lib/highlight";
 import { isOwnTitle, savedTitle } from "../lib/noteTitle";
 import { createSlashCommandExtension } from "../extensions/SlashCommand";
 import { NoteTokens } from "../extensions/NoteTokens";
@@ -101,7 +115,6 @@ import type {
   UpdateNotePayload,
 } from "../types";
 import { InsertLinkModal, type InsertLinkMode } from "./InsertLinkModal";
-import { fileToBase64 } from "./timeUtils";
 import { useDocumentSaveShortcut } from "./useDocumentSaveShortcut";
 import { useWindowCloseSave } from "../lib/windowCloseSave";
 
@@ -137,6 +150,8 @@ interface NoteEditorProps {
 type SaveStatus = "saved" | "saving" | "dirty" | "error";
 
 const HIGHLIGHT_KEY = "folio.highlight-colour";
+/** Rich view: how long typing must pause before the note is turned into Markdown. */
+const RICH_MD_DELAY = 300;
 
 function parseInitialContent(note: Note): Record<string, unknown> | string {
   if (note.content_json) {
@@ -212,9 +227,17 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     const [toolbarTick, setToolbarTick] = useState(0);
     const [highlightColour, setHighlightColour] = useState(() => localStorage.getItem(HIGHLIGHT_KEY) || DEFAULT_HIGHLIGHT);
     const [titleStyle, setTitleStyle] = useTitleStyle(note?.id, onError);
+    const [isDraggingImage, setIsDraggingImage] = useState(false);
+    const dragDepthRef = useRef(0);
+    const [lightbox, setLightbox] = useState<{ open: boolean; images: LightboxImage[]; index: number }>({
+      open: false,
+      images: [],
+      index: 0,
+    });
 
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const mdTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const getMdTextarea = useCallback(() => mdTextareaRef.current, []);
     const splitHighlightPane = useRef<"markdown" | "rich">("markdown");
     const highlightPopoverRef = useRef<HTMLDivElement | null>(null);
     const exportPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -235,17 +258,27 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     const isDirtyRef = useRef(false);
     const debounceTimerRef = useRef<number | null>(null);
     const mdSyncTimerRef = useRef<number | null>(null);
+    // Rich view: the waiting rich -> Markdown conversion (see onUpdate).
+    const richMdTimerRef = useRef<number | null>(null);
+    const flushRichMarkdownRef = useRef<() => void>(() => {});
+    const toolbarFrameRef = useRef<number | null>(null);
+    const editorModeRef = useRef(editorMode);
+    editorModeRef.current = editorMode;
 
     const onSaveNoteRef = useRef(onSaveNote);
     onSaveNoteRef.current = onSaveNote;
     const onOpenLinkPreviewRef = useRef(onOpenLinkPreview);
     onOpenLinkPreviewRef.current = onOpenLinkPreview;
 
-    // Action refs for SlashCommand extension
+    // Action refs for SlashCommand extension & editor paste handler
     const slashActionsRef = useRef({
       onInsertImage: () => {},
+      onInsertGallery: () => {},
       onInsertLinkCard: () => {},
     });
+    const importImageFilesRef = useRef<
+      (files: FileList | File[], dropCoords?: { left: number; top: number }) => Promise<boolean>
+    >(async () => false);
 
     const extensions = useMemo(
       () => [
@@ -257,6 +290,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
         ReadableHighlight.configure({
           multicolor: true,
         }),
+        PrivateText,
         Typography,
         Placeholder.configure({
           placeholder: "Start writing, or type / for blocks…",
@@ -275,6 +309,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           },
         }),
         ResizableImage,
+        ImageGallery,
         LinkCard.configure({
           onOpenPreview: (url, cardTitle) => {
             onOpenLinkPreviewRef.current(url, cardTitle);
@@ -282,8 +317,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
         }),
         CalloutBlock,
         NoteTokens,
+        SoftInk,
+        FindInNote,
         createSlashCommandExtension({
           onInsertImage: () => slashActionsRef.current.onInsertImage(),
+          onInsertGallery: () => slashActionsRef.current.onInsertGallery(),
           onInsertLinkCard: () => slashActionsRef.current.onInsertLinkCard(),
         }),
         Table.configure({
@@ -302,25 +340,21 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       editorProps: {
         handlePaste(view, event) {
           const data = event.clipboardData;
-          // Text pasted into a code block stays as it is; pictures are imported by the page.
+          // Text pasted into a code block stays as it is.
           if (!data || view.state.selection.$from.parent.type.spec.code) return false;
-          if (Array.from(data.files).some((file) => file.type.startsWith("image/"))) return false;
+          const pastedImages = extractClipboardImageFiles(data);
+          if (pastedImages.length > 0) {
+            // Stop ProseMirror's default paste so clipboard HTML/whitespace never spaces out text.
+            event.preventDefault();
+            void importImageFilesRef.current(pastedImages);
+            return true;
+          }
           const html = markdownPasteHtml({
             text: data.getData("text/plain"),
             html: data.getData("text/html"),
             codeEditor: data.getData("vscode-editor-data"),
           });
           return html ? view.pasteHTML(html) : false;
-        },
-        handleKeyDown(view,event) {
-          const {selection}=view.state;
-          if((event.key!=="Delete" && event.key!=="Backspace") || !(selection instanceof NodeSelection))return false;
-          event.preventDefault();
-          if(!event.repeat)void confirmRemoval("Delete selected block?").then(ok=>{
-            if(ok && !view.isDestroyed && view.state.selection.eq(selection) && view.state.doc.nodeAt(selection.from)===selection.node)
-              view.dispatch(view.state.tr.deleteSelection());
-          });
-          return true;
         },
       },
       extensions,
@@ -331,18 +365,56 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           window.clearTimeout(mdSyncTimerRef.current);
           mdSyncTimerRef.current = null;
         }
-        const nextMd = htmlToMarkdown(ed.getHTML());
-        setMarkdownSource(nextMd);
-        markdownRef.current = nextMd;
+        if (richMdTimerRef.current !== null) {
+          window.clearTimeout(richMdTimerRef.current);
+          richMdTimerRef.current = null;
+        }
+        if (editorModeRef.current === "split") {
+          // The Markdown pane is on screen: keep it live.
+          const nextMd = htmlToMarkdown(ed.getHTML());
+          setMarkdownSource(nextMd);
+          markdownRef.current = nextMd;
+        } else {
+          // Rich view: turning a long note into Markdown on every key is what made typing lag.
+          // Do it once typing pauses; anything that reads or saves the Markdown flushes it first.
+          richMdTimerRef.current = window.setTimeout(() => flushRichMarkdownRef.current(), RICH_MD_DELAY);
+        }
         scheduleSave();
       },
-      onSelectionUpdate: () => {
-        setToolbarTick((t) => t + 1);
-      },
-      onTransaction: () => {
-        setToolbarTick((t) => t + 1);
+      // Re-render the toolbar only when something it shows can have changed:
+      // the text, the selection or the marks waiting at the cursor. SoftInk's prune ticks and
+      // Find's highlight moves change none of them.
+      onTransaction: ({ transaction: tr }) => {
+        if (!tr.docChanged && !tr.selectionSet && !tr.storedMarksSet) return;
+        if (toolbarFrameRef.current !== null) return;
+        toolbarFrameRef.current = window.requestAnimationFrame(() => {
+          toolbarFrameRef.current = null;
+          setToolbarTick((t) => t + 1);
+        });
       },
     });
+
+    /** Brings the Markdown up to date with the rich editor if a conversion is still waiting. */
+    const flushRichMarkdown = useCallback(() => {
+      if (richMdTimerRef.current === null) return;
+      window.clearTimeout(richMdTimerRef.current);
+      richMdTimerRef.current = null;
+      if (!editor || editor.isDestroyed) return;
+      const nextMd = htmlToMarkdown(editor.getHTML());
+      markdownRef.current = nextMd;
+      setMarkdownSource(nextMd);
+    }, [editor]);
+    flushRichMarkdownRef.current = flushRichMarkdown;
+
+    // Leaving the editor: do the waiting conversion now (nothing reads it after, but a save in flight
+    // may still), and drop the toolbar frame.
+    useEffect(() => () => {
+      flushRichMarkdownRef.current();
+      if (toolbarFrameRef.current !== null) {
+        window.cancelAnimationFrame(toolbarFrameRef.current);
+        toolbarFrameRef.current = null;
+      }
+    }, []);
 
     const syncMarkdown = useCallback(() => {
       if (!editor || mdSyncTimerRef.current === null) return;
@@ -353,6 +425,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       finally { isSyncingFromMdRef.current = false; }
     }, [editor]);
 
+    // Switching view: the Markdown pane/textarea must show the latest text (before it paints),
+    // and the rich editor must take any Markdown typed in the textarea.
+    useLayoutEffect(() => { flushRichMarkdown(); }, [editorMode, flushRichMarkdown]);
     useEffect(() => { syncMarkdown(); }, [editorMode, syncMarkdown]);
 
     const performSave = useCallback(async () => {
@@ -365,6 +440,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       if (!targetId || !editor || !isDirtyRef.current) {
         return inFlightSave.current;
       }
+      flushRichMarkdown();
       syncMarkdown();
       const html = editor.getHTML();
       const text = editor.getText();
@@ -402,7 +478,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       } finally {
         if (inFlightSave.current === save) inFlightSave.current = undefined;
       }
-    }, [editor, onError, syncMarkdown]);
+    }, [editor, onError, flushRichMarkdown, syncMarkdown]);
 
     const saveNow = useCallback(() => {
       void performSave().catch(() => {});
@@ -432,7 +508,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       ref,
       () => ({
         flushSave: performSave,
-        getMarkdown: () => markdownRef.current,
+        getMarkdown: () => {
+          flushRichMarkdownRef.current();
+          return markdownRef.current;
+        },
         setMarkdown: (md: string) => handleMarkdownChangeRef.current(md),
       }),
       [performSave]
@@ -456,6 +535,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       if (mdSyncTimerRef.current !== null) {
         window.clearTimeout(mdSyncTimerRef.current);
         mdSyncTimerRef.current = null;
+      }
+      if (richMdTimerRef.current !== null) {
+        window.clearTimeout(richMdTimerRef.current);
+        richMdTimerRef.current = null;
       }
       isDirtyRef.current = false;
       setSaveStatus("saved");
@@ -542,6 +625,50 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       }
       applyHighlight(highlightColour);
     };
+    /** Private text: readable here, shown to any AI only as [private]. Toggles on the selection. */
+    const privateNow = () => {
+      if (!editor) return;
+      if (highlightInSource()) insertMarkdownSnippet('<span data-private="true">', "</span>", "private");
+      else editor.chain().focus().togglePrivate().run();
+    };
+    // Find & Replace in this note: Ctrl+F opens it, Ctrl+H opens it with Replace showing.
+    const [find, setFind] = useState({ open: false, replace: false, seq: 0, seed: "" });
+    const paneRef = useRef<HTMLElement | null>(null);
+    const openFind = (withReplace: boolean) => {
+      let seed = "";
+      if (editorMode === "markdown") {
+        const ta = mdTextareaRef.current;
+        if (ta) seed = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+      } else if (editor && !editor.state.selection.empty) {
+        const { from, to } = editor.state.selection;
+        seed = editor.state.doc.textBetween(from, to, "\n");
+      }
+      if (seed.includes("\n") || seed.length > 200) seed = "";
+      setFind((f) => ({ open: true, replace: withReplace || (f.open && f.replace), seq: f.seq + 1, seed }));
+    };
+    const openFindRef = useRef(openFind);
+    openFindRef.current = openFind;
+    useEffect(() => {
+      const key = (e: KeyboardEvent) => {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing) return;
+        const k = e.key.toLowerCase();
+        if (k !== "f" && k !== "h") return;
+        const pane = paneRef.current;
+        const t = e.target as Node | null;
+        // Only while this note has the keyboard; elsewhere Ctrl+F still searches the note list.
+        if (!pane || !t || !pane.contains(t)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openFindRef.current(k === "h");
+      };
+      // Capture, so the app-wide Ctrl+F (note list search) does not also run.
+      window.addEventListener("keydown", key, true);
+      return () => window.removeEventListener("keydown", key, true);
+    }, []);
+    useEffect(() => {
+      setFind((f) => (f.open ? { ...f, open: false } : f));
+    }, [note?.id]);
+
     const highlightNowRef = useRef(highlightNow);
     highlightNowRef.current = highlightNow;
     // Ctrl+Shift+H highlights, while the note has the keyboard.
@@ -557,6 +684,21 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       return () => window.removeEventListener("keydown", key);
     }, []);
 
+    const privateNowRef = useRef(privateNow);
+    privateNowRef.current = privateNow;
+    // Ctrl+Shift+X makes the selection private in the Markdown text; the rich editor has its own key for it.
+    useEffect(() => {
+      const key = (e: KeyboardEvent) => {
+        if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.isComposing || e.key.toLowerCase() !== "x") return;
+        const t = e.target as HTMLElement | null;
+        if (!t || t.tagName !== "TEXTAREA" || !t.closest(".editor-markdown, .editor-split-grid")) return;
+        e.preventDefault();
+        privateNowRef.current();
+      };
+      window.addEventListener("keydown", key);
+      return () => window.removeEventListener("keydown", key);
+    }, []);
+
     const openLinkModal = useCallback(() => {
       if (!editor) return;
       const previousUrl =
@@ -566,70 +708,113 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       setLinkModalOpen(true);
     }, [editor]);
 
+    const insertImportedImages = useCallback(
+      (
+        imported: ImportedNoteImage[],
+        options?: { forceGallery?: boolean; dropCoords?: { left: number; top: number } }
+      ) => {
+        if (!editor || imported.length === 0) return;
+        const dropPos = options?.dropCoords
+          ? editor.view.posAtCoords(options.dropCoords)?.pos
+          : undefined;
+        const mediaNode =
+          imported.length === 1 && !options?.forceGallery
+            ? editor.schema.nodes.image.create({
+                src: imported[0].src,
+                alt: imported[0].alt,
+              })
+            : editor.schema.nodes.imageGallery.create(createGalleryData(imported));
+        insertMediaNodeCleanly(editor, mediaNode, dropPos);
+      },
+      [editor]
+    );
+
     const handleInsertImage = useCallback(async () => {
       if (!editor) return;
-      try {
-        const path = await pickImageFile();
-        if (!path) return;
-        const imported = await importImageFromPath(path);
-        editor.chain().focus().setImage({ src: imported.media_url }).run();
-      } catch (err) {
-        // The app answers with text when it refuses a file; only a missing file dialog needs the fallback.
-        if (typeof err === "string") {
-          onError(err);
-        } else if (fileInputRef.current) {
-          fileInputRef.current.click();
-        } else {
-          onError(err instanceof Error ? err.message : "Failed to insert image");
-        }
+      const imported = await pickAndImportNoteImages(onError);
+      insertImportedImages(imported);
+    }, [editor, insertImportedImages, onError]);
+
+    const handleInsertGallery = useCallback(async () => {
+      if (!editor) return;
+      const imported = await pickAndImportNoteImages(onError);
+      if (imported.length > 0) {
+        insertImportedImages(imported, { forceGallery: true });
+      } else {
+        editor.chain().focus().setImageGallery(createGalleryData([])).run();
       }
-    }, [editor, onError]);
+    }, [editor, insertImportedImages, onError]);
 
     slashActionsRef.current = {
       onInsertImage: () => void handleInsertImage(),
+      onInsertGallery: () => void handleInsertGallery(),
       onInsertLinkCard: () => openLinkModal(),
     };
 
-    const importImageFileList = useCallback(
-      async (files: FileList | File[]) => {
-        if (!editor) return false;
-        const imageFiles = Array.from(files).filter((f) =>
-          f.type.startsWith("image/")
-        );
-        if (imageFiles.length === 0) return false;
+    useEffect(() => {
+      const onOpenLightbox = (e: Event) => {
+        if (!editor) return;
+        const src = (e as CustomEvent<{ src?: string }>).detail?.src;
+        if (!src) return;
+        const all = collectNoteImagesFromDoc(editor.state.doc);
+        if (all.length === 0) return;
+        const idx = Math.max(0, all.findIndex((item) => item.src === src));
+        setLightbox({ open: true, images: all, index: idx });
+      };
+      window.addEventListener(LIGHTBOX_OPEN_EVENT, onOpenLightbox);
+      return () => window.removeEventListener(LIGHTBOX_OPEN_EVENT, onOpenLightbox);
+    }, [editor]);
 
-        for (const file of imageFiles) {
-          try {
-            const base64 = await fileToBase64(file);
-            const filename =
-              file.name || `pasted-image.${file.type.split("/")[1] || "png"}`;
-            const imported = await importImageFromBytes(filename, base64);
-            editor.chain().focus().setImage({ src: imported.media_url }).run();
-          } catch (err) {
-            onError(
-              err instanceof Error ? err.message : "Failed to import image"
-            );
-          }
-        }
+    const importImageFileList = useCallback(
+      async (
+        files: FileList | File[],
+        dropCoords?: { left: number; top: number }
+      ) => {
+        if (!editor) return false;
+        const imported = await importNoteImageFiles(files, onError);
+        if (imported.length === 0) return false;
+        insertImportedImages(imported, { dropCoords });
         return true;
       },
-      [editor, onError]
+      [editor, insertImportedImages, onError]
     );
+    importImageFilesRef.current = importImageFileList;
 
     const handlePaste = (e: ReactClipboardEvent<HTMLDivElement>) => {
-      const files = e.clipboardData?.files;
-      if (files && files.length > 0) {
-        const hasImage = Array.from(files).some((f) =>
-          f.type.startsWith("image/")
-        );
-        if (hasImage) {
-          e.preventDefault();
-          void importImageFileList(files);
+      if (e.defaultPrevented) return;
+      const pastedImages = extractClipboardImageFiles(e.clipboardData);
+      if (pastedImages.length > 0) {
+        e.preventDefault();
+        void importImageFileList(pastedImages);
+      }
+    };
+
+    const handleDragEnter = (e: ReactDragEvent<HTMLDivElement>) => {
+      if (Array.from(e.dataTransfer?.types ?? []).includes("Files")) {
+        dragDepthRef.current += 1;
+        setIsDraggingImage(true);
+      }
+    };
+
+    const handleDragOver = (e: ReactDragEvent<HTMLDivElement>) => {
+      if (Array.from(e.dataTransfer?.types ?? []).includes("Files")) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }
+    };
+
+    const handleDragLeave = (e: ReactDragEvent<HTMLDivElement>) => {
+      if (Array.from(e.dataTransfer?.types ?? []).includes("Files")) {
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) {
+          setIsDraggingImage(false);
         }
       }
     };
 
     const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+      dragDepthRef.current = 0;
+      setIsDraggingImage(false);
       const files = e.dataTransfer?.files;
       if (files && files.length > 0) {
         const hasImage = Array.from(files).some((f) =>
@@ -637,16 +822,16 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
         );
         if (hasImage) {
           e.preventDefault();
-          void importImageFileList(files);
+          void importImageFileList(files, { left: e.clientX, top: e.clientY });
         }
       }
     };
 
     const handleFallbackImageFile = async (e: ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
+      const files = e.target.files ? Array.from(e.target.files) : [];
       e.target.value = "";
-      if (!file) return;
-      await importImageFileList([file]);
+      if (files.length === 0) return;
+      await importImageFileList(files);
     };
 
     const handleLinkSubmit = async (rawUrl: string, mode: InsertLinkMode) => {
@@ -723,6 +908,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
 
     // Sync Markdown textarea edits back into TipTap cleanly
     const handleMarkdownChange = (nextMd: string) => {
+      if (richMdTimerRef.current !== null) {
+        window.clearTimeout(richMdTimerRef.current);
+        richMdTimerRef.current = null;
+      }
       setMarkdownSource(nextMd);
       markdownRef.current = nextMd;
       scheduleSave();
@@ -749,6 +938,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       after = "",
       placeholder = ""
     ) => {
+      flushRichMarkdown();
       const el = mdTextareaRef.current;
       const cur = markdownRef.current;
       if (!el) {
@@ -832,6 +1022,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           { section: "format", label: "Highlight", icon: <HighlighterIcon colour="currentColor" size={15} />, testId: "page-menu-highlight", onSelect: () => highlightNow() },
         );
       }
+      if (hasSelection) {
+        const on = rich && editor!.isActive("privateText");
+        items.push({ section: "format", label: on ? "Not private" : "Private (hide from AI)", shortcut: "Ctrl Shift X", icon: <Lock size={15} />, testId: "page-menu-private", onSelect: () => privateNow() });
+      }
       if (rich) {
         items.push(
           { section: "insert", label: "Heading", icon: <Heading2 size={15} />, testId: "page-menu-heading", onSelect: () => here().toggleHeading({ level: 2 }).run() },
@@ -880,9 +1074,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
       }
     };
 
+    // Follows the Markdown, so in rich view it is worked out once typing pauses, not on every key.
     const stats = useMemo(
       () => computeReadingStats(editor?.getText() || markdownSource || ""),
-      [editor, markdownSource, toolbarTick]
+      [editor, markdownSource]
     );
 
 
@@ -914,14 +1109,28 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
     void toolbarTick;
     const inTable = editor?.isActive("table") ?? false;
     const isHighlighted = editor?.isActive("highlight") ?? false;
+    const isPrivate = editor?.isActive("privateText") ?? false;
 
     return (
       <main
-        className="editor-pane"
+        ref={paneRef}
+        className={`editor-pane${isDraggingImage ? " is-dragging-files" : ""}`}
         aria-label="Note Editor"
         onPaste={handlePaste}
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {isDraggingImage ? (
+          <div className="editor-drop-curtain" aria-hidden="true">
+            <div className="editor-drop-card">
+              <ImagePlus size={22} />
+              <strong>Drop photos into your note</strong>
+              <span>One photo places cleanly · Multiple photos create a gallery</span>
+            </div>
+          </div>
+        ) : null}
         <header className="editor-topbar">
           <div className="editor-breadcrumb" data-testid="editor-breadcrumb">
             {focusMode ? (
@@ -978,10 +1187,15 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
               onClick={saveNow} aria-label={saveStatus === "error" ? "Retry saving note" : "Save note"} aria-keyshortcuts="Control+S Meta+S"
               title="Save note (Ctrl+S / ⌘S)" data-testid="editor-save">
               <Save size={14} aria-hidden="true" />
-              <span className={`save-status${saveStatus === "saving" ? " is-saving" : saveStatus === "error" ? " is-error" : ""}`}
-                role="status" data-testid="save-status">
-                {saveStatus === "saving" ? "Saving…" : saveStatus === "dirty" ? "Save now"
-                  : saveStatus === "error" ? "Save failed · Retry" : "Saved"}
+              {/* The label keeps one width whatever it says, so typing never makes the bar above the note re-wrap and jump. */}
+              <span className="save-status-box">
+                <span className="save-status-sizer" aria-hidden="true">Save now</span>
+                <span className="save-status-sizer" aria-hidden="true">Saving…</span>
+                <span className={`save-status${saveStatus === "saving" ? " is-saving" : saveStatus === "error" ? " is-error" : ""}`}
+                  role="status" data-testid="save-status">
+                  {saveStatus === "saving" ? "Saving…" : saveStatus === "dirty" ? "Save now"
+                    : saveStatus === "error" ? "Save failed · Retry" : "Saved"}
+                </span>
               </span>
             </button>
 
@@ -1009,7 +1223,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
 
             <NoteTools
               noteTitle={title}
-              getMarkdown={() => markdownRef.current}
+              getMarkdown={() => { flushRichMarkdown(); return markdownRef.current; }}
               setMarkdown={(md) => handleMarkdownChange(md)}
               insertMarkdown={insertAtCursor}
               insertText={insertPlainAtCursor}
@@ -1237,7 +1451,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                       data-testid="toolbar-highlight"
                     >
                       <HighlighterIcon colour={(editor.getAttributes("highlight").color as string | undefined) || highlightColour} />
-                      <span className="hl-bar" style={{ background: (editor.getAttributes("highlight").color as string | undefined) || highlightColour }} aria-hidden="true" />
+                      <span className="hl-bar" style={{ background: markerInk((editor.getAttributes("highlight").color as string | undefined) || highlightColour) }} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -1267,7 +1481,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                           key={swatch.color}
                           type="button"
                           className="hl-chip"
-                          style={{ ["--hl" as string]: swatch.color }}
+                          style={{ ["--hl" as string]: markerInk(swatch.color) }}
                           title={swatch.name}
                           aria-label={`Highlight ${swatch.name}`}
                           aria-pressed={highlightColour.toLowerCase() === swatch.color.toLowerCase()}
@@ -1277,7 +1491,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                             setHighlightMenuOpen(false);
                           }}
                           data-testid={`highlight-swatch-${swatch.name.toLowerCase().replace(/\s+/g, "-")}`}
-                        ><span>Aa</span></button>
+                        ><mark data-color={swatch.color}>Aa</mark></button>
                       ))}
                       <div className="hl-foot">
                         <label className="highlight-custom" title="Pick any colour">
@@ -1319,6 +1533,19 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
                     </div>
                   ) : null}
                 </div>
+
+                <button
+                  type="button"
+                  className={`toolbar-btn${editorMode !== "markdown" && isPrivate ? " is-active" : ""}`}
+                  title="Private — hidden from AI (Ctrl+Shift+X)"
+                  aria-label="Mark selection private, hidden from AI"
+                  aria-pressed={editorMode !== "markdown" && isPrivate}
+                  onMouseDown={keepFocusOnMouseDown}
+                  onClick={privateNow}
+                  data-testid="toolbar-private"
+                >
+                  <Lock size={15} />
+                </button>
 
                 <button
                   type="button"
@@ -1599,6 +1826,23 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           </div>
         ) : null}
 
+        {find.open ? (
+          <div className="find-dock">
+            <FindBar
+              editor={editor}
+              textMode={editorMode === "markdown"}
+              text={markdownSource}
+              getTextarea={getMdTextarea}
+              onReplaceText={(next) => handleMarkdownChange(next)}
+              showReplace={find.replace}
+              onToggleReplace={() => setFind((f) => ({ ...f, replace: !f.replace }))}
+              openSeq={find.seq}
+              seed={find.seed}
+              onClose={() => setFind((f) => ({ ...f, open: false }))}
+            />
+          </div>
+        ) : null}
+
         <div className="editor-scroll scroller" onContextMenu={openPageMenu}>
           <div
             className={`editor-document${editorMode === "split" ? " is-split" : ""}`}
@@ -1695,8 +1939,16 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(
           ref={fileInputRef}
           type="file"
           accept="image/*"
+          multiple
           className="visually-hidden"
           onChange={(e) => void handleFallbackImageFile(e)}
+        />
+
+        <ImageLightbox
+          open={lightbox.open}
+          images={lightbox.images}
+          initialIndex={lightbox.index}
+          onClose={() => setLightbox((prev) => ({ ...prev, open: false }))}
         />
 
         <InsertLinkModal

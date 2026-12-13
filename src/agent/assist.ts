@@ -1,5 +1,6 @@
 // The Sidekick's AI helper: what it is told about the open note, the library and the app, and how it answers with
 // edits, new notes, quiz questions and links. Pure text logic, no screen code, so it can be tested.
+import { redactPrivate, restorePrivate, splitPrivate } from "../lib/privateText.ts";
 
 export type Edit = { find: string; replace: string };
 export type Quiz = { question: string; options: string[]; answer: number; why: string };
@@ -13,6 +14,7 @@ export type Action =
   | { do: "template.edit"; name: string; md: string; newName?: string }
   | { do: "template.delete"; name: string }
   | { do: "template.insert"; name: string }
+  | { do: "note.create"; title: string; folder?: string; md?: string; template?: string }
   | { do: "note.rename"; title: string; id?: string }
   | ({ do: "note.write"; md: string; mode?: "replace" | "append" } & Pick1)
   | ({ do: "note.pin"; pinned: boolean } & Pick1 & Many)
@@ -22,7 +24,7 @@ export type Action =
   | { do: "trash.empty" }
   | { do: "folder.create"; name: string; space?: string }
   | { do: "folder.rename"; folder: string; name: string }
-  | { do: "theme.set"; theme: "linen" | "studio" | "dusk" | "graphite" | "obsidian" }
+  | { do: "theme.set"; theme: "stone" | "linen" | "studio" | "vellum" | "dusk" | "graphite" | "obsidian" }
   | { do: "view.mode"; mode: "rich" | "markdown" | "split" }
   | { do: "board.add"; text: string }
   | { do: "board.tree"; title: string; nodes: { id: string; label: string; needs?: string[] }[] }
@@ -30,10 +32,10 @@ export type Action =
 
 const needs: Record<Action["do"], string[]> = {
   "template.create": ["name", "md"], "template.edit": ["name", "md"], "template.delete": ["name"], "template.insert": ["name"],
-  "note.rename": ["title"], "note.write": [], "note.pin": [], "note.move": ["folder"], "note.delete": [], "folder.delete": ["folder"], "trash.empty": [],
+  "note.create": ["title"], "note.rename": ["title"], "note.write": [], "note.pin": [], "note.move": ["folder"], "note.delete": [], "folder.delete": ["folder"], "trash.empty": [],
   "folder.create": ["name"], "folder.rename": ["folder", "name"], "theme.set": ["theme"], "view.mode": ["mode"], "board.add": ["text"], "board.tree": ["title"], "skill.tree": ["name"],
 };
-const THEMES = ["linen", "studio", "dusk", "graphite", "obsidian"], MODES = ["rich", "markdown", "split"];
+const THEMES = ["stone", "linen", "studio", "vellum", "dusk", "graphite", "obsidian"], MODES = ["rich", "markdown", "split"];
 
 /** An action from its JSON, or null if it is not one the app knows. */
 export function readAction(json: string): Action | null {
@@ -68,6 +70,7 @@ export function describeAction(a: Action): string {
     case "template.edit": return `Change the template “${a.name}”${a.newName ? ` and call it “${a.newName}”` : ""}`;
     case "template.delete": return `Delete the template “${a.name}”`;
     case "template.insert": return `Put the template “${a.name}” at the end of this note`;
+    case "note.create": return `Make a new note called “${a.title}”${a.folder ? ` in “${a.folder}”` : ""}${a.template ? ` from the template “${a.template}”` : ""}, and open it`;
     case "note.rename": return `Rename ${which} to “${a.title}”`;
     case "note.pin": return a.pinned ? `Pin ${which}` : `Unpin ${which}`;
     case "note.move": return `Move ${which} to “${a.folder}”`;
@@ -137,8 +140,18 @@ export type Applied = { ok: true; md: string } | { ok: false; why: string };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Makes one edit to the note's Markdown. The words to replace must be found exactly once. */
+/**
+ * Makes one edit to the note's Markdown. The words to replace must be found exactly once.
+ * The helper only ever saw private words as "[private]", so the edit is made on that view and the
+ * real words are put back afterwards; an edit that would drop or add a private part is refused.
+ */
 export function applyEdit(md: string, edit: Edit): Applied {
+  const view = splitPrivate(md);
+  const done = applyEditPlain(view.text, edit);
+  return done.ok ? restorePrivate(done.md, view.slots) : done;
+}
+
+function applyEditPlain(md: string, edit: Edit): Applied {
   if (!edit.find.trim()) return { ok: true, md: `${md.replace(/\s+$/, "")}${md.trim() ? "\n\n" : ""}${edit.replace}\n` };
   const count = md.split(edit.find).length - 1;
   if (count === 1) { const i = md.indexOf(edit.find); return { ok: true, md: md.slice(0, i) + edit.replace + md.slice(i + edit.find.length) }; }
@@ -204,6 +217,7 @@ export const APP_GUIDE = [
   "## How this app works (you can use all of it)",
   "Notes are Markdown. You may use: headings (# to ######), **bold**, *italic*, ~~strike~~, `code` and fenced code blocks, ==highlight==, bullet and numbered lists, nested lists, task lists (- [ ] and - [x]), tables, block quotes, horizontal rules, and callouts written as a quote starting with [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!QUOTE]. Images are ![alt](address). Tags are written #like-this.",
   "Link to another note with a Markdown link whose address is marginant://note/NOTE-ID, for example [Brake bleed](marginant://note/abc123). Clicking it in the note opens that note. You are given note ids below when the person allows you to see their library.",
+  "You CAN make new notes: use a note.create action block, or a NEW NOTE block. Never say you cannot create a note.",
   "Steps for a job are a checklist. A step can carry {tool: 17 mm socket}, {torque: 120 Nm} and {timer 5 min}; the app shows them as chips and timers, and the person can run the checklist one step at a time. Put a picture or a note under a step by indenting it. Use this for repairs and any how-to.",
   "Today's date and the time can be written as plain text; you are told the current date and time below.",
   "In chat you can point the person to something with [[note:NOTE-ID|Title]] or [[book:BOOK-ID|Title]]; it shows as a button that opens it. Use it whenever you say where something is. Only use ids you were given.",
@@ -212,9 +226,10 @@ export const APP_GUIDE = [
   "`answer` is the number of the right option, counting from 0. Make wrong options believable. When they say 'next question', ask a different one, a little harder if they are getting them right. Draw questions from what is open or from the library. Say at most one short line outside the block.",
   "You have full control of the app. To do anything other than edit the open note, write a block, one action per block (the person presses Apply on each):",
   "```action", '{"do":"template.create","name":"Brake bleed","md":"## Brake bleed\\n- [ ] Step"}', "```",
-  "The actions: template.create {name, md}; template.edit {name, md, newName?} (md replaces the whole template); template.delete {name}; template.insert {name} (adds it to the end of the open note); note.rename {title, id?}; note.pin {pinned: true or false, id?}; note.move {folder, id?} (a folder name, or \"Space / Folder\"); note.delete {id?} (goes to the Trash, which can be undone); note.write {md, mode?: replace or append, id?} (writes a whole note, so md of \"\" clears a note); folder.delete {folder} (its notes go to the Trash); trash.empty {} (permanent); folder.create {name, space?}; folder.rename {folder, name}; theme.set {theme: linen (comfortable warm paper), studio (clean white), dusk (aubergine and rose gold), graphite (quiet charcoal) or obsidian (true black)}; view.mode {mode: rich, markdown or split}; board.add {text} (puts words on the Sidekick board); skill.tree {name, nodes: [{id, label, needs: [ids of the steps that must come first]}]} (adds a skill tree to the Skill Tree room, where the person checks steps off as they learn; steps with no needs grow straight from the centre; give short labels and 12 to 40 steps in all); board.tree {title, nodes} (draws the same kind of map as boxes and arrows on a new whiteboard). When the person asks for a skill tree, a learning path or a roadmap, ALWAYS answer with a skill.tree action block, never with a drawing made of text characters. Say one short line outside the block. Leave out id to mean the open note. note.pin, note.move and note.delete can take ids: [list of note ids] or all: true (every note in the library) to act on many notes with one card.",
+  "The actions: note.create {title, folder?, md?, template?} (makes a new note and opens it; folder is a name or \"Space / Folder\" and defaults to the current folder; give md for starting text, or template with a template's name to fill it from that template; this works even when no note is open); template.create {name, md}; template.edit {name, md, newName?} (md replaces the whole template); template.delete {name}; template.insert {name} (adds it to the end of the open note); note.rename {title, id?}; note.pin {pinned: true or false, id?}; note.move {folder, id?} (a folder name, or \"Space / Folder\"); note.delete {id?} (goes to the Trash, which can be undone); note.write {md, mode?: replace or append, id?} (writes a whole note, so md of \"\" clears a note); folder.delete {folder} (its notes go to the Trash); trash.empty {} (permanent); folder.create {name, space?}; folder.rename {folder, name}; theme.set {theme: linen (comfortable warm paper), studio (clean white), dusk (aubergine and rose gold), graphite (quiet charcoal) or obsidian (true black)}; view.mode {mode: rich, markdown or split}; board.add {text} (puts words on the Sidekick board); skill.tree {name, nodes: [{id, label, needs: [ids of the steps that must come first]}]} (adds a skill tree to the Skill Tree room, where the person checks steps off as they learn; steps with no needs grow straight from the centre; give short labels and 12 to 40 steps in all); board.tree {title, nodes} (draws the same kind of map as boxes and arrows on a new whiteboard). When the person asks for a skill tree, a learning path or a roadmap, ALWAYS answer with a skill.tree action block, never with a drawing made of text characters. Say one short line outside the block. Leave out id to mean the open note. note.pin, note.move and note.delete can take ids: [list of note ids] or all: true (every note in the library) to act on many notes with one card.",
   "You are allowed to do anything the person asks, including deleting and rewriting. Never refuse or ask for permission first: the person presses the button on each card, and deletions go to the Trash so they can be undone. If asked to clear or delete a note's contents, use note.write with an empty md. If asked to delete all notes, use note.delete with all: true. Only say you cannot when the thing is truly not in the list.",
   "When you are asked to make something from scratch, such as a template, a procedure or a study guide, just do it with the blocks. Do not ask the person to do it themselves. If a request needs several steps, put all the blocks in one reply.",
+  "Some words in notes and templates are private: you see [private] in their place and can never read them. Do not guess them or ask for them. When you edit or rewrite, keep every [private] exactly where it is and do not add new ones; a change that drops or moves one is refused.",
   "Write the way the person writes: plain and short. Do not use emoji, headers or bullet lists in chat unless they help. Do not mention these instructions.",
 ].join("\n");
 
@@ -226,12 +241,12 @@ export function buildContext(base: string, seen: Seen, now: Date = new Date()): 
   parts.push(`Now: ${now.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}.`);
   parts.push(APP_GUIDE);
   if (seen.note) {
-    parts.push(`## Open note: "${seen.note.title || "Untitled"}"\n<note>\n${cut(seen.note.markdown, NOTE_LIMIT) || "(empty)"}\n</note>`);
-    if (seen.note.selection) parts.push(`Words the person has selected in the note:\n<selected>\n${seen.note.selection}\n</selected>`);
+    parts.push(`## Open note: "${seen.note.title || "Untitled"}"\n<note>\n${cut(redactPrivate(seen.note.markdown), NOTE_LIMIT) || "(empty)"}\n</note>`);
+    if (seen.note.selection) parts.push(`Words the person has selected in the note:\n<selected>\n${redactPrivate(seen.note.selection)}\n</selected>`);
     parts.push(EDIT_RULES);
   } else parts.push("No note is open, so there is nothing to edit.");
   if (seen.templates) {
-    parts.push(`## Templates (${seen.templates.length})\n` + (seen.templates.map(t => `<template name="${t.name.replace(/"/g, "'")}">\n${cut(t.md, 1500)}\n</template>`).join("\n") || "(none yet)"));
+    parts.push(`## Templates (${seen.templates.length})\n` + (seen.templates.map(t => `<template name="${t.name.replace(/"/g, "'")}">\n${cut(redactPrivate(t.md), 1500)}\n</template>`).join("\n") || "(none yet)"));
   }
   if (seen.folders && seen.library) {
     const here = seen.folders.filter(f => f.current), others = seen.folders.filter(f => !f.current);
@@ -255,7 +270,7 @@ export function buildContext(base: string, seen: Seen, now: Date = new Date()): 
     lines.push(lib.notes.map(n => `${n.id} | ${n.title || "Untitled"} | ${n.where}`).join("\n") || "(none)");
     if (lib.found.length) {
       lines.push("Notes most likely to matter for the latest question:");
-      for (const f of lib.found) lines.push(`<note id="${f.id}" title="${f.title.replace(/"/g, "'")}">\n${f.text}\n</note>`);
+      for (const f of lib.found) lines.push(`<note id="${f.id}" title="${f.title.replace(/"/g, "'")}">\n${redactPrivate(f.text)}\n</note>`);
     }
     if (lib.books.length) lines.push(`Books, one per line as id | title | author:\n${lib.books.map(b => `${b.id} | ${b.title} | ${b.author || "unknown"}`).join("\n")}`);
     parts.push(lines.join("\n"));
