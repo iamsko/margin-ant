@@ -87,15 +87,15 @@ html[data-theme] :is(.btn-secondary, .fs-update-btn-secondary, .trash-empty-btn,
 /* The rail's empty-state button and dialog side actions stay quiet: no box, same shape. */
 html[data-theme] .workspace-rail .btn-secondary { border-color: transparent; background: transparent; box-shadow: none; }
 
-/* Small outlined buttons: tables, link previews, image tools. Same family, compact height. */
-html[data-theme] :is(.ghost-btn, .table-ctrl-btn, .img-tb-btn, .trash-delete-btn) {
+/* Small outlined buttons: tables, link previews. Same family, compact height. */
+html[data-theme] :is(.ghost-btn, .table-ctrl-btn, .trash-delete-btn) {
   min-height: var(--ctl-h-sm);
   border-radius: var(--ctl-r);
   font-family: var(--font-sans);
   font-weight: 500;
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms var(--ctl-ease);
 }
-html[data-theme] :is(.table-ctrl-btn, .img-tb-btn) {
+html[data-theme] .table-ctrl-btn {
   display: inline-flex;
   align-items: center;
   padding: 0 9px;
@@ -103,7 +103,7 @@ html[data-theme] :is(.table-ctrl-btn, .img-tb-btn) {
   background: var(--bg-raised);
   font-size: 12px;
 }
-html[data-theme] :is(.ghost-btn, .table-ctrl-btn, .img-tb-btn):hover:not(:disabled) { background: var(--ctl-hover); }
+html[data-theme] :is(.ghost-btn, .table-ctrl-btn):hover:not(:disabled) { background: var(--ctl-hover); }
 
 /* Buttons that sit on a picture keep their dark glass, with the shared shape. */
 html[data-theme] :is(.folio-tile-btn, .folio-lightbox-btn) { border-radius: var(--ctl-r); }

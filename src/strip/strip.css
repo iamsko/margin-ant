@@ -36,7 +36,7 @@ html[data-scheme="dark"] .space-strip {
 
 .space-strip[data-folded] { padding-top: 0; padding-bottom: 4px; }
 
-html.has-window-chrome .ss-head { padding-right: 190px; }
+html.has-window-chrome .ss-head { padding-right: 276px; }
 
 .space-strip button,
 .space-strip textarea,

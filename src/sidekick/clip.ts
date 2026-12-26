@@ -4,7 +4,7 @@ const KEEP_TAGS = new Set([
   "P", "BR", "B", "STRONG", "I", "EM", "U", "S", "MARK", "CODE", "PRE", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6",
   "UL", "OL", "LI", "A", "SPAN", "DIV", "IMG", "HR", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH", "SUB", "SUP", "LABEL", "INPUT",
 ]);
-const KEEP_ATTRS = new Set(["class", "style", "src", "alt", "href", "data-type", "data-checked", "data-color", "data-title", "colspan", "rowspan", "type", "checked"]);
+const KEEP_ATTRS = new Set(["class", "style", "src", "alt", "href", "data-type", "data-checked", "data-color", "data-pen", "data-title", "colspan", "rowspan", "type", "checked"]);
 
 /** Keeps only plain formatting from the note; drops scripts, handlers and anything that could run. */
 export function cleanClip(html: string): string {

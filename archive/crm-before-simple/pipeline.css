@@ -1,0 +1,148 @@
+.nf-deals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 47%);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  color: var(--nf-ink);
+  background: var(--nf-paper);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.nf-deals[data-empty="true"] { grid-template-columns: minmax(0, 1fr); }
+.nf-deals-list, .nf-deals-detail { min-width: 0; min-height: 0; overflow: auto; }
+.nf-deals-list { container: pipeline / inline-size; }
+.nf-deals-inner { max-width: 880px; margin: 0 auto; padding: clamp(20px, 5cqi, 44px) clamp(16px, 5cqi, 44px); }
+.nf-deals-detail { border-left: 1px solid var(--nf-line); }
+.nf-deals .nf-btn.plain.nf-deals-back { display: none; }
+.nf-deals-controls { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.nf-deals-controls h1 { font-size: 24px; font-weight: 650; letter-spacing: -.04em; margin: 0; }
+.nf-deals-controls .nf-search { min-width: 0; width: min(54%, 242px); }
+.nf-deals-controls .nf-search input { min-width: 0; }
+.nf-deals-totals { margin: 22px 0 16px; flex-wrap: wrap; }
+.nf-deals-totals b { font-size: 15px; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
+
+/* The four steps are also quick filters. Keep closed deals in their own views. */
+.nf-deals-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--nf-line);
+  border-radius: 10px;
+  background: var(--nf-bg);
+}
+.nf-deals .nf-deals-steps button {
+  min-width: 0;
+  position: relative;
+  display: grid;
+  gap: 5px;
+  padding: 13px 6px 13px 14px;
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  text-align: left;
+  color: var(--nf-muted);
+  font: 500 12px/1.25 var(--font-sans);
+}
+.nf-deals-steps button:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: calc(50% - 5px);
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border: solid var(--nf-line);
+  border-width: 1.5px 1.5px 0 0;
+}
+.nf-deals-steps b { font-size: 19px; font-weight: 600; }
+.nf-deals-steps [data-populated="true"] b { color: var(--nf-ink); }
+.nf-deals-steps button:hover { color: var(--nf-blue); }
+.nf-deals .nf-deals-steps [aria-pressed="true"] {
+  color: var(--nf-blue);
+  background: var(--nf-tint);
+  box-shadow: 0 0 0 1px var(--nf-blue);
+  border-radius: 9px;
+  z-index: 1;
+}
+.nf-deals-steps [aria-pressed="true"] b { color: inherit; }
+.nf-deals .nf-deals-summary {
+  min-height: 44px;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--nf-muted);
+  border-bottom: 1px solid var(--nf-line);
+}
+.nf-deals-summary span { margin-right: auto; }
+.nf-deals .nf-deals-item {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content) auto;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 15px 12px;
+  background: transparent;
+  color: var(--nf-ink);
+  border: 0;
+  border-bottom: 1px solid var(--nf-line);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nf-deals-item:hover { background: var(--nf-bg); }
+.nf-deals-item[aria-current="true"] { background: var(--nf-tint); box-shadow: inset 3px 0 var(--nf-blue); }
+.nf-deals-item > svg { width: 16px; height: 16px; color: var(--nf-muted); }
+.nf-deals-name, .nf-deals-price { display: grid; gap: 4px; min-width: 0; }
+.nf-deals-name b, .nf-deals-price { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.nf-deals-price { text-align: right; overflow-wrap: anywhere; max-width: 12ch; }
+.nf-deals-item small { font-size: 12px; color: var(--nf-muted); font-weight: 400; }
+.nf-deals-name > * { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.nf-deals-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  margin: 0 0 20px;
+}
+.nf-deals-terms b { font-size: 19px; letter-spacing: -.03em; font-weight: 600; overflow-wrap: anywhere; }
+.nf-deals-terms small { display: block; margin-top: 4px; color: var(--nf-muted); font-size: 12px; }
+.nf-deals-stage { position: relative; color: var(--nf-blue); }
+.nf-deals-stage[data-won="true"] { color: var(--nf-good); }
+.nf-deals-stage select {
+  appearance: none;
+  border-radius: 8px;
+  background: var(--nf-bg);
+  color: inherit;
+  border: 1px solid var(--nf-line);
+  font: 550 13px/1.4 var(--font-sans);
+  padding: 8px 31px 8px 11px;
+  cursor: pointer;
+}
+.nf-deals-stage select:hover { border-color: currentColor; }
+.nf-deals-stage svg { position: absolute; right: 9px; top: calc(50% - 8px); width: 16px; height: 16px; pointer-events: none; }
+.nf-deals-notes { margin-top: 18px; color: var(--nf-muted); font-size: 13px; }
+.nf-deals-notes summary { color: var(--nf-ink); cursor: pointer; font-weight: 550; padding-block: 6px; }
+.nf-deals-notes p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; line-height: 1.6; }
+.nf-deals :is(button, select, summary):focus-visible { outline: 2px solid var(--nf-blue); outline-offset: 1px; z-index: 2; }
+@container nf (max-width: 940px) {
+  .nf-deals { grid-template-columns: minmax(0, 1fr); }
+  .nf-deals[data-open="true"] .nf-deals-list,
+  .nf-deals[data-open="false"] .nf-deals-detail { display: none; }
+  .nf-deals .nf-btn.plain.nf-deals-back { display: inline-flex; }
+  .nf-deals-detail { border: 0; }
+  .nf-deals-item[aria-current="true"] { box-shadow: none; background: transparent; }
+  .nf-deals-item[aria-current="true"]:hover { background: var(--nf-bg); }
+}
+@container pipeline (max-width: 480px) {
+  .nf-deals-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nf-deals .nf-deals-steps button { display: flex; align-items: center; justify-content: space-between; padding: 12px; }
+  .nf-deals-steps button:nth-child(odd) { border-right: 1px solid var(--nf-line); }
+  .nf-deals-steps button:nth-child(-n+2) { border-bottom: 1px solid var(--nf-line); }
+  .nf-deals-steps button::after { display: none; }
+  .nf-deals-steps b { font-size: 15px; }
+  .nf-deals .nf-deals-item { gap: 8px; padding-inline: 4px; }
+  .nf-deals-item .nf-avatar { width: 32px; height: 32px; }
+  .nf-deals-price { font-size: 13px; }
+}

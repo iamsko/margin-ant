@@ -75,8 +75,8 @@ struct InstallProgressState {
     total: u64,
 }
 
-static INSTALL: Mutex<()> = Mutex::new(());
-static INSTALL_CANCEL: AtomicBool = AtomicBool::new(false);
+pub(crate) static INSTALL: Mutex<()> = Mutex::new(());
+pub(crate) static INSTALL_CANCEL: AtomicBool = AtomicBool::new(false);
 static INSTALL_STATE: Mutex<InstallProgressState> = Mutex::new(InstallProgressState {
     installing: false,
     stage: String::new(),
@@ -84,10 +84,10 @@ static INSTALL_STATE: Mutex<InstallProgressState> = Mutex::new(InstallProgressSt
     total: 0,
 });
 
-struct InstallStateGuard;
+pub(crate) struct InstallStateGuard;
 
 impl InstallStateGuard {
-    fn begin(initial_stage: &str) -> Self {
+    pub(crate) fn begin(initial_stage: &str) -> Self {
         let mut state = INSTALL_STATE.lock().unwrap_or_else(|e| e.into_inner());
         state.installing = true;
         state.stage = initial_stage.to_owned();
@@ -107,7 +107,7 @@ impl Drop for InstallStateGuard {
     }
 }
 
-fn set_progress(progress: Option<&Channel<Download>>, stage: &str, received: u64, total: u64) {
+pub(crate) fn set_progress(progress: Option<&Channel<Download>>, stage: &str, received: u64, total: u64) {
     {
         let mut state = INSTALL_STATE.lock().unwrap_or_else(|e| e.into_inner());
         state.installing = true;
@@ -124,7 +124,7 @@ fn set_progress(progress: Option<&Channel<Download>>, stage: &str, received: u64
     }
 }
 
-fn check_cancelled() -> Result<(), String> {
+pub(crate) fn check_cancelled() -> Result<(), String> {
     if INSTALL_CANCEL.load(Ordering::Acquire) {
         Err("Voice download was cancelled.".into())
     } else {
@@ -245,11 +245,11 @@ pub(crate) fn sanitize_voice_error(raw: &str) -> String {
     out
 }
 
-fn clean_err(e: impl std::fmt::Display) -> String {
+pub(crate) fn clean_err(e: impl std::fmt::Display) -> String {
     sanitize_voice_error(&e.to_string())
 }
 
-fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(clean_err)
 }
 
@@ -293,7 +293,7 @@ fn local_appdata_roots(app_data: Option<&Path>) -> Vec<PathBuf> {
 }
 
 #[cfg(windows)]
-fn local_python(version: &str, app_data: Option<&Path>) -> Option<PathBuf> {
+pub(crate) fn local_python(version: &str, app_data: Option<&Path>) -> Option<PathBuf> {
     if !["311", "312", "313"].contains(&version) {
         return None;
     }
@@ -391,7 +391,7 @@ fn piper_catalog(app_data: Option<&Path>) -> Vec<NarratorVoiceInfo> {
 }
 
 #[cfg(windows)]
-fn engine(path: &Path, app_data: Option<&Path>) -> PathBuf {
+pub(crate) fn engine(path: &Path, app_data: Option<&Path>) -> PathBuf {
     fs::read_to_string(path.join("shared-runtime"))
         .ok()
         .and_then(|s| local_python(s.trim(), app_data))
@@ -399,7 +399,7 @@ fn engine(path: &Path, app_data: Option<&Path>) -> PathBuf {
 }
 
 #[cfg(not(windows))]
-fn engine(path: &Path, app_data: Option<&Path>) -> PathBuf {
+pub(crate) fn engine(path: &Path, app_data: Option<&Path>) -> PathBuf {
     let _ = app_data;
     let venv_py3 = path.join("venv").join("bin").join("python3");
     if venv_py3.is_file() {
@@ -412,7 +412,7 @@ fn engine(path: &Path, app_data: Option<&Path>) -> PathBuf {
     venv_py3
 }
 
-fn python(path: &Path, app_data: Option<&Path>) -> Command {
+pub(crate) fn python(path: &Path, app_data: Option<&Path>) -> Command {
     let mut cmd = Command::new(engine(path, app_data));
     #[cfg(windows)]
     {
@@ -423,7 +423,7 @@ fn python(path: &Path, app_data: Option<&Path>) -> Command {
     cmd
 }
 
-fn run(cmd: &mut Command) -> Result<Vec<u8>, String> {
+pub(crate) fn run(cmd: &mut Command) -> Result<Vec<u8>, String> {
     let out = cmd.output().map_err(clean_err)?;
     if !out.status.success() {
         let stderr_text = String::from_utf8_lossy(&out.stderr);
@@ -621,7 +621,7 @@ fn http_agent() -> ureq::Agent {
         .build()
 }
 
-fn fetch_json_with_retry(url: &str, stage: &str) -> Result<serde_json::Value, String> {
+pub(crate) fn fetch_json_with_retry(url: &str, stage: &str) -> Result<serde_json::Value, String> {
     let agent = http_agent();
     let mut last_err = String::new();
     for attempt in 0..=3 {
@@ -706,7 +706,7 @@ fn extract_zip_plain(archive_path: &Path, target_dir: &Path) -> Result<(), Strin
     Ok(())
 }
 
-fn download_resumable(
+pub(crate) fn download_resumable(
     url: &str,
     cache_path: &Path,
     expected_sha256: Option<&str>,
@@ -1031,7 +1031,7 @@ fn install_speech_pip_packages(
 }
 
 #[cfg(windows)]
-fn ensure_python_runtime(
+pub(crate) fn ensure_python_runtime(
     data_dir: &Path,
     target: &Path,
     cache_dir: &Path,
@@ -1077,7 +1077,7 @@ fn ensure_python_runtime(
 }
 
 #[cfg(target_os = "linux")]
-fn ensure_python_runtime(
+pub(crate) fn ensure_python_runtime(
     data_dir: &Path,
     target: &Path,
     cache_dir: &Path,
@@ -1148,7 +1148,7 @@ fn ensure_python_runtime(
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn ensure_python_runtime(
+pub(crate) fn ensure_python_runtime(
     _data_dir: &Path,
     _target: &Path,
     _cache_dir: &Path,

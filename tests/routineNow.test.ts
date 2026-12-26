@@ -31,3 +31,17 @@ test("now and next, named by label or category", () => {
   assert.equal(rhythmFor({ ...routine.blocks[0], label: "Deep work" }, "Work"), "ultradian");
   assert.equal(rhythmFor(routine.blocks[1], "Meals"), null);
 });
+
+test("a saved interruption ends the current interval and schedules the remainder next", () => {
+  const broken = { ...routine, blocks: [...routine.blocks,
+    { id: "break", day0: 1, day1: 1, start: 600, end: 630, label: "Walk", category: "fun" },
+  ] };
+  const morning = routineMoment(broken, new Date(2026, 11, 1, 9, 40), true);
+  assert.equal(morning.now?.until, "10:00");
+  assert.equal(morning.next?.name, "Walk");
+  const walk = routineMoment(broken, new Date(2026, 11, 1, 10, 10), true);
+  assert.equal(walk.now?.name, "Walk");
+  assert.equal(walk.next?.name, "Work");
+  assert.equal(walk.next?.wait, 20);
+  assert.equal(broken.blocks[0].end, 17 * 60);
+});

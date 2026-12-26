@@ -1,3 +1,4 @@
+import { usePaneKeys } from "../windows/paneScope";
 // The Skill Tree: plates with branches of silver between them. The Scene paints the surface;
 // this holds the words, the pointer and the one loop that moves plates, branches, lamp and view together.
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type Ref } from "react";
@@ -45,11 +46,13 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
   onToggle: (id: string) => void;
   onAddAt: (at: Point) => void;
 }) {
+  const ownsKeys = usePaneKeys();
   const svg = useRef<SVGSVGElement>(null);
   const world = useRef<SVGGElement>(null);
   const ghost = useRef<SVGGElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const size = useRef({ left: 0, top: 0, width: 0, height: 0 });
+  const size = useRef({ width: 0, height: 0 });
+  const followFit = useRef(true);
   const scene = useRef<Scene | null>(null);
   const eased = useRef(new Map<string, Ease>());
   const lamp = useRef<Point | null>(null);
@@ -195,11 +198,18 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
     if (drawn) { home.prepend(drawn.canvas); drawn.onChange = ok => { setFlat(!ok); run(); }; }
     const measure = () => {
       const b = home.getBoundingClientRect(), was = size.current;
-      size.current = { left: b.left, top: b.top, width: b.width, height: b.height };
-      // Keep what was in the middle in the middle.
-      if (was.width && (was.width !== b.width || was.height !== b.height)) {
-        const dx = (b.width - was.width) / 2, dy = (b.height - was.height) / 2;
-        for (const c of [cam.current, want.current]) { c.x += dx; c.y += dy; }
+      // A background tab has no usable dimensions. Keep the last real view.
+      if (!b.width || !b.height) return;
+      size.current = { width: b.width, height: b.height };
+      if (was.width !== b.width || was.height !== b.height) {
+        if (followFit.current) {
+          want.current = fitted();
+          cam.current = { ...want.current };
+        } else {
+          // A manually zoomed or panned tree retains its center and scale.
+          const dx = (b.width - was.width) / 2, dy = (b.height - was.height) / 2;
+          for (const c of [cam.current, want.current]) { c.x += dx; c.y += dy; }
+        }
         clock.current = performance.now(); step.current();
       }
       run();
@@ -213,20 +223,26 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
   // ---------- The view ----------
   function fitted(): Camera {
     const box = size.current;
-    const xs = [-CENTRE.w / 2, CENTRE.w / 2, ...live.current.steps.flatMap(s => [s.x - HEAD.w / 2, s.x + HEAD.w / 2])], ys = [-CENTRE.h / 2, CENTRE.h / 2, ...live.current.steps.map(s => s.y)];
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys) - HEAD.h / 2, y1 = Math.max(...ys) + HEAD.h / 2;
+    let x0 = -CENTRE.w / 2, x1 = CENTRE.w / 2, y0 = -CENTRE.h / 2, y1 = CENTRE.h / 2;
+    for (const s of live.current.steps) {
+      x0 = Math.min(x0, s.x - HEAD.w / 2); x1 = Math.max(x1, s.x + HEAD.w / 2);
+      y0 = Math.min(y0, s.y - HEAD.h / 2); y1 = Math.max(y1, s.y + HEAD.h / 2);
+    }
     // Clear of the bar at the top and the buttons at the bottom.
-    const side = 44, top = 78, bottom = 66, w = Math.max(80, box.width - side * 2), h = Math.max(80, box.height - top - bottom);
+    const compact = box.height < 360;
+    const side = 44, top = compact ? 50 : 78, bottom = compact ? 54 : 66;
+    const w = Math.max(80, box.width - side * 2), h = Math.max(80, box.height - top - bottom);
     const z = Math.max(.22, Math.min(1.1, w / (x1 - x0), h / (y1 - y0)));
     return { z, x: side + w / 2 - (x0 + x1) / 2 * z, y: top + h / 2 - (y0 + y1) / 2 * z };
   }
   function zoomAt(px: number, py: number, by: number) {
+    followFit.current = false;
     const w = want.current, z = Math.max(.22, Math.min(2.2, w.z * by)), r = z / w.z;
     want.current = { z, x: px - (px - w.x) * r, y: py - (py - w.y) * r };
     run();
   }
   useImperativeHandle(ref, () => ({
-    fit: () => { want.current = fitted(); run(); },
+    fit: () => { followFit.current = true; want.current = fitted(); run(); },
     zoom: by => { const b = size.current; zoomAt(b.width / 2, b.height / 2, by); },
     // Only when the plate is off the window or under the panel, and only as far as it takes.
     show: id => {
@@ -235,10 +251,11 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
       const w = want.current, hw = (s.parent === null ? HEAD.w : STEP.w) / 2 * w.z + 14, hh = 32 * w.z + 14, sx = s.x * w.z + w.x, sy = s.y * w.z + w.y;
       const right = b.width - (b.width > 760 ? 340 : 0), bottom = b.height - (b.width > 760 ? 0 : b.height * .47);
       const dx = sx - hw < 0 ? hw - sx : sx + hw > right ? right - hw - sx : 0, dy = sy - hh < 66 ? 66 + hh - sy : sy + hh > bottom ? bottom - hh - sy : 0;
-      if (dx || dy) { want.current = { ...w, x: w.x + dx, y: w.y + dy }; run(); }
+      if (dx || dy) { followFit.current = false; want.current = { ...w, x: w.x + dx, y: w.y + dy }; run(); }
     },
   }));
   useLayoutEffect(() => {
+    followFit.current = true;
     shown.current.clear(); eased.current.clear();
     want.current = fitted(); cam.current = { ...want.current };
     step.current(true);
@@ -252,9 +269,9 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
     const el = svg.current!;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      const b = size.current;
+      const b = el.getBoundingClientRect();
       // Two fingers sideways pan; the wheel and pinching zoom.
-      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { want.current = { ...want.current, x: want.current.x - e.deltaX }; run(); return; }
+      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { followFit.current = false; want.current = { ...want.current, x: want.current.x - e.deltaX }; run(); return; }
       zoomAt(e.clientX - b.left, e.clientY - b.top, Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * (e.ctrlKey ? .008 : .0022)));
     };
     el.addEventListener("wheel", wheel, { passive: false });
@@ -262,8 +279,9 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- Pointer ----------
-  const toWorld = (e: { clientX: number; clientY: number }): Point => {
-    const b = size.current, c = cam.current;
+  // A pane can move or swap places without triggering a ResizeObserver.
+  const toWorld = (e: { clientX: number; clientY: number }, b = svg.current!.getBoundingClientRect()): Point => {
+    const c = cam.current;
     return { x: (e.clientX - b.left - c.x) / c.z, y: (e.clientY - b.top - c.y) / c.z };
   };
   const near = (p: Point, not: string) => live.current.steps.find(s => { const q = shown.current.get(s.id) ?? s; return s.id !== not && Math.abs(q.x - p.x) < STEP.w / 2 && Math.abs(q.y - p.y) < STEP.h / 2 + 6; })?.id ?? null;
@@ -284,7 +302,7 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
     if (drag.current.kind === "pan") want.current = { ...cam.current };
   }
   function move(e: ReactPointerEvent<SVGSVGElement>) {
-    const d = drag.current, box = size.current;
+    const d = drag.current, box = e.currentTarget.getBoundingClientRect();
     // The lamp leans towards the pointer.
     lampTo.current = { x: box.width * .42 + (e.clientX - box.left - box.width * .42) * .62, y: box.height * .2 + (e.clientY - box.top - box.height * .2) * .5 };
     const on = d ? null : (e.target as Element).closest<SVGGElement>("[data-node]")?.dataset.node ?? null;
@@ -295,6 +313,7 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
     if (!d.moved && Math.hypot(dx, dy) < 5) return;
     if (!d.moved) { d.moved = true; setMode(d.kind); }
     if (d.kind === "pan") {
+      followFit.current = false;
       const now = performance.now(), dt = Math.max(1, now - d.t);
       d.vx = .6 * d.vx + .4 * (e.clientX - d.last.x) / dt; d.vy = .6 * d.vy + .4 * (e.clientY - d.last.y) / dt;
       d.last = { x: e.clientX, y: e.clientY }; d.t = now;
@@ -304,7 +323,7 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
       const from = d.start.get(d.id)!, to = slide({ x: from.x + dx / cam.current.z, y: from.y + dy / cam.current.z });
       for (const [id, p] of d.start) held.current.set(id, id === d.id ? to : follow(from, to, p));
     } else {
-      const p = toWorld(e), on = near(p, d.id);
+      const p = toWorld(e, box), on = near(p, d.id);
       if (on !== d.over) { d.over = on; joining.current = on; setOver(on); }
       const end = on ? shown.current.get(on)! : snap(p);
       d.at = end;
@@ -341,6 +360,7 @@ export function SkillCanvas({ skill, selected, onSelect, onMove, onGrow, onLink,
   // Escape while dragging puts everything back.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (!ownsKeys(e)) return;
       if (e.key !== "Escape" || !drag.current) return;
       e.preventDefault(); e.stopImmediatePropagation();
       drag.current = null; joining.current = null; held.current.clear(); setMode(null); setOver(null);

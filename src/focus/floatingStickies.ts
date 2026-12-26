@@ -2,6 +2,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { loadStickies, saveStickies, type Floating, type Sticky } from "./stickyStore";
+import { screenUrl } from "../lib/devServer.ts";
 
 export const stickyLabel = (id: string) => `sticky-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 /** Room around the note inside its window, for the soft shadow. */
@@ -13,7 +14,7 @@ export async function openStickyWindow(s: Sticky, at: Floating) {
   const existing = await WebviewWindow.getByLabel(label);
   if (existing) { await existing.setFocus(); return true; }
   const win = new WebviewWindow(label, {
-    url: `index.html?sticky=${encodeURIComponent(s.id)}`,
+    url: screenUrl(`index.html?sticky=${encodeURIComponent(s.id)}`),
     title: `Note ${s.n}`,
     x: Math.round(at.x), y: Math.round(at.y), width: Math.round(at.w), height: Math.round(at.h),
     minWidth: 180, minHeight: 140,

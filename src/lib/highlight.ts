@@ -1,4 +1,4 @@
-// Highlights look like a real marker on paper: a band of translucent ink with soft, streaky edges and darker ends,
+// Highlights look like a real marker on paper: one even wash of translucent ink,
 // with the text left in the theme's own ink. The colour a note stores is a name for the colour; the ink it is painted
 // with comes from markerInk, and how it is painted is decided by styles/highlight.css, so the words stay readable in every theme.
 

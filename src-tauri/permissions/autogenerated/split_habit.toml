@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-split-habit"
+description = "Enables the split_habit command without any pre-configured scope."
+commands.allow = ["split_habit"]
+
+[[permission]]
+identifier = "deny-split-habit"
+description = "Denies the split_habit command without any pre-configured scope."
+commands.deny = ["split_habit"]

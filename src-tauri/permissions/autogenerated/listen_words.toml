@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-listen-words"
+description = "Enables the listen_words command without any pre-configured scope."
+commands.allow = ["listen_words"]
+
+[[permission]]
+identifier = "deny-listen-words"
+description = "Denies the listen_words command without any pre-configured scope."
+commands.deny = ["listen_words"]

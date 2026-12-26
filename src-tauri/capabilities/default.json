@@ -4,8 +4,12 @@
   "description": "Default capability for the Margin Ant main window",
   "windows": [
     "main",
-    "sticky-*"
+    "sticky-*",
+    "item-*"
   ],
+  "remote": {
+    "urls": ["http://localhost:1420", "http://localhost:1420/*"]
+  },
   "permissions": [
     "core:default",
     "core:window:allow-destroy",
@@ -30,6 +34,10 @@
     "core:window:allow-is-maximized",
     "core:window:allow-set-focus",
     "core:window:allow-set-size",
-    "core:window:allow-set-position"
+    "core:window:allow-set-position",
+    "core:window:allow-set-title",
+    "core:window:allow-current-monitor",
+    "core:window:allow-unminimize",
+    "core:window:allow-show"
   ]
 }

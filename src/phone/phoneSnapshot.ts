@@ -37,7 +37,7 @@ export function buildSnapshot(doc: CalendarDocument, focus: FocusLike, now: Date
         const whole = o.event.allDay || o.event.start === null || !(o.first && o.last);
         return {
           title: o.event.title, allDay: whole, start: whole ? null : o.event.start, end: whole ? null : o.event.end,
-          color: color.get(o.event.calendarId) ?? HEX.slate, done: o.done, location: o.event.location,
+          color: o.event.color ? HEX[o.event.color] : color.get(o.event.calendarId) ?? HEX.slate, done: o.done, location: o.event.location,
         };
       }),
     });

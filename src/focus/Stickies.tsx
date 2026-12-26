@@ -82,6 +82,20 @@ export function StickyCard({ s, onPatch, onDelete, lifted = false, rail, tools, 
 // ---------- Notes inside the Focus room ----------
 
 type Box = { x: number; y: number; w: number; h: number };
+type Bounds = { width: number; height: number };
+
+// Project the saved note into the current room. Resizing or hiding the pane
+// must never rewrite its position in the user's full-size workspace.
+function visibleBox({ x, y, w, h }: Box, bounds: Bounds): Box {
+  if (!bounds.width || !bounds.height) return { x, y, w, h };
+  const width = Math.min(w, Math.max(1, bounds.width - 16));
+  const height = Math.min(h, Math.max(1, bounds.height - 16));
+  return {
+    x: Math.max(8, Math.min(x, bounds.width - width - 8)),
+    y: Math.max(8, Math.min(y, bounds.height - height - 8)),
+    w: width, h: height,
+  };
+}
 
 export function Stickies({ stickies, update, area }: {
   stickies: Sticky[]; update: (change: (list: Sticky[]) => Sticky[]) => void; area: React.RefObject<HTMLElement | null>;
@@ -91,6 +105,20 @@ export function Stickies({ stickies, update, area }: {
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [, tick] = useState(0);
   const shown = stickies.filter(s => !s.floating);
+  const hasNotes = shown.length > 0;
+  const [bounds, setBounds] = useState<Bounds>({ width: 0, height: 0 });
+  useEffect(() => {
+    const room = area.current;
+    if (!room || !hasNotes) return;
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = room;
+      if (width && height) setBounds(prev => prev.width === width && prev.height === height ? prev : { width, height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(room);
+    return () => observer.disconnect();
+  }, [area, hasNotes]);
   const latest = useRef(stickies);
   latest.current = stickies;
 
@@ -110,30 +138,30 @@ export function Stickies({ stickies, update, area }: {
     const s = latest.current.find(x => x.id === id);
     if (s && s.z < top) patch(id, { z: top + 1 });
   };
-  const clamp = (b: Box): Box => {
-    const r = area.current?.getBoundingClientRect();
-    if (!r) return b;
-    return { ...b, x: Math.min(Math.max(8, b.x), r.width - 60), y: Math.min(Math.max(8, b.y), r.height - 40) };
-  };
 
   function drag(e: ReactPointerEvent<HTMLElement>, s: Sticky, mode: "move" | "resize") {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !bounds.width || !bounds.height) return;
     e.preventDefault(); e.stopPropagation();
     toFront(s.id);
     const x0 = e.clientX, y0 = e.clientY;
-    let box: Box = { x: s.x, y: s.y, w: s.w, h: s.h };
+    const start = visibleBox(s, bounds);
+    let box = start;
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - x0, dy = ev.clientY - y0;
-      box = mode === "move" ? clamp({ ...box, x: s.x + dx, y: s.y + dy })
-        : { ...box, w: Math.min(MAX_W, Math.max(MIN_W, s.w + dx)), h: Math.min(MAX_H, Math.max(MIN_H, s.h + dy)) };
+      box = mode === "move" ? visibleBox({ ...start, x: start.x + dx, y: start.y + dy }, bounds)
+        : { ...start,
+            w: Math.min(bounds.width - start.x - 8, MAX_W, Math.max(MIN_W, start.w + dx)),
+            h: Math.min(bounds.height - start.y - 8, MAX_H, Math.max(MIN_H, start.h + dy)) };
       setMoving({ id: s.id, box });
     };
-    const up = () => {
+    const up = (event: PointerEvent) => {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       setMoving(null);
-      patch(s.id, box);
+      if (event.type === "pointerup" && box !== start) patch(s.id, mode === "move" ? { x: box.x, y: box.y } : box);
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
 
   function remove(id: string) {
@@ -162,7 +190,7 @@ export function Stickies({ stickies, update, area }: {
   return (
     <div className="stickies" aria-label="Sticky notes">
       {shown.map(s => {
-        const box = moving?.id === s.id ? moving.box : s;
+        const box = visibleBox(moving?.id === s.id ? moving.box : s, bounds);
         const isLifted = lifted === s.id;
         return (
           <StickyCard key={s.id} s={s} lifted={isLifted} onPatch={change => { patch(s.id, change); if (change.pinned && isLifted) setLifted(null); }}
@@ -186,7 +214,7 @@ export function Stickies({ stickies, update, area }: {
         );
       })}
       {shown.filter(s => !s.pinned).map(s => {
-        const box = moving?.id === s.id ? moving.box : s;
+        const box = visibleBox(moving?.id === s.id ? moving.box : s, bounds);
         return <i key={`r-${s.id}`} className="sticky-resize" aria-hidden="true" style={{ left: box.x + box.w - 18, top: box.y + box.h - 18, zIndex: s.z + 1 }}
           onPointerDown={e => drag(e, s, "resize")} />;
       })}

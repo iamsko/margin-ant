@@ -1,0 +1,17 @@
+/* One wide bar to grab. Nothing in it fades or moves by itself: it is exactly where the hand put it. */
+.bar { position: relative; display: flex; align-items: center; justify-content: space-between; height: 36px; overflow: hidden; border-radius: 9px;
+  background: var(--bar-track, color-mix(in srgb, var(--ink-primary) 9%, transparent)); cursor: ew-resize; touch-action: none; user-select: none; font: 500 13px/1 var(--font-sans); }
+.bar:hover { background: var(--bar-track-hover, color-mix(in srgb, var(--ink-primary) 13%, transparent)); }
+.bar i { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.bar-fill { background: color-mix(in srgb, var(--ink-primary) 20%, transparent); }
+.bar[data-held] .bar-fill { background: color-mix(in srgb, var(--ink-primary) 28%, transparent); }
+.bar-middle { width: 1px; background: color-mix(in srgb, var(--ink-primary) 30%, transparent); }
+.bar i.bar-edge { top: 8px; bottom: 8px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink-primary); }
+.bar[data-held] i.bar-edge { top: 5px; bottom: 5px; }
+.bar-name { position: relative; padding-left: 14px; color: var(--ink-primary); pointer-events: none; }
+.bar-name[data-changed]::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
+.bar button.bar-value { position: relative; height: 100%; min-width: 44px; padding: 0 14px 0 8px; border: 0; background: transparent; color: var(--ink-primary); font: inherit; font-variant-numeric: tabular-nums; text-align: right; cursor: text; }
+.bar button.bar-value:hover { text-decoration: underline; text-underline-offset: 3px; }
+.bar input.bar-type { position: relative; width: 62px; height: 26px; margin-right: 6px; padding: 0 8px; box-sizing: border-box; border: 0; border-radius: 6px; background: var(--bg-surface); color: var(--ink-primary); font: inherit; text-align: right; user-select: text; }
+.bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .bar { height: 44px; } }

@@ -1,0 +1,71 @@
+/* The crayon pens (lib/pens.ts draws the strokes). Each line of a highlight gets its own stroke: a rough left end, a body,
+   and a rough right end. The ends sit in a sliver of padding. The margin takes most of it back, and the rest keeps the stroke off the words beside it. */
+.folio-prose .ProseMirror mark[data-color][data-pen],
+html[data-scheme] .folio-prose .ProseMirror mark[data-color][data-pen],
+html[data-scheme] mark[data-color][data-pen] {
+  --pen-end: 0.37em;
+  /* Shown for the moment before the stroke is drawn. */
+  --pen-plain: linear-gradient(transparent 12%, var(--hl) 12% 88%, transparent 88%);
+  margin: 0 -0.22em;
+  /* Nothing above or below: the ends are measured with the padding and the body without it, and both must be equally tall. */
+  padding: 0 var(--pen-end);
+  border-radius: 0;
+  color: inherit;
+  mix-blend-mode: normal;
+  background-color: transparent;
+  background-image: var(--pen-left, none), var(--pen-right, none), var(--pen-middle, var(--pen-plain)), linear-gradient(transparent, transparent);
+  background-position: 0 0, 100% 0, 0 0, 0 0;
+  background-size: calc(var(--pen-end) + 1px) 100%, calc(var(--pen-end) + 1px) 100%, auto 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat, repeat-x, no-repeat;
+  background-origin: padding-box, padding-box, content-box, padding-box;
+  background-clip: padding-box, padding-box, content-box, padding-box;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+html[data-scheme] mark[data-color][data-pen="crayon"], html[data-scheme] .folio-prose .ProseMirror mark[data-color][data-pen="crayon"] { color: var(--hl-text, #1d1c19); }
+/* Over the words: the words themselves are the lowest layer, so only their tops and tails show past the wax. */
+html[data-scheme] mark[data-color][data-pen="cross"],
+html[data-scheme] .folio-prose .ProseMirror mark[data-color][data-pen="cross"] {
+  --pen-plain: linear-gradient(transparent 21%, var(--hl) 21% 83%, transparent 83%);
+  --pen-words: var(--tl-text, var(--ink-primary));
+  background-image: var(--pen-left, none), var(--pen-right, none), var(--pen-middle, var(--pen-plain)), linear-gradient(var(--pen-words), var(--pen-words));
+  background-clip: padding-box, padding-box, content-box, text;
+  -webkit-text-fill-color: transparent;
+}
+html[data-scheme] .folio-prose .ProseMirror mark[data-color][data-pen="line"], html[data-scheme] mark[data-color][data-pen="line"] { --pen-plain: linear-gradient(transparent 83%, var(--hl) 83% 97%, transparent 97%); }
+
+/* While trying pens on a selection, the blue of the selection would hide the stroke. */
+.folio-prose[data-penning] .ProseMirror ::selection { background: color-mix(in srgb, var(--ink-primary) 9%, transparent); }
+
+/* ---- choosing a pen ---- */
+.pen-picker { display: grid; gap: 8px; }
+.pen-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.pen-row button { display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 0; height: 66px; padding: 6px 4px 5px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-secondary); font: 500 12px/1 var(--font-sans); white-space: nowrap; cursor: pointer; transition: background-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(.23, 1, .32, 1); }
+.pen-row button:hover { background: var(--bg-hover); color: var(--ink-primary); }
+.pen-row button:active { transform: scale(.96); }
+.pen-row button[aria-pressed="true"] { background: var(--bg-hover); color: var(--ink-primary); box-shadow: inset 0 0 0 1.5px var(--ink-primary); }
+.pen-row mark { font: 600 17px/1.5 var(--font-sans); letter-spacing: -.01em; }
+html[data-scheme] .pen-row mark:not([data-pen]) { padding: .08em .2em; }
+.pen-colours { display: flex; justify-content: space-between; gap: 2px; }
+.pen-colours > * { position: relative; display: grid; flex: 1; place-items: center; height: 32px; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.pen-colours i { width: 20px; height: 20px; border-radius: 50%; background: var(--dot); transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.pen-colours > :hover i { transform: scale(1.18); }
+.pen-colours > :active i { transform: scale(.92); }
+.pen-colours [aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--ink-primary); }
+.pen-colours label i { background: conic-gradient(#d9574b, #d9b44b, #6fb76a, #4fb0b5, #5c86d6, #a96bcb, #d9574b); }
+.pen-colours input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pen-colours > :is(button:focus-visible, label:focus-within), .pen-row button:focus-visible, .pen-more button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+.pen-more { display: flex; justify-content: space-between; gap: 4px; padding-top: 7px; border-top: 1px solid var(--border-subtle); }
+.pen-more button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-secondary); font: 500 13px/1 var(--font-sans); white-space: nowrap; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.pen-more button:hover:not(:disabled) { background: var(--bg-hover); color: var(--ink-primary); }
+.pen-more button:disabled { opacity: .35; cursor: default; }
+
+/* The same picker, beside whatever is selected. */
+.pen-float { position: fixed; z-index: 8000; box-sizing: border-box; width: 324px; max-width: calc(100vw - 16px); padding: 8px; border-radius: 14px; background: var(--bg-raised); color: var(--ink-primary); box-shadow: var(--shadow-popover), 0 0 0 1px var(--border-hairline); user-select: none; animation: pen-in 180ms cubic-bezier(.23, 1, .32, 1); }
+@keyframes pen-in { from { opacity: 0; transform: translateY(var(--from, 6px)) scale(.96); } }
+.bar-panel .pen-picker { padding: 2px 2px 4px; }
+@media (prefers-reduced-motion: reduce) { .pen-float { animation-name: pen-fade; } }
+@keyframes pen-fade { from { opacity: 0; } }
+@media print { .pen-float { display: none; } }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dissolve-stack"
+description = "Enables the dissolve_stack command without any pre-configured scope."
+commands.allow = ["dissolve_stack"]
+
+[[permission]]
+identifier = "deny-dissolve-stack"
+description = "Denies the dissolve_stack command without any pre-configured scope."
+commands.deny = ["dissolve_stack"]

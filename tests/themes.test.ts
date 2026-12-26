@@ -1,4 +1,4 @@
-// The seven themes, how an old saved name becomes one of them, and how a theme is put on the page.
+// The eight themes, how an old saved name becomes one of them, and how a theme is put on the page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { THEMES, applyTheme, themeFrom, themeInfo } from "../src/lib/themes.ts";
@@ -8,13 +8,13 @@ const fakeRoot = () => {
   return { a, style: {} as Record<string, string>, setAttribute: (k: string, v: string) => { a[k] = v; } } as unknown as HTMLElement & { a: Record<string, string> };
 };
 
-test("there are exactly seven themes, each with a unique id and a scheme", () => {
-  assert.deepEqual(THEMES.map(t => t.id), ["stone", "linen", "studio", "vellum", "dusk", "graphite", "obsidian"]);
-  assert.equal(new Set(THEMES.map(t => t.id)).size, 7);
-  assert.deepEqual(THEMES.map(t => t.scheme), ["light", "light", "light", "light", "dark", "dark", "dark"]);
+test("there are exactly eight themes, each with a unique id and a scheme", () => {
+  assert.deepEqual(THEMES.map(t => t.id), ["stone", "linen", "studio", "vellum", "dusk", "graphite", "obsidian", "picture"]);
+  assert.equal(new Set(THEMES.map(t => t.id)).size, 8);
+  assert.deepEqual(THEMES.map(t => t.scheme), ["light", "light", "light", "light", "dark", "dark", "dark", "dark"]);
 });
 
-test("every theme the app used to have maps to one of the seven", () => {
+test("every theme the app used to have maps to one of today's", () => {
   const old = { warm: "linen", sage: "linen", rose: "linen", light: "studio", sky: "studio", dark: "graphite", glass: "graphite", midnight: "obsidian", ember: "dusk" };
   for (const [from, to] of Object.entries(old)) assert.equal(themeFrom(from), to, from);
   for (const t of THEMES) assert.equal(themeFrom(t.id), t.id);

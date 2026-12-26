@@ -2151,71 +2151,51 @@ dialog.folio-dialog::backdrop {
   }
 }
 
-/* --- Shared Floating Media Toolbar --- */
+/* --- The gallery's bar --- */
 
 .folio-media-bar {
   position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%) translateY(-4px);
+  bottom: calc(100% + 10px);
+  left: 0;
   z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 2px;
-  max-width: calc(100% - 20px);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 4px 6px;
-  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
-  backdrop-filter: blur(12px) saturate(1.2);
-  border: 1px solid color-mix(in srgb, var(--border-hairline) 90%, transparent);
-  border-radius: 999px;
-  box-shadow: 0 6px 22px color-mix(in srgb, #000 16%, transparent), 0 1px 2px color-mix(in srgb, #000 8%, transparent);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 150ms var(--ease-out),
-    transform 150ms var(--ease-out);
-}
-
-.folio-media-bar::-webkit-scrollbar {
   display: none;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  box-shadow: var(--shadow-popover);
 }
 
-.folio-media-bar.is-visible,
-.folio-image-figure:hover .folio-media-bar,
-.folio-gallery-shell:hover .folio-media-bar {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateX(-50%) translateY(0);
-}
-
-.folio-image-node.is-resizing .folio-media-bar {
-  opacity: 0;
-  pointer-events: none;
+.folio-media-bar.is-visible {
+  display: inline-flex;
 }
 
 .img-tb-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  height: 25px;
-  min-width: 25px;
-  padding: 0 5px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  gap: 5px;
+  height: 30px;
+  min-width: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
   background: transparent;
   color: var(--ink-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   flex: none;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.img-tb-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 .img-tb-btn:hover {
@@ -2226,15 +2206,6 @@ dialog.folio-dialog::backdrop {
 .img-tb-btn.is-active {
   background: var(--accent-tint);
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-}
-
-.img-tb-btn.img-tb-accent {
-  color: var(--accent);
-}
-
-.img-tb-btn.img-tb-accent:hover {
-  background: var(--accent-tint);
 }
 
 .img-tb-btn.is-danger:hover {
@@ -2242,204 +2213,30 @@ dialog.folio-dialog::backdrop {
   color: var(--danger);
 }
 
-.img-tb-pill {
-  padding: 0 8px;
-}
-
-.img-tb-num,
-.img-tb-text {
-  padding: 0 6px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+.img-tb-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .img-tb-seg {
   display: inline-flex;
-  align-items: center;
-  gap: 1px;
 }
 
 .img-tb-drag {
+  min-width: 24px;
+  padding: 0 2px;
   cursor: grab;
-  color: var(--ink-muted);
-}
-
-.img-tb-drag:active {
-  cursor: grabbing;
 }
 
 .img-tb-sep {
   width: 1px;
-  height: 14px;
+  height: 16px;
   background: var(--border-hairline);
-  margin: 0 3px;
+  margin: 0 4px;
   flex: none;
 }
 
-/* --- Single Editorial Image --- */
-
-.folio-image-node {
-  margin: 12px 0;
-  display: flex;
-  position: relative;
-  clear: both;
-}
-
-.folio-image-node.align-left {
-  justify-content: flex-start;
-}
-
-.folio-image-node.align-center {
-  justify-content: center;
-}
-
-.folio-image-node.align-right {
-  justify-content: flex-end;
-}
-
-.folio-image-node.align-full {
-  justify-content: stretch;
-}
-
-.folio-image-node.align-float-left {
-  float: left;
-  clear: none;
-  margin: 4px 20px 12px 0;
-  max-width: 52%;
-}
-
-.folio-image-node.align-float-right {
-  float: right;
-  clear: none;
-  margin: 4px 0 12px 20px;
-  max-width: 52%;
-}
-
-.folio-image-figure {
-  position: relative;
-  margin: 0;
-  max-width: 100%;
-  display: inline-flex;
-  flex-direction: column;
-}
-
-.folio-image-frame {
-  position: relative;
-  display: inline-block;
-  max-width: 100%;
-  border-radius: 10px;
-  overflow: hidden;
-  transition:
-    box-shadow 180ms var(--ease-out),
-    transform 180ms var(--ease-out),
-    padding 180ms var(--ease-out),
-    background-color 180ms var(--ease-out);
-}
-
-.folio-image-el {
-  display: block;
-  max-width: 100%;
-  border-radius: 10px;
-  margin: 0 !important;
-  cursor: pointer;
-  user-select: none;
-}
-
-/* Frame treatments */
-.folio-image-node.is-frame-clean .folio-image-frame {
-  box-shadow: 0 1px 2px color-mix(in srgb, #000 6%, transparent);
-}
-
-.folio-image-node.is-frame-framed .folio-image-frame {
-  padding: 6px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border-hairline);
-  border-radius: 12px;
-  box-shadow: 0 2px 8px color-mix(in srgb, #000 6%, transparent);
-}
-
-.folio-image-node.is-frame-framed .folio-image-el {
-  border-radius: 7px;
-}
-
-.folio-image-node.is-frame-lifted .folio-image-frame {
-  box-shadow:
-    0 14px 36px -10px color-mix(in srgb, #000 28%, transparent),
-    0 4px 12px -4px color-mix(in srgb, #000 12%, transparent);
-}
-
-.folio-image-node.is-selected .folio-image-frame {
-  box-shadow: 0 0 0 2px var(--accent), 0 8px 24px -8px color-mix(in srgb, #000 18%, transparent);
-}
-
-.folio-image-node.is-drop-target .folio-image-frame,
-.folio-gallery-node.is-drop-target .folio-gallery-shell {
-  box-shadow: 0 0 0 2px var(--accent);
-}
-
-/* Sleek Notion/Craft-style side resize rails */
-.img-rail {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 6px;
-  height: clamp(32px, 34%, 72px);
-  border-radius: 999px;
-  background: color-mix(in srgb, #ffffff 88%, transparent);
-  border: 1px solid color-mix(in srgb, #000 32%, transparent);
-  box-shadow: 0 2px 8px color-mix(in srgb, #000 26%, transparent);
-  cursor: ew-resize;
-  opacity: 0;
-  z-index: 16;
-  transition:
-    opacity 140ms ease,
-    transform 140ms var(--ease-out),
-    background-color 140ms ease;
-}
-
-.img-rail-l {
-  left: 8px;
-}
-
-.img-rail-r {
-  right: 8px;
-}
-
-.folio-image-frame:hover .img-rail,
-.folio-image-node.is-selected .img-rail,
-.folio-image-node.is-resizing .img-rail {
-  opacity: 0.9;
-}
-
-.img-rail:hover,
-.folio-image-node.is-resizing .img-rail {
-  opacity: 1;
-  background: var(--accent);
-  border-color: color-mix(in srgb, #ffffff 70%, transparent);
-  transform: translateY(-50%) scaleY(1.08);
-}
-
-.img-size-pill {
-  position: absolute;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: color-mix(in srgb, #000 76%, transparent);
-  backdrop-filter: blur(8px);
-  color: #ffffff;
-  font-size: 11.5px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.img-size-pill.is-snapped {
-  background: var(--accent);
-}
-
+/* Single pictures are in note-pictures.css. The gallery still uses this caption. */
 .folio-image-caption {
   margin-top: 8px;
 }
@@ -2925,8 +2722,6 @@ dialog.folio-dialog::backdrop {
 
 @media print {
   .folio-media-bar,
-  .img-rail,
-  .img-size-pill,
   .folio-tile-actions,
   .folio-gallery-add-tile,
   .folio-gallery-drop-badge,
@@ -2934,7 +2729,6 @@ dialog.folio-dialog::backdrop {
     display: none !important;
   }
 
-  .folio-image-node,
   .folio-gallery-node {
     break-inside: avoid;
   }
@@ -3425,6 +3219,23 @@ dialog.folio-dialog::backdrop {
   white-space: nowrap;
 }
 
+.editor-footer-settings {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  margin: -3px -6px -3px 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.editor-footer-settings:hover { background: var(--bg-hover); color: var(--ink-primary); }
+.editor-footer-settings:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
 .editor-footer-synced {
   display: inline-flex;
   align-items: center;
@@ -3812,3 +3623,18 @@ html {
   background: var(--selection);
   color: var(--ink-primary);
 }
+
+/* A mod that failed to open (src/mods/ModRoom.tsx). */
+.mod-failed {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  height: 100%;
+  min-height: 240px;
+  padding: 32px;
+  color: var(--ink-secondary);
+  font: 14px/1.5 var(--font-sans);
+  text-align: center;
+}
+.mod-failed b { color: var(--ink-primary); font-weight: 600; }

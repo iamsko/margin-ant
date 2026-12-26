@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-studio-follow"
+description = "Enables the studio_follow command without any pre-configured scope."
+commands.allow = ["studio_follow"]
+
+[[permission]]
+identifier = "deny-studio-follow"
+description = "Denies the studio_follow command without any pre-configured scope."
+commands.deny = ["studio_follow"]

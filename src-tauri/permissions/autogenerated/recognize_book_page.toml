@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recognize-book-page"
+description = "Enables the recognize_book_page command without any pre-configured scope."
+commands.allow = ["recognize_book_page"]
+
+[[permission]]
+identifier = "deny-recognize-book-page"
+description = "Denies the recognize_book_page command without any pre-configured scope."
+commands.deny = ["recognize_book_page"]

@@ -9,10 +9,12 @@
     <script>
       // Wear the saved theme before the first paint, so the app never flashes the wrong colours.
       (function () {
-        var dark = { dusk: 1, graphite: 1, obsidian: 1 }, ok = { stone: 1, linen: 1, studio: 1, vellum: 1, dusk: 1, graphite: 1, obsidian: 1 };
+        var dark = { dusk: 1, graphite: 1, obsidian: 1 }, ok = { stone: 1, linen: 1, studio: 1, vellum: 1, dusk: 1, graphite: 1, obsidian: 1, picture: 1 };
         var old = { warm: "linen", sage: "linen", rose: "linen", light: "studio", sky: "studio", dark: "graphite", glass: "graphite", midnight: "obsidian", ember: "dusk" };
         var id = "linen";
         try { var v = (localStorage.getItem("marginant.theme") || "").toLowerCase(); id = ok[v] ? v : old[v] || "linen"; } catch (e) {}
+        // "Your picture" is dark glass or light glass.
+        if (id === "picture") try { var b = JSON.parse(localStorage.getItem("marginant.backdrop")); dark.picture = b.items.find(function (i) { return i.id === b.current; }).look.tone !== "light"; } catch (e) { dark.picture = 1; }
         var r = document.documentElement;
         r.setAttribute("data-theme", id);
         r.setAttribute("data-scheme", dark[id] ? "dark" : "light");
@@ -22,6 +24,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

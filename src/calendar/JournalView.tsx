@@ -1,3 +1,4 @@
+import { usePaneKeys } from "../windows/paneScope";
 // The Calendar's Journal: a small month on the left, one plain page of writing per day on the right.
 // Pages are kept by date in their own table, never in Spaces, folders or note search.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +21,7 @@ const short = (day: string) => fromKey(day).toLocaleDateString(undefined, { week
 type Status = "loading" | "failed" | "saved" | "waiting" | "saving" | "error";
 
 export function JournalView({ today, weekStart }: { today: string; weekStart: 0 | 1 }) {
+  const ownsKeys = usePaneKeys();
   const [day, setDay] = useState(today);
   const [month, setMonth] = useState(today);
   const [page, setPage] = useState<JournalPage | null>(null);
@@ -135,6 +137,7 @@ export function JournalView({ today, weekStart }: { today: string; weekStart: 0 
   // ---------- Keys ----------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!ownsKeys(e)) return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || document.querySelector("dialog[open], .cal-settings")) return;
       if (typing(e.target)) {
         if (e.key === "Escape" && e.target === area.current) { e.preventDefault(); area.current?.blur(); }

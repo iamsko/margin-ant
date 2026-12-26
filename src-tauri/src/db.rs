@@ -173,7 +173,16 @@ pub struct TrashItem {
     pub deleted_at: String,
 }
 
-/// A single saved snapshot of a note, used by the History panel.
+/// One saved version of a note with its words, for the time machine.
+#[derive(Debug, Clone, Serialize)]
+pub struct NoteRevision {
+    pub id: String,
+    pub title: String,
+    pub content_json: String,
+    pub content_html: String,
+}
+
+/// A single saved snapshot of a note, used by the time machine.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoteRevisionSummary {
     pub id: String,
@@ -219,6 +228,7 @@ fn normalize_theme(theme: &str) -> String {
         "dusk" => "dusk".to_string(),
         "graphite" => "graphite".to_string(),
         "obsidian" => "obsidian".to_string(),
+        "picture" => "picture".to_string(),
         "light" => "light".to_string(),
         "dark" => "dark".to_string(),
         "glass" => "glass".to_string(),
@@ -337,14 +347,26 @@ fn make_snippet(content_text: &str, query: &str) -> String {
     }
 }
 
+/// Keeps the story of a note without keeping everything: the newest 60 versions, one an hour for the last two weeks,
+/// one a day before that, and always the very first. The time machine shows them as one line.
 fn prune_revisions(conn: &Connection, note_id: &str) -> Result<(), String> {
+    let hourly_since = (Utc::now() - Duration::days(14)).to_rfc3339();
     conn.execute(
         "DELETE FROM note_revisions
          WHERE note_id = ?1
            AND id NOT IN (
-               SELECT id FROM note_revisions WHERE note_id = ?1 ORDER BY created_at DESC LIMIT 100
+               SELECT id FROM note_revisions WHERE note_id = ?1 ORDER BY created_at DESC LIMIT 60
+           )
+           AND id NOT IN (
+               SELECT id FROM (SELECT id, MIN(created_at) FROM note_revisions WHERE note_id = ?1)
+           )
+           AND id NOT IN (
+               SELECT id FROM (
+                   SELECT id, MAX(created_at) FROM note_revisions WHERE note_id = ?1
+                   GROUP BY substr(created_at, 1, CASE WHEN created_at > ?2 THEN 13 ELSE 10 END)
+               )
            )",
-        params![note_id],
+        params![note_id, hourly_since],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -1863,7 +1885,7 @@ impl Database {
                  JOIN notes n ON n.id = r.note_id
                  WHERE r.note_id = ?1 AND n.deleted_at IS NULL
                  ORDER BY r.created_at DESC
-                 LIMIT 100",
+                 LIMIT 1000",
             )
             .map_err(|e| e.to_string())?;
 
@@ -1883,6 +1905,20 @@ impl Database {
 
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())
+    }
+
+    pub fn get_note_revision(&self, note_id: &str, revision_id: &str) -> Result<NoteRevision, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.query_row(
+            "SELECT r.id, r.title, r.content_json, r.content_html
+             FROM note_revisions r JOIN notes n ON n.id = r.note_id
+             WHERE r.id = ?1 AND r.note_id = ?2 AND n.deleted_at IS NULL",
+            params![revision_id, note_id],
+            |row| Ok(NoteRevision { id: row.get(0)?, title: row.get(1)?, content_json: row.get(2)?, content_html: row.get(3)? }),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "That version is no longer there.".to_string())
     }
 
     pub fn restore_note_revision(
@@ -3302,6 +3338,36 @@ four", "[]", "[]").unwrap();
         db.purge_note(&note.id).unwrap();
         assert!(db.get_note(&note.id).is_err());
         assert!(db.list_trash().unwrap().is_empty());
+    }
+
+    #[test]
+    fn old_versions_thin_out_but_the_first_one_stays() {
+        let db = Database::open_in_memory().unwrap();
+        let spaces = db.list_spaces().unwrap();
+        let folder = &db.list_folders(&spaces[0].id).unwrap()[0];
+        let note = db.create_note(&folder.id, Some("Long life".into())).unwrap();
+        let now = Utc::now();
+        {
+            let conn = db.conn.lock().unwrap();
+            // A version every 10 minutes for 40 days.
+            for step in 0..(40 * 24 * 6) {
+                let at = (now - Duration::minutes(step * 10)).to_rfc3339();
+                conn.execute(
+                    "INSERT INTO note_revisions (id, note_id, title, content_json, content_html, content_text, content_md, annotations_json, tags_json, created_at)
+                     VALUES (?1, ?2, 't', '{}', '<p>x</p>', 'x', 'x', '[]', '[]', ?3)",
+                    params![format!("r{step}"), note.id, at],
+                )
+                .unwrap();
+            }
+            prune_revisions(&conn, &note.id).unwrap();
+        }
+        let kept = db.list_note_revisions(&note.id).unwrap();
+        assert_eq!(kept.first().unwrap().id, "r0");
+        assert_eq!(kept.last().unwrap().id, "r5759", "the first version is still there");
+        assert!(kept.len() > 380 && kept.len() < 440, "{}", kept.len());
+        let first = db.get_note_revision(&note.id, "r5759").unwrap();
+        assert_eq!(first.content_html, "<p>x</p>");
+        assert!(db.get_note_revision("another note", "r5759").is_err());
     }
 
     #[test]

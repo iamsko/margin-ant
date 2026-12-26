@@ -1,12 +1,12 @@
 // Agent: chat with Anthropic or OpenAI models using your own API keys, with each provider's thinking settings.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUp, Eye, EyeOff, RefreshCw, Settings as Gear, Square, Trash2, X } from "lucide-react";
 import { ModShell, type RoomProps } from "../mods/ModShell";
 import {
-  PROVIDERS, choices, cleanEndpoint, endpointFor, errorText, failureText, maskKey, openReply, readModelList, readStream, splitPick,
+  PROVIDERS, choices, cleanEndpoint, endpointFor, errorText, failureText, maskKey, openReply, providerHost, readModelList, readStream, splitPick,
   type AgentSettings, type Effort, type Provider, type ProviderSettings, type Turn,
 } from "./agentModel";
-import { getAgentSettings, saveAgentSettings } from "./settingsStore";
+import { getAgentSettings, saveAgentSettings, subscribeAgentSettings } from "./settingsStore";
 import { AskPane } from "../sidekick/AskPane";
 import type { NoteSummary } from "../types";
 import "./agent.css";
@@ -33,7 +33,7 @@ const EFFORTS: { value: Effort; label: string }[] = [
 ];
 
 export function AgentRoom(props: RoomProps & { ai?: AiBridge }) {
-  const [settings, setSettings] = useState<AgentSettings>(getAgentSettings);
+  const settings = useSyncExternalStore(subscribeAgentSettings, getAgentSettings);
   const [lines, setLines] = useState<Line[]>(loadChat);
   const [view, setView] = useState<"chat" | "settings">(() => (settings.keys.anthropic || settings.keys.openai ? "chat" : "settings"));
   const [draft, setDraft] = useState("");
@@ -41,10 +41,7 @@ export function AgentRoom(props: RoomProps & { ai?: AiBridge }) {
   const stop = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  const save = useCallback((next: AgentSettings) => {
-    setSettings(next);
-    saveAgentSettings(next);
-  }, []);
+  const save = saveAgentSettings;
   useEffect(() => { try { localStorage.setItem(CHAT_KEY, JSON.stringify(lines.slice(-200))); } catch { /* not saved */ } }, [lines]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [lines, view]);
   useEffect(() => () => stop.current?.abort(), []);
@@ -161,7 +158,7 @@ function SettingsView({ settings, onSave, onDone }: { settings: AgentSettings; o
           <h1>Settings</h1>
           <button type="button" className="mod-main" onClick={onDone}>Done</button>
         </header>
-        <p className="mod-muted">Keys stay on this computer and are sent only to the provider they belong to.</p>
+        <p className="mod-muted">Keys are encrypted on this computer. Notes, Agent, PDF and Writer use the same keys and servers.</p>
         {PROVIDERS.map(p => <ProviderCard key={p.id} provider={p.id} name={p.name} hint={p.keyHint} settings={settings} onSave={onSave} />)}
       </div>
     </div>
@@ -190,7 +187,9 @@ function ProviderCard({ provider, name, hint, settings, onSave }: { provider: Pr
       if (!res.ok) throw new Error(errorText(res.status, await res.text()));
       const ids = readModelList(provider, await res.json());
       if (!ids.length) throw new Error("The key worked but no models came back.");
-      onSave({ ...settings, keys: { ...settings.keys, [provider]: k }, models: { ...settings.models, [provider]: ids } });
+      const latest = getAgentSettings();
+      if (latest.keys[provider] !== k || latest.settings[provider].endpoint !== s.endpoint) return;
+      onSave({ ...latest, models: { ...latest.models, [provider]: ids } });
       setNote(`Key works. ${ids.length} models found.`);
     } catch (err) { setNote(`Could not check: ${failureText(provider, err)}`); }
     finally { setBusy(false); }
@@ -198,7 +197,7 @@ function ProviderCard({ provider, name, hint, settings, onSave }: { provider: Pr
 
   function saveKey() {
     const k = typed.trim();
-    if (!k) return;
+    if (!k || busy) return;
     onSave({ ...settings, keys: { ...settings.keys, [provider]: k } });
     setTyped(""); setShow(false);
     void refresh(k);
@@ -218,6 +217,7 @@ function ProviderCard({ provider, name, hint, settings, onSave }: { provider: Pr
   return (
     <section className="agent-card" aria-label={name}>
       <h2>{name}</h2>
+      <small>Requests and key checks go to {providerHost(provider, s)}.</small>
       <div className="agent-key">
         {key && !typed ? (
           <>

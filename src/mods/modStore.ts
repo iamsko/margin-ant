@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useWindowCloseSave } from "../lib/windowCloseSave";
 
-export type ModName = "skills";
+// A mod's id. Built-in rooms and loose-file mods use the same store.
+export type ModName = string;
 const SAVE_DELAY = 350;
 const browserKey = (room: ModName) => `marginant.mod.${room}.v1`;
 export const makeId = () => crypto.randomUUID();

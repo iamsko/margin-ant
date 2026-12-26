@@ -1,6 +1,6 @@
 // Draws board items as SVG text. The screen and the "copy as image" export share this, so they always match.
 import { dashArray, shapeOutline } from "./style.ts";
-import { INK, paintOf, boundsOf, brushOutline, headShape, inkJitter, inkOutline, linkGeometry, penWidth, shapeWidth, smoothPath, stampPoints, starPath, thin, type Item, type Pt, type TextFont } from "./model.ts";
+import { INK, paintOf, boundsOf, brushOutline, headShape, inkJitter, inkOutline, linkGeometry, scaledWidth, shapeWidth, smoothPath, stampPoints, starPath, thin, type Item, type Pt, type TextFont } from "./model.ts";
 
 const hexRe = /^#([0-9a-f]{6})$/i;
 
@@ -59,26 +59,26 @@ export function svgOf(it: Item, exporting = false, lift = false, items: Item[] =
 
 function draw(it: Item, exporting: boolean, lift: boolean, items: Item[]): string {
   if (it.t === "stroke") {
-    const w = penWidth(it.pen, it.size), col = penColor(it.color, lift);
+    const k = it.k ?? 1, w = scaledWidth(it), col = penColor(it.color, lift);
     switch (it.pen) {
       case "highlighter":
-        return `<path d="${smoothPath(thin(it.pts, 1.2))}" fill="none" stroke="${col}" stroke-opacity="0.38" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" style="mix-blend-mode:multiply"/>`;
+        return `<path d="${smoothPath(thin(it.pts, 1.2 * k))}" fill="none" stroke="${col}" stroke-opacity="0.38" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" style="mix-blend-mode:multiply"/>`;
       case "marker":
-        return `<path d="${smoothPath(thin(it.pts, 0.8))}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        return `<path d="${smoothPath(thin(it.pts, 0.8 * k))}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
       case "pencil":
         // Two thin passes, the second a touch lighter and shifted, give the line a pencil's uneven edge.
-        return `<path d="${smoothPath(thin(it.pts, 0.7))}" fill="none" stroke="${col}" stroke-opacity="0.82" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` +
-          `<path d="${smoothPath(thin(it.pts.map(([x, y]) => [x + 0.35, y - 0.3] as Pt), 0.9))}" fill="none" stroke="${col}" stroke-opacity="0.35" stroke-width="${w * 0.7}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        return `<path d="${smoothPath(thin(it.pts, 0.7 * k))}" fill="none" stroke="${col}" stroke-opacity="0.82" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` +
+          `<path d="${smoothPath(thin(it.pts.map(([x, y]) => [x + 0.35 * k, y - 0.3 * k] as Pt), 0.9 * k))}" fill="none" stroke="${col}" stroke-opacity="0.35" stroke-width="${w * 0.7}" stroke-linecap="round" stroke-linejoin="round"/>`;
       case "brush":
         return `<path d="${brushOutline(thin(it.pts, 1.5), w)}" fill="${col}" stroke="${col}" stroke-width="0.6" stroke-linejoin="round"/>`;
       case "stars":
         return stampPoints(it.pts, w * 1.15).map(([x, y], i) => `<path d="${starPath(x, y, (w / 2) * (i % 3 === 0 ? 1.15 : i % 3 === 1 ? 0.9 : 1))}" fill="${col}" stroke="${col}" stroke-width="1" stroke-linejoin="round"/>`).join("");
       default:
-        return `<path d="${inkOutline(thin(it.pts, 0.6), w)}" fill="${col}" stroke="${col}" stroke-width="0.4" stroke-linejoin="round"/>`;
+        return `<path d="${inkOutline(thin(it.pts, 0.6 * k), w + 0.4 * k, k)}" fill="${col}"/>`;
     }
   }
   if (it.t === "shape") {
-    const sw = shapeWidth(it.size), col = penColor(it.color, lift);
+    const sw = shapeWidth(it.size) * (it.k ?? 1), col = penColor(it.color, lift);
     const { x, y, w, h } = it;
     if (it.kind === "arrow") {
       // An older board's arrow runs corner to corner, with an open head.

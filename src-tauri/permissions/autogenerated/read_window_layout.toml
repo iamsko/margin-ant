@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-window-layout"
+description = "Enables the read_window_layout command without any pre-configured scope."
+commands.allow = ["read_window_layout"]
+
+[[permission]]
+identifier = "deny-read-window-layout"
+description = "Denies the read_window_layout command without any pre-configured scope."
+commands.deny = ["read_window_layout"]

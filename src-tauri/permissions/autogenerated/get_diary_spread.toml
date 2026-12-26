@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-diary-spread"
+description = "Enables the get_diary_spread command without any pre-configured scope."
+commands.allow = ["get_diary_spread"]
+
+[[permission]]
+identifier = "deny-get-diary-spread"
+description = "Denies the get_diary_spread command without any pre-configured scope."
+commands.deny = ["get_diary_spread"]

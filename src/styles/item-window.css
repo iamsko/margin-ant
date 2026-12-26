@@ -1,0 +1,10 @@
+/* A note's, a book's or a room's own window (ItemWindow.tsx). */
+.item-window { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg-surface); color: var(--ink-primary); }
+.item-window-note > * { flex: 1; min-height: 0; }
+.item-window-book > *, .item-window-room > * { flex: 1; min-height: 0; }
+.item-window-shelf { overflow: auto; padding: 36px 28px 28px; }
+.item-window-empty { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; background: var(--bg-surface); color: var(--ink-secondary); }
+.item-window-empty button { justify-self: center; height: 30px; padding: 0 14px; border: 1px solid var(--border-hairline); border-radius: 8px; background: transparent; color: var(--ink-primary); }
+.item-window-toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 80vw; padding: 8px 14px; border-radius: 8px; background: var(--bg-raised); color: var(--danger); box-shadow: var(--shadow-popover); z-index: 50; }
+.item-window { container: pane / size; transform: translateZ(0); overflow: hidden; }
+html.has-item-chrome #root > :is(.item-window, .item-window-empty) { top: var(--caption-height); }

@@ -1,0 +1,18 @@
+/* Desk lamp switch (LampButton.tsx). Sits in the top strip just left of the window buttons and
+   looks like them: no border, no fill until hovered. When the lamp is on, the icon takes the ink
+   colour and a small warm dot shows under it. */
+.lamp-button {
+  position: fixed; top: 8px; right: 8px; z-index: 9999;
+  display: grid; place-items: center; width: 40px; height: 26px; padding: 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--ink-muted); cursor: default;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+html.has-window-chrome .lamp-button { top: 0; right: 230px; }
+.lamp-button:hover { background: var(--bg-hover); color: var(--ink-primary); }
+.lamp-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.lamp-button[data-on] { color: var(--ink-primary); }
+.lamp-button[data-on]::after {
+  content: ""; position: absolute; bottom: 3px; left: 50%; width: 3px; height: 3px; margin-left: -1.5px;
+  border-radius: 50%; background: #e8b04a;
+}
+@media print { .lamp-button { display: none; } }

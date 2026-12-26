@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-space"
+description = "Enables the save_space command without any pre-configured scope."
+commands.allow = ["save_space"]
+
+[[permission]]
+identifier = "deny-save-space"
+description = "Denies the save_space command without any pre-configured scope."
+commands.deny = ["save_space"]

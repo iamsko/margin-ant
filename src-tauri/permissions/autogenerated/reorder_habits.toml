@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reorder-habits"
+description = "Enables the reorder_habits command without any pre-configured scope."
+commands.allow = ["reorder_habits"]
+
+[[permission]]
+identifier = "deny-reorder-habits"
+description = "Denies the reorder_habits command without any pre-configured scope."
+commands.deny = ["reorder_habits"]

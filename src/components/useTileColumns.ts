@@ -1,3 +1,4 @@
+import { usePaneKeys } from "../windows/paneScope";
 import { useEffect, useRef, useState } from "react";
 import { nextColumns } from "../lib/spaceGroups";
 
@@ -13,6 +14,7 @@ const read = () => {
 
 /** Ctrl and the wheel, or Ctrl with plus and minus, make the squares bigger or smaller. */
 export function useTileColumns(grid: HTMLElement | null) {
+  const ownsKeys = usePaneKeys();
   const [columns, setColumns] = useState<number | null>(read);
   const last = useRef(0);
 
@@ -41,6 +43,7 @@ export function useTileColumns(grid: HTMLElement | null) {
       step(event.deltaY < 0);
     };
     const keys = (event: KeyboardEvent) => {
+      if (!ownsKeys(event)) return;
       if (!(event.ctrlKey || event.metaKey) || event.altKey || document.querySelector("dialog[open]")) return;
       if (event.key === "=" || event.key === "+") step(true);
       else if (event.key === "-") step(false);

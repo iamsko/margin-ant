@@ -1,0 +1,1180 @@
+diff --git a/apps/pdfcraft-web/src/api.rs b/apps/pdfcraft-web/src/api.rs
+index 77dc0da..5053727 100644
+--- a/apps/pdfcraft-web/src/api.rs
++++ b/apps/pdfcraft-web/src/api.rs
+@@ -1,5 +1,6 @@
+ //! `window.pdfcraft`: the page command API (`craft-web-api`, storytold/craft-libs#413) over the app's
+-//! UI control channel (`craft::automation::ControlChannel`), opt-in with `?control`.
++//! UI control channel (`craft::automation::ControlChannel`). Embedded mode exposes only
++//! `sidekick.read` and `sidekick.apply`; the full UI API remains opt-in with `?control`.
+ //!
+ //! The crate owns the JavaScript side (`request`, `execute`, `commands`, `docInspect`, `uiInspect`,
+ //! `screenshot`, as promises with a timeout). This module is PdfCraft's part: a [`Request`] that
+@@ -8,8 +9,8 @@
+ //! `execute` runs a registry command with `ui.command`, `docInspect` is `ui.state` and `uiInspect`
+ //! is `ui.inspect`.
+ //!
+-//! The channel keeps the accessibility tree of every frame, so it is off unless the page asks for it
+-//! (`?control`), as FigCraft's is. A call that gets no reply in `REPLY_DEADLINE` is withdrawn through
++//! Only full control keeps the accessibility tree of every frame. A call that gets no reply in
++//! `REPLY_DEADLINE` is withdrawn through
+ //! its `Dispatch`: one still queued is dropped, and one the app already started may still apply, which
+ //! the error says.
+ 
+@@ -70,8 +71,11 @@ mod web {
+     /// Put `window.pdfcraft` on the page, sending its calls to the app on `requests` (the app
+     /// holds the other end, `attach_control`). An existing `window.pdfcraft` keeps the functions
+     /// it already has.
+-    pub fn install(requests: Sender<ControlRequest>, wake: craft::host::Wake) {
++    pub fn install(requests: Sender<ControlRequest>, wake: craft::host::Wake, full_control: bool) {
+         let request: Request = Rc::new(move |method, params| {
++            if !full_control && !matches!(method.as_str(), "sidekick.read" | "sidekick.apply") {
++                return Box::pin(async { json!({"ok": false, "error": "UI automation is disabled."}) });
++            }
+             let params = if method == "ui.command" { command_params(params) } else { params };
+             let (control, replies) = ControlRequest::new(method, params);
+             let control = control.with_deadline();
+@@ -81,7 +85,8 @@ mod web {
+             enqueue(&requests, control, || wake.wake());
+             Box::pin(wait(replies, dispatch))
+         });
+-        if let Err(e) = Rc::new(PageApi::new(APP, methods(), request)).install() {
++        let available = if full_control { methods() } else { Methods::NONE };
++        if let Err(e) = Rc::new(PageApi::new(APP, available, request)).install() {
+             eframe::web_sys::console::warn_1(&format!("PdfCraft: couldn't install window.{APP}: {e:?}").into());
+         }
+     }
+diff --git a/apps/pdfcraft-web/src/main.rs b/apps/pdfcraft-web/src/main.rs
+index f82f89b..c44533d 100644
+--- a/apps/pdfcraft-web/src/main.rs
++++ b/apps/pdfcraft-web/src/main.rs
+@@ -27,7 +27,7 @@ fn main() {
+                     install_runtime(cc, startup_lang(settings.get().behavior.language.as_deref()))?;
+                     let ctx = cc.egui_ctx.clone();
+                     let wake = craft::host::Wake::new(move || ctx.request_repaint());
+-                    // Files to open: a `?file=` download, the embedding page's `pdfcraft:open`, a drop.
++                    // Files to open: the embedding page's `pdfcraft:open`, a drop.
+                     let (intake, opens) = craft::platform::open::FileIntake::new(wake.clone());
+                     // Picks read the browser's files, holding at most `MAX_OPEN_BYTES` until they are taken; saves go
+                     // through the browser's save picker or download.
+@@ -56,30 +56,8 @@ fn main() {
+                     app.renderer = Some("WebGL (glow)".to_owned());
+                     app.apply_settings(&settings.get());
+                     app.attach_settings(settings);
+-                    // `?embedded`: hide external community links when framed without `allow-popups` (#2490).
+-                    if query_flag("embedded") {
+-                        app.embedded = true;
+-                    }
+-                    // `?file=<url>` opens a PDF from a URL (same-origin or CORS-enabled).
+-                    if let Some(url) = query_param("file") {
+-                        let opens = opens.clone();
+-                        let ctx = cc.egui_ctx.clone();
+-                        wasm_bindgen_futures::spawn_local(async move {
+-                            let name = url.rsplit('/').next().unwrap_or("document.pdf").split('?').next().unwrap_or("document.pdf").to_string();
+-                            match fetch_bytes(&url).await {
+-                                Ok(bytes) => opens.open_bytes(name, Arc::from(bytes)),
+-                                Err(e) => {
+-                                    eframe::web_sys::console::error_1(&format!("PdfCraft: could not fetch {url}: {e}").into());
+-                                    // Shown in the app too, not only in the console (#173).
+-                                    let text = pdfcraft_ui_egui::i18n::fmt(
+-                                        pdfcraft_ui_egui::i18n::t("Couldn't open {name}: {e}"),
+-                                        &[("name", &name), ("e", &e)],
+-                                    );
+-                                    let _ = craft::ui::notices::NoticeCenter::new().post(&ctx, &craft::ui::notices::PostedNotice::new(text), &[]);
+-                                }
+-                            }
+-                        });
+-                    }
++                    // Local PDF pane. Files enter through the picker, a drop or the host bridge.
++                    app.embedded = true;
+                     // Host modes (`host` below, over `craft-web-host`): `?host=parent`, a
+                     // same-origin page embedding PdfCraft in an iframe (such as the Nextcloud
+                     // app), or `data-host="page"` on the canvas, a host that runs the module in
+@@ -98,16 +76,19 @@ fn main() {
+                         bridge.post_ready();
+                     } else if query_param("host").as_deref() == Some("parent") {
+                         eframe::web_sys::console::warn_1(
+-                            &"PdfCraft: ?host=parent needs a framing page on the same origin; saves download instead".into(),
++                            &"PDF: ?host=parent needs a framing page on the same origin; saves download instead".into(),
+                         );
+                     }
+-                    // `?control`: `window.pdfcraft`, the page's command API (`api`). Opt-in: the control
+-                    // channel keeps the accessibility tree of every frame.
+-                    if query_param("control").is_some() {
+-                        craft::ui::runtime::windows::WindowHost::of(&cc.egui_ctx).keep_access_tree();
++                    // Embedded hosts use the two document methods. Full UI automation, including
++                    // retaining the accessibility tree on every frame, still needs ?control.
++                    let full_control = query_param("control").is_some();
++                    if full_control || app.host_dirty.is_some() {
++                        if full_control {
++                            craft::ui::runtime::windows::WindowHost::of(&cc.egui_ctx).keep_access_tree();
++                        }
+                         let (requests, receiver) = std::sync::mpsc::channel();
+                         app.attach_control(craft::automation::ControlChannel::new(receiver));
+-                        api::install(requests, wake);
++                        api::install(requests, wake, full_control);
+                     }
+                     Ok(Box::new(app))
+                 }),
+@@ -150,26 +131,6 @@ fn query_param(key: &str) -> Option<String> {
+     web_sys::UrlSearchParams::new_with_str(&search).ok()?.get(key)
+ }
+ 
+-#[cfg(target_arch = "wasm32")]
+-fn query_flag(key: &str) -> bool {
+-    let Some(search) = web_sys::window().and_then(|w| w.location().search().ok()) else { return false };
+-    let Ok(params) = web_sys::UrlSearchParams::new_with_str(&search) else { return false };
+-    params.has(key) && params.get(key).as_deref() != Some("0") && params.get(key).as_deref() != Some("false")
+-}
+-
+-#[cfg(target_arch = "wasm32")]
+-async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+-    use eframe::wasm_bindgen::JsCast;
+-    let window = web_sys::window().ok_or("no window")?;
+-    let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(url)).await.map_err(|e| format!("{e:?}"))?;
+-    let resp: web_sys::Response = resp.dyn_into().map_err(|_| "not a response")?;
+-    if !resp.ok() {
+-        return Err(format!("HTTP {}", resp.status()));
+-    }
+-    let buf = wasm_bindgen_futures::JsFuture::from(resp.array_buffer().map_err(|e| format!("{e:?}"))?).await.map_err(|e| format!("{e:?}"))?;
+-    Ok(js_sys::Uint8Array::new(&buf).to_vec())
+-}
+-
+ /// The app's canvas: the one element `index.html` and every embedding page must provide, with
+ /// the id the app looks up.
+ #[cfg(target_arch = "wasm32")]
+@@ -268,13 +229,13 @@ mod host {
+     fn queue_open(name: &str, data: &FileData, opens: &IntakeSender) {
+         let name = if name == "document" { DEFAULT_NAME } else { name }.to_string();
+         let FileData::Bytes(view) = data else {
+-            eframe::web_sys::console::warn_1(&format!("PdfCraft: host file {name} came as a File; PdfCraft reads bytes only; not opened").into());
++            eframe::web_sys::console::warn_1(&format!("PDF: host file {name} came as a File; expected raw bytes; not opened").into());
+             return;
+         };
+         // A file from the host is untrusted input: refuse an oversized one before copying it into the app's memory.
+         if data.size() > MAX_OPEN_BYTES as f64 {
+             eframe::web_sys::console::warn_1(
+-                &format!("PdfCraft: host file is {} bytes, over the {} MiB host open limit; not opened", data.size(), MAX_OPEN_BYTES >> 20).into(),
++                &format!("PDF: host file is {} bytes, over the {} MiB host open limit; not opened", data.size(), MAX_OPEN_BYTES >> 20).into(),
+             );
+             return;
+         }
+diff --git a/crates/create/src/lib.rs b/crates/create/src/lib.rs
+index 3fc5299..4e04416 100644
+--- a/crates/create/src/lib.rs
++++ b/crates/create/src/lib.rs
+@@ -84,6 +84,7 @@ impl Pages {
+ fn set_title(doc: &mut Document, title: &str) {
+     let mut info = Dict::new();
+     info.set(b"Title".to_vec(), PdfString::text(title));
++    #[cfg(not(target_arch = "wasm32"))]
+     info.set(b"Producer".to_vec(), PdfString::text("PdfCraft"));
+     let r = doc.add(info);
+     doc.trailer_mut().set(b"Info".to_vec(), Object::Ref(r));
+diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
+index 8c89dcf..d685f72 100644
+--- a/crates/engine/src/commands.rs
++++ b/crates/engine/src/commands.rs
+@@ -471,11 +471,17 @@ pub const COMMANDS: &[CommandSpec] = &[
+     c("prepress.hairlines", "Fix hairlines…", None, None, Modification, "minus"),
+     c("page.properties", "Page properties…", PAGES, None, Modification, "info"),
+     c("help.shortcuts", "Keyboard shortcuts", HELP, None, Nothing, "circle-help"),
++    #[cfg(not(target_arch = "wasm32"))]
+     c("help.discord", "Join the ArtCraft Discord", HELP, None, Nothing, "messages-square"),
++    #[cfg(not(target_arch = "wasm32"))]
+     c("help.app_page", "PdfCraft web page", HELP, None, Nothing, "globe"),
++    #[cfg(not(target_arch = "wasm32"))]
+     c("help.github", "PdfCraft on GitHub", HELP, None, Nothing, "code-xml"),
++    #[cfg(not(target_arch = "wasm32"))]
+     c("help.website", "ArtCraft website", HELP, None, Nothing, "open"),
++    #[cfg(not(target_arch = "wasm32"))]
+     c("help.check_updates", "Check for updates…", HELP, None, Nothing, "cloud"),
++    #[cfg(not(target_arch = "wasm32"))]
+     c("help.about", "About PdfCraft", HELP, None, Nothing, "info"),
+ ];
+ 
+diff --git a/crates/export/src/as_docx.rs b/crates/export/src/as_docx.rs
+index 39e2f89..99dca97 100644
+--- a/crates/export/src/as_docx.rs
++++ b/crates/export/src/as_docx.rs
+@@ -46,7 +46,7 @@ pub(crate) fn room_for(media: &[(String, &Image)], im: &Image) -> bool {
+ const FONT: &str = "Arial";
+ 
+ /// The application `docProps/app.xml` names.
+-const APPLICATION: &str = "PdfCraft";
++const APPLICATION: &str = if cfg!(target_arch = "wasm32") { "PDF" } else { "PdfCraft" };
+ 
+ /// A Word document (.docx, Office Open XML). Ordinary pages flow as paragraphs and tables;
+ /// pages with rotated text, or text that overlaps artwork, use floating shapes to retain their layout.
+diff --git a/crates/export/src/as_rtf.rs b/crates/export/src/as_rtf.rs
+index 1828600..3de5739 100644
+--- a/crates/export/src/as_rtf.rs
++++ b/crates/export/src/as_rtf.rs
+@@ -9,7 +9,7 @@ use super::layout::Page;
+ const FONT: &str = "Helvetica";
+ 
+ /// The application the RTF names as its writer (`{\*\generator}`).
+-pub(crate) const GENERATOR: &str = "PdfCraft";
++pub(crate) const GENERATOR: &str = if cfg!(target_arch = "wasm32") { "PDF" } else { "PdfCraft" };
+ 
+ /// Rich Text Format: paragraphs with their sizes, bold, italic and colours, headings, tables,
+ /// pictures, and each page in a section of its own size.
+diff --git a/crates/sign/src/pdf/signing.rs b/crates/sign/src/pdf/signing.rs
+index e8bfa6b..5446042 100644
+--- a/crates/sign/src/pdf/signing.rs
++++ b/crates/sign/src/pdf/signing.rs
+@@ -274,7 +274,7 @@ fn sign_inner(
+         }
+     }
+     let mut app = Dict::new();
+-    app.set(b"Name".to_vec(), Object::name("PdfCraft"));
++    app.set(b"Name".to_vec(), Object::name(if cfg!(target_arch = "wasm32") { "PDF" } else { "PdfCraft" }));
+     let mut build = Dict::new();
+     build.set(b"App".to_vec(), Object::Dict(app));
+     v.set(b"Prop_Build".to_vec(), Object::Dict(build));
+@@ -498,7 +498,7 @@ pub fn timestamp_document(doc: &Document, tsa: &dyn crate::timestamp::TimestampA
+     v.set(b"Contents".to_vec(), Object::String(PdfString { bytes: vec![0; TOKEN_RESERVE], hex: true }));
+     v.set(b"M".to_vec(), PdfString::literal(date.as_bytes().to_vec()));
+     let mut app = Dict::new();
+-    app.set(b"Name".to_vec(), Object::name("PdfCraft"));
++    app.set(b"Name".to_vec(), Object::name(if cfg!(target_arch = "wasm32") { "PDF" } else { "PdfCraft" }));
+     let mut build = Dict::new();
+     build.set(b"App".to_vec(), Object::Dict(app));
+     v.set(b"Prop_Build".to_vec(), Object::Dict(build));
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index 317f766..234b261 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -148,7 +148,7 @@ impl PdfCraftApp {
+         let mark = if dirty { " •" } else { "" };
+         let titled = |name: Option<String>| {
+             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
+-                .map_or_else(|| "PdfCraft".to_owned(), |name| format!("{name}{mark} — PdfCraft"))
++                .map_or_else(|| crate::menus::APP_NAME.to_owned(), |name| format!("{name}{mark} — {}", crate::menus::APP_NAME))
+         };
+         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
+         // The web page's title is what an embedding host reads to tell which file opened, so it
+@@ -517,6 +517,8 @@ impl PdfCraftApp {
+             #[cfg(not(target_arch = "wasm32"))]
+             control_server: None,
+             control_epoch: 0,
++            #[cfg(any(target_arch = "wasm32", test))]
++            sidekick: Default::default(),
+             #[cfg(not(target_arch = "wasm32"))]
+             agents: None,
+             agent_guard: None,
+diff --git a/crates/ui-egui/src/app/links.rs b/crates/ui-egui/src/app/links.rs
+index dbd7574..59b1404 100644
+--- a/crates/ui-egui/src/app/links.rs
++++ b/crates/ui-egui/src/app/links.rs
+@@ -206,9 +206,9 @@ impl PdfCraftApp {
+             Err(e) => {
+                 use pdfcraft_engine::links::BlockedLink;
+                 let template = if matches!(e, BlockedLink::MailFile | BlockedLink::MailEncodedWord) {
+-                    "{who} in this document tried to open an address PdfCraft won't open: {e}."
++                    "{who} in this document requested a blocked address ({e})."
+                 } else {
+-                    "{who} in this document tried to open an address PdfCraft won't open: {e}. Only web (http, https) and email (mailto) links open from documents."
++                    "{who} in this document requested a blocked address ({e}). Only web (http, https) and email (mailto) links open from documents."
+                 };
+                 self.notify_fmt(template, &[("who", tl!(origin.noun())), ("e", &e.to_string())]);
+             }
+diff --git a/crates/ui-egui/src/canvas/area.rs b/crates/ui-egui/src/canvas/area.rs
+index 5f53cca..834f033 100644
+--- a/crates/ui-egui/src/canvas/area.rs
++++ b/crates/ui-egui/src/canvas/area.rs
+@@ -254,7 +254,7 @@ pub(super) fn run_button(
+         }
+         B::Alert(m) => app.notify(m),
+         B::Submit(url) => app.notify_fmt(
+-            "{name} submits the form to {url}; PdfCraft doesn't send form data. Save the document to keep your entries.",
++            "{name} requests submission to {url}. Form data stays local. Save the document to keep your entries.",
+             &[("name", name), ("url", &url)],
+         ),
+         B::ImportIcon => app.choose_field_image_target(app.views[index].id, name, Some(identity)),
+diff --git a/crates/ui-egui/src/canvas/bars.rs b/crates/ui-egui/src/canvas/bars.rs
+index edd0fd0..7a9019b 100644
+--- a/crates/ui-egui/src/canvas/bars.rs
++++ b/crates/ui-egui/src/canvas/bars.rs
+@@ -210,7 +210,7 @@ pub(super) fn notices(
+         Some((
+             IconId::new("triangle-alert"),
+             Tone::Warn,
+-            tl!("This is a dynamic XFA form, which PdfCraft can't display yet. What you see is the file's placeholder page.").to_string(),
++            tl!("Dynamic XFA forms are unsupported. This is the file's placeholder page.").to_string(),
+             false,
+         ))
+     } else if info.xfa == Some(pdfcraft_render::Xfa::Static) {
+@@ -309,13 +309,13 @@ fn cut_pages_bar(view: &mut DocView, ui: &mut egui::Ui) {
+     let n = cut.len();
+     let text = if n == 1 {
+         crate::i18n::fmt(
+-            tl!("Page {page} holds more content than PdfCraft can read: part of it isn't drawn, and only part of its text can be found or copied."),
++            tl!("Page {page} holds more content than the viewer can read: part of it isn't drawn, and only part of its text can be found or copied."),
+             &[("page", &page)],
+         )
+     } else {
+         crate::i18n::fmt(
+             tl!(
+-                "{n} pages hold more content than PdfCraft can read, page {page} first: parts of them aren't drawn, and only part of their text can be found or copied."
++                "{n} pages hold more content than the viewer can read, page {page} first: parts of them aren't drawn, and only part of their text can be found or copied."
+             ),
+             &[("n", &n.to_string()), ("page", &page)],
+         )
+diff --git a/crates/ui-egui/src/canvas/image_pick.rs b/crates/ui-egui/src/canvas/image_pick.rs
+index 555a116..0941e43 100644
+--- a/crates/ui-egui/src/canvas/image_pick.rs
++++ b/crates/ui-egui/src/canvas/image_pick.rs
+@@ -330,7 +330,7 @@ pub(crate) fn show_picked(ui: &mut egui::Ui, body: &PageBody<'_>, session: &Page
+ pub(crate) fn safe_name(s: &str) -> String {
+     let cleaned: String = s.chars().map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { '_' } else { c }).take(80).collect();
+     let cleaned = cleaned.trim().trim_matches('.').to_string();
+-    if cleaned.is_empty() { "PdfCraft".into() } else { cleaned }
++    if cleaned.is_empty() { crate::menus::APP_NAME.into() } else { cleaned }
+ }
+ 
+ /// The per-user folder that holds the file of the last Copy Image in Original Format: `Clipboard`
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index d0e30b6..8f672b1 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -114,7 +114,7 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+     };
+     // The button names the choice it shows; a click steps to the next one.
+     let theme_label = format!("{}: {theme_label}", tl!("Display theme"));
+-    let embedded = app.embedded;
++    let embedded = cfg!(target_arch = "wasm32") || app.embedded;
+     let out = TitleBar::new()
+         .trailing(|ui, _| {
+             // One click to the community, from anywhere in the app (hidden in embedded mode, #2490).
+diff --git a/crates/ui-egui/src/commands.rs b/crates/ui-egui/src/commands.rs
+index 53446aa..e3f404e 100644
+--- a/crates/ui-egui/src/commands.rs
++++ b/crates/ui-egui/src/commands.rs
+@@ -516,6 +516,7 @@ impl PdfCraftApp {
+                     self.notify_tr("Security will be removed when you save");
+                 }
+             }
++            #[cfg(not(target_arch = "wasm32"))]
+             link if pdfcraft_engine::links::for_command(link).is_some() => {
+                 if let Some(l) = pdfcraft_engine::links::for_command(link) {
+                     self.open_url(l.url);
+diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
+index 9cb557a..879ddee 100644
+--- a/crates/ui-egui/src/control.rs
++++ b/crates/ui-egui/src/control.rs
+@@ -66,6 +66,8 @@ use crate::marks_ui::{WATERMARK_DIALOG_KEY, WATERMARK_TEXT_KEY};
+ 
+ mod host;
+ mod requests;
++#[cfg(any(target_arch = "wasm32", test))]
++pub(crate) mod sidekick;
+ 
+ /// The token the next `ui.screenshot` is admitted under; each differs from every pending one.
+ static NEXT_CAPTURE: AtomicU64 = AtomicU64::new(1);
+@@ -82,6 +84,8 @@ impl PdfCraftApp {
+         #[cfg(not(target_arch = "wasm32"))]
+         crate::agents::sync(self, ctx);
+         let Some(mut channel) = self.control.take() else { return };
++        #[cfg(any(target_arch = "wasm32", test))]
++        self.track_sidekick_document();
+         let host = WindowHost::of(ctx);
+         let document = Some(self.capture_document());
+         channel.captures.note_windows(&host, document);
+diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
+index 3338b81..d110b93 100644
+--- a/crates/ui-egui/src/control/requests.rs
++++ b/crates/ui-egui/src/control/requests.rs
+@@ -29,6 +29,8 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
+     }
+     let str_param = |k: &str| p.get(k).and_then(Value::as_str).ok_or_else(|| format!("{method}: missing string parameter {k}"));
+     let r: Result<Value, String> = (|| match method {
++        #[cfg(any(target_arch = "wasm32", test))]
++        "sidekick.read" | "sidekick.apply" => app.sidekick_request(ctx, method, p),
+         "ui.state" => {
+             let mut state = app.state(ctx);
+             // The viewport's facts are fresh in `logic`; the last UI pass's rectangle can be stale.
+diff --git a/crates/ui-egui/src/dialogs/about.rs b/crates/ui-egui/src/dialogs/about.rs
+index 1c9860e..f09589e 100644
+--- a/crates/ui-egui/src/dialogs/about.rs
++++ b/crates/ui-egui/src/dialogs/about.rs
+@@ -44,7 +44,10 @@ fn info(version: Option<&str>) -> AboutInfo {
+ impl PdfCraftApp {
+     /// Opens the About window on `tab` (Help ▸ About, `help.about`).
+     pub(crate) fn open_about(&mut self, tab: AboutTab) {
+-        crate::dialogs::host::open(self, HostedAbout::new(info(self.build_version.as_deref()), crate::credits_data::credits()).tab(tab));
++        // The host distributes credits and license notices with its bundled PDF component.
++        if !cfg!(target_arch = "wasm32") {
++            crate::dialogs::host::open(self, HostedAbout::new(info(self.build_version.as_deref()), crate::credits_data::credits()).tab(tab));
++        }
+     }
+ 
+     /// Opens the link the user activated in the About window, the way the `help.*` link commands do.
+diff --git a/crates/ui-egui/src/dialogs/preferences.rs b/crates/ui-egui/src/dialogs/preferences.rs
+index 7addb39..af80786 100644
+--- a/crates/ui-egui/src/dialogs/preferences.rs
++++ b/crates/ui-egui/src/dialogs/preferences.rs
+@@ -1095,7 +1095,7 @@ impl Prefs<'_> {
+             RowSpec::new("view.zoom", tl!("Custom zoom (%)"), RowKind::int((v.zoom * 100.0).round() as i64, 8..=6400)),
+             RowSpec::new("view.always", tl!("Always use my default zoom and page layout"), RowKind::Bool(d.always_default_view)),
+             RowSpec::new("view.text_links", tl!("Open web and email addresses written in the page text"), RowKind::Bool(d.text_links))
+-                .help(tl!("Only web (http, https) and email addresses open, and PdfCraft asks first, as for other links.")),
++                .help(tl!("Only web and email links can open. Each link requires confirmation.")),
+             RowSpec::new(
+                 "view.selection_footer_percent",
+                 tl!("Footer excluded from text selection (% of page height)"),
+diff --git a/crates/ui-egui/src/dialogs/standards_ui.rs b/crates/ui-egui/src/dialogs/standards_ui.rs
+index 00f4eb3..798c1ef 100644
+--- a/crates/ui-egui/src/dialogs/standards_ui.rs
++++ b/crates/ui-egui/src/dialogs/standards_ui.rs
+@@ -117,7 +117,7 @@ impl PdfCraftApp {
+         let left = issues.len();
+         self.notify(if left == 0 {
+             crate::i18n::fmt(
+-                tl!("PdfCraft's checks now find no problems for {level}. This is not a validator result. Save to keep the changes."),
++                tl!("The built-in checks now find no issues for {level}. Use a validator to confirm compliance. Save to keep the changes."),
+                 &[("level", level.label())],
+             )
+         } else if left == 1 {
+@@ -191,7 +191,7 @@ impl StackDialog for PdfaDialog {
+                     }
+                     Some(Ok(v)) if v.is_empty() => {
+                         Text::new(crate::i18n::fmt(
+-                            tl!("PdfCraft's checks found no problems for {level}. This is not a validator result."),
++                            tl!("The built-in checks found no issues for {level}. Use a validator to confirm compliance."),
+                             &[("level", f.level.label())],
+                         ))
+                         .show(ui);
+diff --git a/crates/ui-egui/src/editing.rs b/crates/ui-egui/src/editing.rs
+index 214289a..0e268e5 100644
+--- a/crates/ui-egui/src/editing.rs
++++ b/crates/ui-egui/src/editing.rs
+@@ -170,7 +170,7 @@ impl PdfCraftApp {
+     }
+ 
+     /// [`Self::apply_edit`], returning why it failed (already shown to the user).
+-    fn try_apply_edit(&mut self, ctx: &egui::Context, edit: Edit) -> Result<(), pdfcraft_engine::EditError> {
++    pub(crate) fn try_apply_edit(&mut self, ctx: &egui::Context, edit: Edit) -> Result<(), pdfcraft_engine::EditError> {
+         let Some((i, id)) = self.active_ids() else { return Err(pdfcraft_engine::EditError::NoDocument) };
+         // Taken whatever happens to this edit, so it never carries over to another.
+         let across_pages = std::mem::take(&mut self.views[i].session.marks_across_pages).filter(|_| annotated_pages(&edit).is_some());
+@@ -394,7 +394,7 @@ impl PdfCraftApp {
+         false
+     }
+ 
+-    fn history_step(&mut self, ctx: &egui::Context, undo: bool) {
++    pub(crate) fn history_step(&mut self, ctx: &egui::Context, undo: bool) {
+         let Some((i, id)) = self.active_ids() else { return };
+         if !self.close_text_editors(ctx, i, id) {
+             return;
+diff --git a/crates/ui-egui/src/home.rs b/crates/ui-egui/src/home.rs
+index 07efde9..bcfea8b 100644
+--- a/crates/ui-egui/src/home.rs
++++ b/crates/ui-egui/src/home.rs
+@@ -47,7 +47,7 @@ fn recommended_grid(ui: &mut egui::Ui, groups: &[&'static ToolGroup], asked: &Re
+         .caption(CaptionPlace::None)
+         .aspect(2.0)
+         .zoom(GridZoom::Fixed(1.05))
+-        .show_items(ui, &Tools(groups.len() + 1), &mut |key, _| {
++        .show_items(ui, &Tools(groups.len() + usize::from(!cfg!(target_arch = "wasm32"))), &mut |key, _| {
+             if let Some(g) = groups.get(*key) {
+                 let description =
+                     g.sections.first().map(|s| s.items.iter().take(3).map(|i| tl!(i.label)).collect::<Vec<_>>().join(" · ")).unwrap_or_default();
+@@ -142,20 +142,30 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+     let pinned_tools: Vec<&'static ToolGroup> = app.pinned_tools.iter().filter_map(|id| catalog::group(id)).collect();
+     let recommended: Vec<&'static ToolGroup> = RECOMMENDED.iter().filter(|id| !app.is_tool_pinned(id)).filter_map(|id| catalog::group(id)).collect();
+     // Embedded mode (#2490) leaves the community card out, as closing it does.
+-    let community_card = !app.community_card_closed && !app.embedded;
++    let community_card = !cfg!(target_arch = "wasm32") && !app.community_card_closed && !app.embedded;
+     let asked = RefCell::new(Vec::new());
+ 
+     // PLAN: assumed fields `recent_view: RecentView` and `recent_sort: RecentSort` on PdfCraftApp (pdf-hub-w1).
+     let (mut view, mut sort) = (app.recent_view, app.recent_sort);
+     let mut screen = StartScreen::new(craft::ui::contract::Bind::bound(&mut view), craft::ui::contract::Bind::bound(&mut sort), &files)
+         .max_recent(app.recent_limit);
+-    if files.is_empty() && app.recent_limit > 0 {
++    if !cfg!(target_arch = "wasm32") && files.is_empty() && app.recent_limit > 0 {
+         screen = screen.max_recent(0).section(StartPlace::AfterSections, |ui, _| {
+             Section::fixed(tl!("Recent").to_string()).strength(HeaderStrength::Heading).quiet_header().show(ui, |ui, _| {
+                 Text::new(tl!("Files you open in PdfCraft appear here. Drop a PDF anywhere to open it.").to_string()).shade(Shade::Muted).show(ui);
+             });
+         });
+     }
++    #[cfg(target_arch = "wasm32")]
++    {
++        screen = screen.max_recent(0).section(StartPlace::BeforeRecent, |ui, _| {
++            let _ = Text::new(tl!("PDF").to_string()).role(TypeRole::Display).show(ui);
++            Row::new().wrap(true).show(ui, |ui, _| {
++                Button::command("file.open").variant(Variant::PRIMARY).label(tl!("Open PDF").to_string()).show(ui);
++                Button::command("create.blank").variant(Variant::SECONDARY).label(tl!("New blank PDF").to_string()).show(ui);
++            });
++        });
++    }
+     screen = screen
+         // Production's start screen: heading-strength section titles (Clear recent beside Recent) and the pinned
+         // folders above the recent files.
+@@ -164,11 +174,14 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+         .offers_new(false)
+         // Open is in the title bar, as in production.
+         .offers_open(false)
+-        .pinned_title(tl!("Folders").to_string())
+-        .section(StartPlace::BeforeRecent, |ui, _| {
++        .pinned_title(tl!("Folders").to_string());
++    #[cfg(not(target_arch = "wasm32"))]
++    {
++        screen = screen.section(StartPlace::BeforeRecent, |ui, _| {
+             let _ = Text::new(tl!("Welcome to PdfCraft").to_string()).role(TypeRole::Display).show(ui);
+             let _ = Text::new(tl!("An open-source PDF workbench — local, private, and scriptable.").to_string()).show(ui);
+         });
++    }
+     if community_card {
+         screen = screen.section(StartPlace::BeforeRecent, |ui, _| {
+             Stack::new().label(tl!("Join the ArtCraft community")).fill_width().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
+@@ -226,13 +239,16 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+                         tool_grid(ui, tl!("Pinned Tools"), &pinned_tools, true, &asked);
+                     }
+                 });
+-        })
+-        .section(StartPlace::AfterSections, |ui, _| {
++        });
++    #[cfg(not(target_arch = "wasm32"))]
++    {
++        screen = screen.section(StartPlace::AfterSections, |ui, _| {
+             let _ = Text::new(tl!("Privacy").to_string()).role(TypeRole::SectionCaption).shade(Shade::Muted).show(ui);
+             let _ =
+                 Text::new(tl!("PdfCraft works offline. No telemetry, no account, and no cloud processing unless you add a provider.").to_string())
+                     .show(ui);
+         });
++    }
+     #[cfg(not(target_arch = "wasm32"))]
+     {
+         screen = if pinned_folders.is_empty() {
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 84126f5..9183258 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -19,7 +19,7 @@ pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
+ };
+ 
+ /// PdfCraft as the framework's services know it (the host, About, recovery).
+-pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: "PdfCraft", version: env!("CARGO_PKG_VERSION") };
++pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: crate::menus::APP_NAME, version: env!("CARGO_PKG_VERSION") };
+ 
+ /// Translate an English UI string into the current language (see [`i18n`]).
+ macro_rules! tl {
+@@ -745,6 +745,8 @@ pub struct PdfCraftApp {
+     pub page_title: String,
+     /// The UI control channel, when enabled (`--control`; off by default).
+     control: Option<craft::automation::ControlChannel>,
++    #[cfg(any(target_arch = "wasm32", test))]
++    pub(crate) sidekick: control::sidekick::State,
+     /// The control server, while it listens (the desktop app's `--control`).
+     #[cfg(not(target_arch = "wasm32"))]
+     control_server: Option<craft::automation::server::Listening>,
+diff --git a/crates/ui-egui/src/menus.rs b/crates/ui-egui/src/menus.rs
+index 2b12f9d..f6f784d 100644
+--- a/crates/ui-egui/src/menus.rs
++++ b/crates/ui-egui/src/menus.rs
+@@ -18,7 +18,7 @@ use crate::{PdfCraftApp, RightPanel};
+ pub(super) mod tab_context;
+ 
+ /// The app's name in the menus the layouts write (About, Hide, Quit).
+-pub(crate) const APP_NAME: &str = "PdfCraft";
++pub(crate) const APP_NAME: &str = if cfg!(target_arch = "wasm32") { "PDF" } else { "PdfCraft" };
+ 
+ /// Menu-only commands. The registry's commands keep their own ids.
+ pub(crate) const CUT: &str = "edit.cut";
+@@ -225,6 +225,9 @@ const SIGN: &[&str] = &[
+     "sign.panel",
+ ];
+ const WINDOW: &[&str] = &["view.next_tab", "view.previous_tab"];
++#[cfg(target_arch = "wasm32")]
++const HELP: &[&str] = &["help.shortcuts"];
++#[cfg(not(target_arch = "wasm32"))]
+ const HELP: &[&str] =
+     &["help.shortcuts", SEP, "help.app_page", "help.github", "help.website", "help.discord", SEP, "help.check_updates", SEP, "help.about"];
+ 
+@@ -427,6 +430,7 @@ impl PdfCraftApp {
+             menu.english = TITLES.iter().find(|t| tl!(t) == menu.title.as_str()).map(|t| (*t).to_owned());
+             name_in_english(&mut menu.children);
+         }
++        #[cfg(not(target_arch = "wasm32"))]
+         bar.tag_item(&CommandRef::new("help.about"), ItemRole::About);
+         bar.tag_item(&CommandRef::new("app.preferences"), ItemRole::Settings);
+         bar.tag_item(&CommandRef::new(QUIT), ItemRole::Quit);
+diff --git a/crates/ui-egui/src/panels/side_panels.rs b/crates/ui-egui/src/panels/side_panels.rs
+index cee5ef2..cbdfbb3 100644
+--- a/crates/ui-egui/src/panels/side_panels.rs
++++ b/crates/ui-egui/src/panels/side_panels.rs
+@@ -682,6 +682,26 @@ pub fn dock(app: &mut PdfCraftApp, ui: &mut Ui) {
+     let organizing = app.active_ids().and_then(|(index, _)| app.views.get(index)).is_some_and(|view| view.organize);
+     let toolbar = active && !app.hotbar_hidden() && !organizing && !expanded;
+     let anchor = rail_anchor(app);
++    // Give the page room in a split. Change the default dock only as the
++    // available space changes, so All tools can still be reopened manually.
++    #[cfg(target_arch = "wasm32")]
++    {
++        let key = egui::Id::new("margin-ant-compact-tools");
++        let (narrow, auto_hidden) = ui.ctx().data(|d| d.get_temp::<(bool, bool)>(key)).unwrap_or_default();
++        let compact = active && ui.available_width() < if narrow { 844.0 } else { 804.0 };
++        let opened = app.dock.layout().contains(&PanelId::Tools);
++        if compact != narrow {
++            let mut hidden = false;
++            if compact && app.left == LeftPanel::AllTools && edge_of(&app.dock, PanelId::Tools).is_some() {
++                hidden = show_panel(app, PanelId::Tools, false).is_ok();
++            } else if !compact && auto_hidden && !opened {
++                let _ = show_panel(app, PanelId::Tools, true);
++            }
++            ui.ctx().data_mut(|d| d.insert_temp(key, (compact, hidden)));
++        } else if auto_hidden && opened {
++            ui.ctx().data_mut(|d| d.insert_temp(key, (compact, false)));
++        }
++    }
+     keep_toolbar_in_the_margin(app);
+     fit_tools_to_window(app, ui);
+     if toolbar {
+diff --git a/crates/ui-egui/src/script_dialog.rs b/crates/ui-egui/src/script_dialog.rs
+index 0adc528..e71e15c 100644
+--- a/crates/ui-egui/src/script_dialog.rs
++++ b/crates/ui-egui/src/script_dialog.rs
+@@ -207,7 +207,7 @@ impl StackDialog for ScriptPromptDialog {
+             if *password {
+                 prompt = prompt.tone(
+                     Tone::Warn,
+-                    tl!("This request comes from the document, not PdfCraft. Only enter a password if you trust this document.").to_string(),
++                    tl!("The document is asking for a password. Only enter one if you trust this document.").to_string(),
+                 );
+             }
+             if !title.is_empty() {
+diff --git a/crates/ui-egui/src/tools/content_ui.rs b/crates/ui-egui/src/tools/content_ui.rs
+index 4a09ac3..4f64acd 100644
+--- a/crates/ui-egui/src/tools/content_ui.rs
++++ b/crates/ui-egui/src/tools/content_ui.rs
+@@ -70,10 +70,10 @@ pub(crate) fn undrawable_message(c: char) -> String {
+ pub(crate) fn undrawn_message(n: &pdfcraft_engine::TextNotice) -> String {
+     let template = if n.redrawn_elsewhere {
+         tl!(
+-            "This field's font can't draw “{c}” ({code}), so PdfCraft shows ? in its place. The value is saved, and other PDF viewers redraw the field from it."
++            "This field's font can't draw “{c}” ({code}), so the viewer displays ? in its place. The value is saved, and other PDF viewers redraw the field from it."
+         )
+     } else {
+-        tl!("The fonts PdfCraft writes with can't draw “{c}” ({code}), so it shows as ? in every PDF viewer. The text is saved.")
++        tl!("The available fonts cannot draw “{c}” ({code}), so it shows as ? in every PDF viewer. The text is saved.")
+     };
+     crate::i18n::fmt(template, &[("c", &n.ch.to_string()), ("code", &format!("U+{:04X}", u32::from(n.ch)))])
+ }
+diff --git a/crates/ui-egui/src/tools/fill_sign/scan.rs b/crates/ui-egui/src/tools/fill_sign/scan.rs
+index 82dfee1..5f4e930 100644
+--- a/crates/ui-egui/src/tools/fill_sign/scan.rs
++++ b/crates/ui-egui/src/tools/fill_sign/scan.rs
+@@ -282,7 +282,7 @@ impl ScanTabState {
+         self.collect(draft);
+ 
+         Text::new(tl!(
+-            "Sign a sheet of white paper and take a photo of it in bright, even light (use the flash). Choose the photo or drop it here: PdfCraft finds the signature and removes the paper."
++            "Sign a sheet of white paper and take a photo of it in bright, even light (use the flash). Choose the photo or drop it here to extract the signature."
+         ))
+         .shade(Shade::Muted)
+         .show(ui);
+diff --git a/crates/ui-egui/src/workflows/js_ui.rs b/crates/ui-egui/src/workflows/js_ui.rs
+index f217e62..e381b10 100644
+--- a/crates/ui-egui/src/workflows/js_ui.rs
++++ b/crates/ui-egui/src/workflows/js_ui.rs
+@@ -123,7 +123,7 @@ impl PdfCraftApp {
+                 Request::OpenDoc(path) => self.request_script_document(id, &path),
+                 Request::LaunchUrl(u) => self.request_document_url(&u, crate::LinkOrigin::Script),
+                 Request::Submit(u) => self.notify_fmt(
+-                    "The form asks to be submitted to {u}; PdfCraft doesn't send form data. Save the document to keep your entries.",
++                    "The form requests submission to {u}. Form data stays local. Save the document to keep your entries.",
+                     &[("u", &u)],
+                 ),
+                 Request::SaveAs => {
+diff --git a/crates/ui-egui/src/workflows/ocr_ui.rs b/crates/ui-egui/src/workflows/ocr_ui.rs
+index 7cef397..c97b45b 100644
+--- a/crates/ui-egui/src/workflows/ocr_ui.rs
++++ b/crates/ui-egui/src/workflows/ocr_ui.rs
+@@ -272,7 +272,7 @@ fn engine_unavailable_text(engine: EngineChoice) -> Option<String> {
+     Some(match engine {
+         EngineChoice::Tesseract => crate::i18n::t(&why).to_string(),
+         _ => tl!(
+-            "Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them."
++            "Text recognition needs local model files. Reinstall the app if the files are missing."
+         )
+         .to_string(),
+     })
+diff --git a/crates/ui-egui/src/workflows/web_print.rs b/crates/ui-egui/src/workflows/web_print.rs
+index 3a1c7b3..cffe7dc 100644
+--- a/crates/ui-egui/src/workflows/web_print.rs
++++ b/crates/ui-egui/src/workflows/web_print.rs
+@@ -128,7 +128,7 @@ pub(crate) fn print_document_html(sheets: &[(f64, f64)], urls: &[String]) -> Str
+             html_sheets.push_str(&format!("<div class=\"s{k}\"><img alt=\"\" style=\"width:{w};height:{h}\" src=\"{src}\"></div>"));
+         }
+     }
+-    format!("<!doctype html><html><head><meta charset=\"utf-8\"><title>PdfCraft</title><style>{css}</style></head><body>{html_sheets}</body></html>")
++    format!("<!doctype html><html><head><meta charset=\"utf-8\"><title>PDF</title><style>{css}</style></head><body>{html_sheets}</body></html>")
+ }
+ 
+ /// A browser print being prepared: the print-ready PDF's sheets drawn one [`WebPrintJob::step`]
+diff --git a/crates/ui-egui/src/control/sidekick.rs b/crates/ui-egui/src/control/sidekick.rs
+new file mode 100644
+index 0000000..8c177da
+--- /dev/null
++++ b/crates/ui-egui/src/control/sidekick.rs
+@@ -0,0 +1,457 @@
++//! Sidekick operates on the open PDF, using the same edits and history as the toolbar.
++//! The document identity survives saves. An edit token additionally binds a single visit
++//! to a tab and its content generation, including manual edits, undo, redo and reload.
++
++use std::ops::Range;
++use std::sync::Arc;
++
++use pdfcraft_engine::find_replace::{Replace, Which, match_ends};
++use pdfcraft_engine::{AddedContent, AddedText, DocId, Document, Edit, Markup, NewAnnotation, NoteIcon, Shape, Style};
++use pdfcraft_render::{PageRenderer, PageText, RenderConfig, RenderRequest, RequestKind};
++use serde_json::{Value, json};
++
++use crate::PdfCraftApp;
++
++const MAX_TEXT: usize = 100_000;
++const MAX_PAGES: usize = 256;
++const NO_PDF: &str = "Open a PDF first.";
++const STALE: &str = "The PDF changed or you switched tabs. Read the current PDF again before editing.";
++const AMBIGUOUS: &str = "That text occurs more than once. Specify a page or use a longer phrase.";
++
++pub(crate) struct State {
++    instance: String,
++    active: Option<(usize, DocId)>,
++    visit: u64,
++}
++
++impl Default for State {
++    fn default() -> Self {
++        // Document numbers start again on each iframe load. Keep old responses out of
++        // a new editor, even if it happens to open the same filename as its first PDF.
++        #[cfg(target_arch = "wasm32")]
++        let instance = format!("{}-{:x}", js_sys::Date::now(), js_sys::Math::random().to_bits());
++        #[cfg(not(target_arch = "wasm32"))]
++        let instance = String::from("test");
++        Self { instance, active: None, visit: 0 }
++    }
++}
++
++impl State {
++    fn identity(&self, id: DocId) -> String {
++        format!("{}-{}", self.instance, id.0)
++    }
++
++    fn token(&self, doc: &Document) -> String {
++        format!("{}-{}-{}", self.identity(doc.id), self.visit, doc.content_generation())
++    }
++}
++
++impl PdfCraftApp {
++    // Observe switches every frame, including A -> B -> A between requests.
++    pub(super) fn track_sidekick_document(&mut self) {
++        let active = self.active_ids().filter(|_| !self.combine_showing());
++        if self.sidekick.active != active {
++            self.sidekick.active = active;
++            self.sidekick.visit = self.sidekick.visit.wrapping_add(1);
++        }
++    }
++
++    pub(super) fn sidekick_request(&mut self, ctx: &egui::Context, method: &str, p: &Value) -> Result<Value, String> {
++        self.track_sidekick_document();
++        let op = p.get("op").and_then(Value::as_str).unwrap_or("read");
++        let status = method == "sidekick.read" && op == "status";
++        let Some((i, id)) = self.sidekick.active else {
++            return if status { Ok(json!({"docId":"","title":""})) } else { Err(NO_PDF.into()) };
++        };
++        let doc = self.session.get(id).ok_or(NO_PDF)?;
++        let current = self.views[i].current();
++        let mut result = json!({
++            "docId": self.sidekick.identity(id), "title": doc.name,
++            "pages": doc.info.pages.len(), "page": current + 1,
++        });
++        // Polling for the active tab must never load a page or copy the selection.
++        if status {
++            return Ok(result);
++        }
++        let token = self.sidekick.token(doc);
++        if method == "sidekick.apply" && p.get("token").and_then(Value::as_str) != Some(token.as_str()) {
++            return Err(STALE.into());
++        }
++        if self.covers_pages() || self.close_guard.is_some() {
++            return Err("Close the open PDF dialog first.".into());
++        }
++        // A second view can have pending edits to the same underlying file.
++        if self.views.iter().enumerate().any(|(index, v)| {
++            v.id == id
++                && (self.has_unsaved_typing(index)
++                    || v.session.comments.composer.is_some()
++                    || v.session.comments.panel.editing.is_some()
++                    || v.session.content.draft.as_ref().is_some_and(|d| d.has_unapplied_typing()))
++        }) {
++            return Err("Finish the current PDF edit first.".into());
++        }
++
++        let page = requested_page(p, doc.info.pages.len())?;
++        if method == "sidekick.read" {
++            if op != "read" {
++                return Err("Unknown PDF read operation.".into());
++            }
++            doc.check_copying().map_err(|e| e.to_string())?;
++            let (text, truncated) = read_text(doc, page, current)?;
++            result["token"] = json!(token);
++            result["text"] = Value::String(text);
++            result["truncated"] = json!(truncated);
++            if let Some(selection) = self.views[i].selected_text() {
++                result["selection"] = Value::String(selection.chars().take(MAX_TEXT).collect());
++            }
++            return Ok(result);
++        }
++
++        // Never flush or replace an on-page editor as a side effect of an outside command.
++        if self.views.iter().any(|v| v.id == id && (v.session.line_editor.is_some() || v.session.content.draft.is_some())) {
++            return Err("Leave the active text box before editing the PDF.".into());
++        }
++        if op == "undo" {
++            if doc.undo_label().is_none() {
++                return Err("There is no PDF edit to undo.".into());
++            }
++            self.history_step(ctx, true);
++        } else {
++            let (target, edit) = plan_edit(doc, op, p, page, current)?;
++            self.try_apply_edit(ctx, edit).map_err(|e| e.to_string())?;
++            // A manual highlight opens a blank note for typing. An external highlight
++            // is complete, so leave focus in Sidekick and let the next edit proceed.
++            if op == "highlight" {
++                self.views[i].session.comments.comment_added();
++            }
++            if target != current {
++                self.views[i].go_to_page(target);
++            }
++            result["page"] = json!(target + 1);
++        }
++        let updated = self.session.get(id).ok_or(NO_PDF)?;
++        let fresh = self.sidekick.token(updated);
++        if fresh == token {
++            return Err("The PDF did not change.".into());
++        }
++        result["token"] = json!(fresh);
++        result["pages"] = json!(updated.info.pages.len());
++        ctx.request_repaint();
++        Ok(result)
++    }
++}
++
++fn requested_page(p: &Value, pages: usize) -> Result<Option<usize>, String> {
++    let Some(value) = p.get("page") else { return Ok(None) };
++    value
++        .as_u64()
++        .and_then(|n| usize::try_from(n).ok())
++        .filter(|n| (1..=pages).contains(n))
++        .map(|n| Some(n - 1))
++        .ok_or_else(|| format!("Choose a PDF page between 1 and {pages}."))
++}
++
++fn renderer(doc: &Document) -> PageRenderer {
++    let config = RenderConfig { password: doc.password.as_deref().map(Arc::from), ..Default::default() };
++    PageRenderer::new(doc.bytes.clone(), config)
++}
++
++fn text_layer(renderer: &mut PageRenderer, page: usize) -> Result<Arc<PageText>, String> {
++    let out = renderer.render(RenderRequest { page, kind: RequestKind::Text, scale: 1.0, ..Default::default() });
++    if let Some(e) = out.error {
++        return Err(format!("Could not read PDF page {}. {e}", page + 1));
++    }
++    Ok(out.text.unwrap_or_default())
++}
++
++// Start with the visible page so it survives truncation. Return excerpts in document order.
++// Bound the page count too, so a scanned book with no text layer cannot stall a web frame.
++fn read_text(doc: &Document, page: Option<usize>, current: usize) -> Result<(String, bool), String> {
++    let count = doc.info.pages.len();
++    let first = page.unwrap_or(current);
++    if first >= count {
++        return Err("This PDF has no readable pages.".into());
++    }
++    let order = std::iter::once(first).chain((0..count).filter(|&p| p != first));
++    let mut renderer = renderer(doc);
++    let mut excerpts = Vec::new();
++    let mut left = MAX_TEXT;
++    let mut truncated = false;
++    for n in order.take(if page.is_some() { 1 } else { count }) {
++        if excerpts.len() >= MAX_PAGES || left < 32 {
++            truncated = true;
++            break;
++        }
++        let mut excerpt = format!("[Page {}]\n", n + 1);
++        left -= excerpt.len() + 2;
++        let plain = text_layer(&mut renderer, n)?.plain_text();
++        let mut chars = plain.chars();
++        let len = excerpt.len();
++        excerpt.extend(chars.by_ref().take(left));
++        left -= excerpt[len..].chars().count();
++        excerpts.push((n, excerpt));
++        if chars.next().is_some() {
++            truncated = true;
++            break;
++        }
++    }
++    excerpts.sort_by_key(|(p, _)| *p);
++    Ok((excerpts.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n\n"), truncated))
++}
++
++struct Hit {
++    page: usize,
++    text: Arc<PageText>,
++    range: Range<usize>,
++}
++
++fn unique_hit(doc: &Document, page: Option<usize>, find: &str) -> Result<Hit, String> {
++    doc.check_copying().map_err(|e| e.to_string())?;
++    if find.trim().is_empty() || find.chars().count() > 8_000 {
++        return Err("Provide a short, unique phrase from the PDF.".into());
++    }
++    let pages = page.map_or(0..doc.info.pages.len(), |p| p..p + 1);
++    if pages.len() > MAX_PAGES {
++        return Err("Specify a page to search in this large PDF.".into());
++    }
++    let mut renderer = renderer(doc);
++    let mut hit = None;
++    for page in pages {
++        let text = text_layer(&mut renderer, page)?;
++        for range in text.find_opts_limited(find, true, false, 2) {
++            if hit.is_some() {
++                return Err(AMBIGUOUS.into());
++            }
++            hit = Some(Hit { page, text: text.clone(), range });
++        }
++    }
++    hit.ok_or_else(|| "No matching PDF text found. Check capitalization and the page number.".into())
++}
++
++fn plan_edit(doc: &Document, op: &str, p: &Value, page: Option<usize>, current: usize) -> Result<(usize, Edit), String> {
++    let find = p.get("find").and_then(Value::as_str).unwrap_or_default();
++    let text = match p.get("text") {
++        Some(Value::String(t)) if t.chars().count() <= 16_000 => t.as_str(),
++        None if op == "highlight" => "",
++        _ => return Err("Provide text of up to 16,000 characters.".into()),
++    };
++    if matches!(op, "insert" | "comment") && text.trim().is_empty() {
++        return Err("Provide text for this PDF edit.".into());
++    }
++    match op {
++        "replace" | "highlight" => {
++            let hit = unique_hit(doc, page, find)?;
++            let n = hit.page;
++            let edit = if op == "replace" {
++                replacement(doc, hit, find, text)?
++            } else {
++                let info = &doc.info.pages[n];
++                let quads: Vec<_> = hit.text.line_rects(hit.range).into_iter().map(|r| info.view_rect_to_quad(r)).collect();
++                if quads.is_empty() {
++                    return Err("The matching text has no visible area to highlight.".into());
++                }
++                annotation(n, Shape::TextMarkup { kind: Markup::Highlight, quads }, text)
++            };
++            Ok((n, edit))
++        }
++        "insert" | "comment" => {
++            let hit = if op == "comment" && !find.is_empty() { Some(unique_hit(doc, page, find)?) } else { None };
++            let n = hit.as_ref().map_or_else(|| page.unwrap_or(current), |h| h.page);
++            let info = doc.info.pages.get(n).ok_or("Select a page in the PDF.")?;
++            let w = f64::from(info.width);
++            let h = f64::from(info.height);
++            let x = coordinate(p, "x")? * w;
++            let y = coordinate(p, "y")? * h;
++            let edit = if op == "insert" {
++                // Added content is measured up from the bottom of the displayed page,
++                // whereas annotations use PDF user coordinates and need the crop/rotation map.
++                if w - x < 18.0 || h - y < 15.0 {
++                    return Err("Choose a position farther from the right or bottom edge.".into());
++                }
++                let mut added = AddedText { text: text.into(), ..Default::default() };
++                let width = (pdfcraft_engine::added_text_width(&added) + 6.0).max(18.0).min(w - x);
++                added.rect = [x, h - y - 15.0, x + width, h - y];
++                fit_box(&mut added)?;
++                Edit::AddText { page: n, text: added }
++            } else {
++                let size = pdfcraft_engine::NOTE_SIZE;
++                let (x, y) = if let Some(hit) = hit {
++                    let anchor = hit.text.glyphs.get(hit.range.start).ok_or("This phrase has no visible position.")?;
++                    (f64::from(anchor.rect[0]) - size - 2.0, f64::from(anchor.rect[1]))
++                } else {
++                    (x, y)
++                };
++                let at = info.view_to_user_f64(x.min(w - size).max(0.0), y.min(h - size).max(0.0));
++                annotation(n, Shape::Note { at, icon: NoteIcon::Comment }, text)
++            };
++            Ok((n, edit))
++        }
++        _ => Err("Unsupported PDF edit. Use replace, insert, comment, highlight or undo.".into()),
++    }
++}
++
++fn coordinate(p: &Value, name: &str) -> Result<f64, String> {
++    match p.get(name) {
++        None => Ok(0.08),
++        Some(v) => v.as_f64().filter(|n| (0.0..=1.0).contains(n)).ok_or_else(|| format!("Use a fraction between 0 and 1 for {name}.")),
++    }
++}
++
++fn annotation(page: usize, shape: Shape, contents: &str) -> Edit {
++    let style = Style::default_for(&shape);
++    Edit::AddAnnotation(NewAnnotation { page, shape, style, contents: contents.into(), author: "Sidekick".into() })
++}
++
++fn fit_box(text: &mut AddedText) -> Result<(), String> {
++    if let Some(c) = pdfcraft_engine::first_undrawable(text) {
++        return Err(crate::content_ui::undrawable_message(c));
++    }
++    text.rect = pdfcraft_engine::added_text_rect(text);
++    if text.rect[1] < 0.0 {
++        return Err("That text would run off the page. Use shorter text or move the box higher.".into());
++    }
++    Ok(())
++}
++
++fn replacement(doc: &Document, hit: Hit, find: &str, with: &str) -> Result<Edit, String> {
++    let page = hit.page;
++    let [start, end] = match_ends(&hit.text, &hit.range).ok_or("Could not locate the matching PDF text.")?;
++    if find == with {
++        return Err("The replacement is identical to the existing text.".into());
++    }
++    // The editor stores editable text boxes as separate PDF content streams. Updating
++    // one through its own path keeps its box, font and metadata in sync for later edits.
++    if let Some(edit) = replace_in_box(doc, page, [start, end], find, with)? {
++        return Ok(edit);
++    }
++    let query = Replace { find: find.into(), with: with.into(), case_sensitive: true, whole_words: false };
++    let plan = doc.plan_replace(&[page], &query, Which::At { page, start, end }, None).map_err(|e| e.to_string())?;
++    plan.edit.ok_or_else(|| {
++        let why = plan.skipped.keys().next().map_or("no editable change", |reason| reason.wording());
++        format!("Could not replace this PDF text ({why}).")
++    })
++}
++
++fn replace_in_box(doc: &Document, page: usize, ends: [[f32; 2]; 2], find: &str, with: &str) -> Result<Option<Edit>, String> {
++    let h = f64::from(doc.info.pages[page].height);
++    let mut result = None;
++    for (index, item) in doc.added().iter().filter(|a| a.page == page).enumerate() {
++        let AddedContent::Text(original) = &item.content else { continue };
++        let [x0, y0, x1, y1] = original.rect;
++        let inside = |[x, y]: [f32; 2]| (x0 - 1.0..=x1 + 1.0).contains(&f64::from(x)) && (y0 - 1.0..=y1 + 1.0).contains(&(h - f64::from(y)));
++        if !ends.iter().copied().all(inside) {
++            continue;
++        }
++        let mut matches = pdfcraft_render::text::find_in_text(&original.text, find, true, false, 2).into_iter();
++        let Some(matched) = matches.next() else { continue };
++        if result.is_some() || matches.next().is_some() {
++            return Err(AMBIGUOUS.into());
++        }
++        let mut updated = original.clone();
++        updated.text.replace_range(matched, with);
++        if updated.text == original.text {
++            return Err("The replacement is identical to the existing text.".into());
++        }
++        result = Some(if updated.text.trim().is_empty() {
++            Edit::DeleteContent { page, index }
++        } else {
++            fit_box(&mut updated)?;
++            Edit::UpdateContent { page, index, content: AddedContent::Text(updated) }
++        });
++    }
++    Ok(result)
++}
++
++#[cfg(all(test, not(target_arch = "wasm32")))]
++mod tests {
++    use super::*;
++
++    fn open(app: &mut PdfCraftApp, ctx: &egui::Context, text: &str) {
++        let bytes = app.session.create_from_text("Example", text).unwrap();
++        app.open_bytes(ctx, "same-name.pdf", None, bytes.as_ref().clone()).unwrap();
++    }
++
++    fn read(app: &mut PdfCraftApp, ctx: &egui::Context) -> Value {
++        app.sidekick_request(ctx, "sidekick.read", &json!({})).unwrap()
++    }
++
++    fn apply(app: &mut PdfCraftApp, ctx: &egui::Context, previous: &Value, mut edit: Value) -> Result<Value, String> {
++        edit["token"] = previous["token"].clone();
++        app.sidekick_request(ctx, "sidekick.apply", &edit)
++    }
++
++    #[test]
++    fn metadata_and_stale_tokens_follow_files_not_names() {
++        let mut app = PdfCraftApp::for_unit_tests();
++        let ctx = &egui::Context::default();
++        let status = |app: &mut PdfCraftApp| app.sidekick_request(ctx, "sidekick.read", &json!({"op":"status"})).unwrap();
++        assert_eq!(status(&mut app), json!({"docId":"", "title":""}));
++        open(&mut app, ctx, "First document");
++        let first = read(&mut app, ctx);
++        assert!(status(&mut app).get("text").is_none());
++        open(&mut app, ctx, "Second document");
++        assert_ne!(status(&mut app)["docId"], first["docId"]);
++        let insert = json!({"op":"insert", "text":"Unexpected"});
++        assert_eq!(apply(&mut app, ctx, &first, insert.clone()).unwrap_err(), STALE);
++        app.active = Some(0);
++        assert_eq!(apply(&mut app, ctx, &first, insert.clone()).unwrap_err(), STALE);
++        let back = read(&mut app, ctx);
++        assert_eq!(back["docId"], first["docId"]);
++        assert_ne!(back["token"], first["token"]);
++        assert!(app.apply_edit(ctx, Edit::RotatePages { pages: vec![0], degrees: 90 }));
++        assert_eq!(apply(&mut app, ctx, &back, insert).unwrap_err(), STALE);
++        assert!(app.sidekick_request(ctx, "sidekick.apply", &json!({"op":"undo"})).is_err());
++    }
++
++    #[test]
++    fn replace_uses_real_history_and_rejects_ambiguous_text() {
++        let mut app = PdfCraftApp::for_unit_tests();
++        let ctx = &egui::Context::default();
++        open(&mut app, ctx, "red blue red");
++        let first = read(&mut app, ctx);
++        assert!(first["text"].as_str().unwrap().contains("[Page 1]"));
++        let err = apply(&mut app, ctx, &first, json!({"op":"replace","find":"red","text":"tan"})).unwrap_err();
++        assert_eq!(err, AMBIGUOUS);
++        let after = apply(&mut app, ctx, &first, json!({"op":"replace","find":"blue","text":"gold"})).unwrap();
++        assert_eq!(after["docId"], first["docId"]);
++        assert_ne!(after["token"], first["token"]);
++        assert_eq!(apply(&mut app, ctx, &first, json!({"op":"undo"})).unwrap_err(), STALE);
++        assert!(read(&mut app, ctx)["text"].as_str().unwrap().contains("gold"));
++        let undone = apply(&mut app, ctx, &after, json!({"op":"undo"})).unwrap();
++        assert_ne!(undone["token"], first["token"]);
++        assert_eq!(read(&mut app, ctx)["text"], first["text"]);
++    }
++
++    #[test]
++    fn positioned_insert_replacement_annotations_and_undo() {
++        let mut app = PdfCraftApp::for_unit_tests();
++        let ctx = &egui::Context::default();
++        let bytes = app.session.create_blank(400.0, 600.0, 2).unwrap();
++        app.open_bytes(ctx, "empty.pdf", None, bytes.as_ref().clone()).unwrap();
++        let id = app.views[0].id;
++        let first = read(&mut app, ctx);
++        for invalid in [
++            json!({"op":"insert","page":0,"text":"Box"}),
++            json!({"op":"insert","page":3,"text":"Box"}),
++            json!({"op":"insert","x":-0.5,"text":"Box"}),
++            json!({"op":"insert","y":1.0,"text":"Box"}),
++        ] {
++            assert!(apply(&mut app, ctx, &first, invalid).is_err());
++        }
++        let placed = apply(&mut app, ctx, &first, json!({"op":"insert","page":2,"text":"North","x":0.25,"y":0.2})).unwrap();
++        let added = &app.session.get(id).unwrap().added()[0];
++        assert_eq!(added.page, 1);
++        assert_eq!(added.content.rect()[0], 100.0);
++        assert_eq!(added.content.rect()[3], 480.0);
++        let changed = apply(&mut app, ctx, &placed, json!({"op":"replace","find":"North","text":"South"})).unwrap();
++        assert!(read(&mut app, ctx)["text"].as_str().unwrap().contains("South"));
++        let highlighted = apply(&mut app, ctx, &changed, json!({"op":"highlight","find":"South"})).unwrap();
++        let note = apply(&mut app, ctx, &highlighted, json!({"op":"comment","find":"South","text":"Check"})).unwrap();
++        let count = |app: &PdfCraftApp| app.session.get(id).unwrap().info.annotations.len();
++        assert_eq!(count(&app), 2);
++        let back = apply(&mut app, ctx, &note, json!({"op":"undo"})).unwrap();
++        assert_eq!(count(&app), 1);
++        apply(&mut app, ctx, &back, json!({"op":"undo"})).unwrap();
++        assert_eq!(count(&app), 0);
++    }
++}

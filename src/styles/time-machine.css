@@ -1,0 +1,43 @@
+/* The time machine lies over the note while it is open. */
+.tm { position: absolute; z-index: 45; inset: 0; display: flex; flex-direction: column; background: var(--bg-surface); color: var(--ink-primary); animation: tm-in 240ms cubic-bezier(.23, 1, .32, 1); }
+@keyframes tm-in { from { opacity: 0; transform: translateY(-8px); } }
+.tm button { font: 500 13px/1 var(--font-sans); cursor: pointer; }
+.tm button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.tm-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 4px 20px; user-select: none; }
+.tm-when { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; font: 13px/1.4 var(--font-sans); color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.tm-when strong { font: 500 25px/1.25 var(--font-serif); letter-spacing: -.02em; color: var(--ink-primary); }
+.tm-words b { margin-left: 7px; color: var(--success); font-weight: 600; }
+.tm-words b[data-less] { color: var(--danger); }
+.tm-back { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--ink-primary); color: var(--bg-surface); white-space: nowrap; transition: opacity 160ms ease, transform 140ms cubic-bezier(.23, 1, .32, 1); }
+.tm-back:active:not(:disabled) { transform: scale(.97); }
+.tm-back:disabled { opacity: .28; cursor: default; }
+.tm-close, .tm-play { display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--ink-secondary); }
+.tm-close:hover, .tm-play:hover, .tm-now:hover { background: var(--bg-hover); color: var(--ink-primary); }
+
+.tm-track { display: flex; align-items: flex-start; gap: 10px; padding: 4px 14px 6px 12px; border-bottom: 1px solid var(--border-hairline); user-select: none; }
+.tm-line { position: relative; flex: 1; height: 54px; }
+.tm-line::before, .tm-line::after { content: ""; position: absolute; top: 17px; left: 0; height: 3px; border-radius: 2px; }
+.tm-line::before { right: 0; background: var(--border-strong); opacity: .6; }
+.tm-line::after { width: calc(var(--at) * 100%); background: var(--ink-primary); }
+.tm-ticks i { position: absolute; top: 11px; width: 1px; height: 15px; background: var(--border-strong); }
+.tm-ticks span { position: absolute; top: 21px; left: 0; font: 12px/1 var(--font-sans); font-style: normal; color: var(--ink-muted); white-space: nowrap; }
+.tm-line input { position: absolute; z-index: 1; top: 0; left: -11px; width: calc(100% + 22px); height: 37px; margin: 0; appearance: none; background: transparent; cursor: grab; }
+.tm-line input:active { cursor: grabbing; }
+.tm-line input:focus { outline: none; }
+.tm-line input::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--ink-primary); box-shadow: 0 0 0 4px var(--bg-surface), 0 2px 8px rgb(0 0 0 / .3); transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.tm-line input:hover::-webkit-slider-thumb { transform: scale(1.12); }
+.tm-line input:active::-webkit-slider-thumb { transform: scale(1.22); }
+.tm-line input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--bg-surface), 0 0 0 7px var(--focus-ring); }
+.tm-now { flex: none; height: 36px; padding: 0 11px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-secondary); }
+.tm-now[aria-pressed="true"] { color: var(--ink-primary); font-weight: 600; }
+
+.tm-page { flex: 1; min-height: 0; padding: clamp(22px, 4vh, 48px) clamp(20px, 3.2vw, 58px) 84px; overflow-y: auto; }
+.tm-title { margin: 0 0 22px; padding-bottom: 14px; border-bottom: 1px solid var(--border-hairline); font: 600 clamp(24px, 2.6vw, 36px)/1.25 var(--font-sans); letter-spacing: -.03em; }
+.tm-empty { margin: 0; padding: 20px; color: var(--ink-secondary); font: 14px/1.5 var(--font-sans); }
+.tm-added { border-radius: 3px; background: var(--success-tint); box-shadow: 0 0 0 2px var(--success-tint); animation: tm-new 700ms ease-out; }
+@keyframes tm-new { from { background: color-mix(in srgb, var(--success) 55%, transparent); } }
+/* Over a picture, the page needs its own ground: the note underneath must not show through. */
+html[data-backdrop] .tm { background: color-mix(in srgb, var(--bg-surface) 93%, transparent); }
+html[data-backdrop] .editor-pane:has(> .tm) > :not(.tm) { visibility: hidden; }
+@container editor-pane (max-width: 560px) { .tm-back { width: 36px; padding: 0; justify-content: center; font-size: 0 !important; gap: 0; } .tm-words { display: none; } .tm-ticks span { display: none; } .tm-line { height: 40px; } }
+@media (prefers-reduced-motion: reduce) { .tm, .tm-added { animation: none; } }

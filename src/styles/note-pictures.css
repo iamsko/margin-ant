@@ -1,0 +1,130 @@
+/* Pictures in a note. A loose picture is a zero-height block (.note-pic) with the picture hung from it, plus an
+   invisible float (.note-pic-space) whose shape the text flows around; pictureFlow.ts sizes that float. */
+
+.note-pic { position: relative; }
+.note-pic:not(.is-loose) { display: flex; justify-content: center; clear: both; margin: 14px 0; }
+.note-pic.align-left { justify-content: flex-start; }
+.note-pic.align-right { justify-content: flex-end; }
+.note-pic.align-float-left:not(.is-loose) { float: left; clear: none; margin: 4px 20px 12px 0; max-width: 52%; }
+.note-pic.align-float-right:not(.is-loose) { float: right; clear: none; margin: 4px 0 12px 20px; max-width: 52%; }
+
+.note-pic-space { visibility: hidden; pointer-events: none; }
+.note-pic:not(.is-loose) > .note-pic-space { display: none; }
+
+/* Headings normally start below a floated picture; beside a loose one they may sit next to it. */
+.folio-prose .ProseMirror:has(> * > .note-pic.is-loose) :is(h1, h2, h3) { clear: none; }
+/* A loose picture first in the note takes no room, so the first line still starts at the top. */
+.folio-prose .ProseMirror > :has(> .note-pic.is-loose):first-child + * { margin-top: 0; }
+
+.note-pic-figure { position: relative; margin: 0; max-width: 100%; }
+.note-pic.align-full .note-pic-figure { width: 100%; }
+.note-pic.is-loose > .note-pic-figure { position: absolute; max-width: none; width: max-content; }
+
+.note-pic-frame { position: relative; cursor: grab; }
+.note-pic.is-selected .note-pic-frame { touch-action: none; }
+.note-pic.is-lifted .note-pic-frame { cursor: grabbing; }
+.folio-prose .ProseMirror .note-pic-img {
+  display: block; margin: 0; border: 0; border-radius: 4px; object-fit: cover;
+  user-select: none; -webkit-user-drag: none;
+}
+.folio-prose .ProseMirror .is-loose > .note-pic-figure .note-pic-img { max-width: none; }
+
+.note-pic.is-frame-framed .note-pic-frame { padding: 7px; background: var(--bg-raised); border-radius: 5px; box-shadow: var(--shadow-card); }
+.folio-prose .ProseMirror .note-pic.is-frame-framed .note-pic-img { border-radius: 2px; }
+.note-pic.is-frame-lifted .note-pic-img { box-shadow: var(--shadow-popover); }
+
+/* Picked up: it rises a little off the page and shows what is under it. */
+.note-pic-img { transition: box-shadow 160ms var(--ease-out), opacity 160ms var(--ease-out); }
+.note-pic.is-lifted .note-pic-img { box-shadow: var(--shadow-dialog); opacity: 0.9; }
+.note-pic.is-lifted > .note-pic-figure { z-index: 40 !important; will-change: transform; }
+/* A picture at the edge, or its handles, does not add a sideways scroll bar. */
+.editor-scroll:is(.is-moving-picture, :has(.note-pic.is-loose)) { overflow-x: hidden; }
+
+/* Chosen: a thin line, four round corners, and sides that show themselves when the pointer is near. */
+.note-pic:is(.is-selected, .is-picked):not(.is-lifted) .note-pic-frame::after {
+  content: ""; position: absolute; inset: -1px; pointer-events: none; border-radius: 5px;
+  outline: 2px solid var(--accent); outline-offset: 0;
+}
+.note-pic-handle { position: absolute; width: 24px; height: 24px; display: grid; place-items: center; z-index: 2; touch-action: none; }
+.note-pic-handle::before {
+  content: ""; width: 11px; height: 11px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.note-pic-handle:hover::before { background: var(--accent); }
+.note-pic-handle.is-side::before { border-radius: 4px; opacity: 0; }
+.note-pic-handle.is-side:hover::before, .is-resizing .note-pic-handle.is-side:active::before { opacity: 1; background: #fff; }
+.note-pic-handle.is-n, .note-pic-handle.is-s { left: 12px; right: 12px; width: auto; cursor: ns-resize; }
+.note-pic-handle.is-e, .note-pic-handle.is-w { top: 12px; bottom: 12px; height: auto; cursor: ew-resize; }
+.note-pic-handle.is-n::before, .note-pic-handle.is-s::before { width: min(28px, 40%); height: 7px; }
+.note-pic-handle.is-e::before, .note-pic-handle.is-w::before { height: min(28px, 40%); width: 7px; }
+.note-pic-handle:is(.is-n, .is-ne, .is-nw) { top: -12px; }
+.note-pic-handle:is(.is-s, .is-se, .is-sw) { bottom: -12px; }
+.note-pic-handle:is(.is-w, .is-nw, .is-sw) { left: -12px; }
+.note-pic-handle:is(.is-e, .is-ne, .is-se) { right: -12px; }
+.note-pic-handle:is(.is-nw, .is-se) { cursor: nwse-resize; }
+.note-pic-handle:is(.is-ne, .is-sw) { cursor: nesw-resize; }
+
+/* Turning: a small arrow off the bottom left corner. */
+.note-pic-turn {
+  position: absolute; left: -34px; bottom: -34px; width: 28px; height: 28px; display: grid; place-items: center; z-index: 2;
+  color: var(--ink-secondary); cursor: grab; touch-action: none;
+}
+.note-pic-turn svg { width: 16px; height: 16px; stroke-width: 2; }
+.note-pic-turn:hover { color: var(--ink-primary); }
+.note-pic-turn:active { cursor: grabbing; }
+
+/* The size or the angle, while it changes. */
+.note-pic-readout {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 4; padding: 3px 9px; border-radius: 6px; pointer-events: none; white-space: nowrap;
+  background: var(--bg-raised); color: var(--ink-primary); font: 500 12.5px/1.5 var(--font-sans); font-variant-numeric: tabular-nums; box-shadow: var(--shadow-popover);
+}
+.note-pic-readout:empty { display: none; }
+
+/* The one left behind while a copy is carried off, and the box that chooses several. */
+.note-pic .note-pic-figure.is-staying { position: absolute; max-width: none; width: max-content; z-index: 1 !important; }
+.note-pic .is-staying .note-pic-img { box-shadow: none; opacity: 1; }
+.note-pic-box { position: fixed; z-index: 45; pointer-events: none; border: 1px solid var(--accent); border-radius: 2px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* Lining up with the column or another picture. */
+.note-pic-guide { display: none; position: absolute; z-index: 39; background: var(--accent); pointer-events: none; }
+.note-pic-guide.is-x { width: 1px; }
+.note-pic-guide.is-y { height: 1px; left: 0; right: 0; }
+
+/* The bar: a few plain words beside the picture. */
+.note-pic-bar {
+  position: absolute; top: 0; left: 0; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 4px; white-space: nowrap;
+  background: var(--bg-raised); border: 1px solid var(--border-hairline); border-radius: 10px; box-shadow: var(--shadow-popover);
+}
+.note-pic-bar.is-group { z-index: 50; }
+.is-moving-picture .note-pic-bar { visibility: hidden; }
+.note-pic-count { padding: 0 8px 0 9px; color: var(--ink-secondary); font: 13px/30px var(--font-sans); font-variant-numeric: tabular-nums; }
+.note-pic-bar button {
+  height: 30px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-primary);
+  font: 500 13px/1 var(--font-sans); cursor: pointer; transition: background-color 120ms ease;
+}
+.note-pic-bar button:hover { background: var(--bg-hover); }
+.note-pic-bar button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent); }
+.note-pic-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.note-pic-caption { margin-top: 6px; width: 0; min-width: 100%; }
+.note-pic-caption input {
+  width: 100%; padding: 2px 4px; border: 0; background: transparent; text-align: center;
+  font: 13px/1.5 var(--font-sans); color: var(--ink-secondary);
+}
+.note-pic-caption input::placeholder { color: var(--ink-muted); }
+.note-pic-caption input:focus { outline: none; color: var(--ink-primary); }
+
+@media (prefers-reduced-motion: reduce) { .note-pic-img, .note-pic-bar button { transition: none; } }
+@media print {
+  .note-pic-bar, .note-pic-handle, .note-pic-turn, .note-pic-guide, .note-pic-frame::after { display: none !important; }
+  .note-pic { break-inside: avoid; }
+}
+
+/* Where a picture sits is measured right after it changes. The app's reduced-motion rule gives everything a
+   very short transition, which would make those measurements return the old place. */
+.note-pic, .note-pic-space, .note-pic-figure, .note-pic-frame, .note-pic-guide, .note-pic-bar, .note-pic-readout { transition-property: none !important; }
+.note-pic-img { transition-property: box-shadow, opacity !important; }
+/* Choosing a picture or a gallery marks it with a line, not with the text-selection colour over it. */
+.note-pic, .folio-gallery-node { user-select: none; }
+:is(.note-pic, .folio-gallery-node) input { user-select: text; }
+.folio-prose .ProseMirror :is(.note-pic, .folio-gallery-node) :not(input)::selection { background: transparent; }

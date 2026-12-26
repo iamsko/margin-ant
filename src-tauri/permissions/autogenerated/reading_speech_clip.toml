@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reading-speech-clip"
+description = "Enables the reading_speech_clip command without any pre-configured scope."
+commands.allow = ["reading_speech_clip"]
+
+[[permission]]
+identifier = "deny-reading-speech-clip"
+description = "Denies the reading_speech_clip command without any pre-configured scope."
+commands.deny = ["reading_speech_clip"]

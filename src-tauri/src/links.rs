@@ -478,7 +478,14 @@ pub fn fetch_link_preview(raw_url: &str) -> Result<LinkPreview, String> {
 }
 
 pub fn open_external_url(raw_url: &str) -> Result<(), String> {
-    let parsed = parse_http_url(raw_url)?;
+    let mut parsed = parse_http_url(raw_url)?;
+    if parsed.scheme() == "https" && parsed.host_str() == Some("mail.google.com")
+        && parsed.path() == "/mail/" && !parsed.query_pairs().any(|(key, _)| key == "authuser")
+    {
+        if let Some(account) = crate::studio_inbox::configured_gmail_account() {
+            parsed.query_pairs_mut().append_pair("authuser", &account);
+        }
+    }
     let url_str = parsed.as_str();
 
     #[cfg(target_os = "windows")]

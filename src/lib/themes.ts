@@ -1,6 +1,7 @@
-// The seven themes the app can wear. Every colour lives in styles/themes.css; this file names them, remembers the choice
+// The eight themes the app can wear. Every colour lives in styles/themes.css; this file names them, remembers the choice
 // and puts it on the page.
 import type { ThemeMode } from "../types";
+import { currentBackdrop, parseBackdrops } from "./backdrop.ts";
 
 export type Scheme = "light" | "dark";
 export type ThemeInfo = { id: ThemeMode; name: string; detail: string; scheme: Scheme; sample: { ground: string; paper: string; ink: string; accent: string; rail: string } };
@@ -13,6 +14,7 @@ export const THEMES: ThemeInfo[] = [
   { id: "dusk", name: "Dusk", detail: "Deep plum-umber paper with desaturated clay-rose accents.", scheme: "dark", sample: { ground: "#1b171f", paper: "#231e29", ink: "#efeae6", accent: "#cfa391", rail: "#16131a" } },
   { id: "graphite", name: "Graphite", detail: "Matte charcoal with warm bone type and quiet pewter.", scheme: "dark", sample: { ground: "#18191b", paper: "#1f2023", ink: "#e8e7e4", accent: "#8fa3b8", rail: "#151618" } },
   { id: "obsidian", name: "Obsidian", detail: "Archival ink-black with crisp hairlines and brushed sage.", scheme: "dark", sample: { ground: "#09090a", paper: "#101012", ink: "#eae9e6", accent: "#8ea89f", rail: "#060607" } },
+  { id: "picture", name: "Your picture", detail: "Any picture or video behind the whole app, seen through glass.", scheme: "dark", sample: { ground: "#2c3440", paper: "#39424f", ink: "#f3f2ef", accent: "#a9bdd6", rail: "#222833" } },
 ];
 
 export const DEFAULT_THEME: ThemeMode = "linen";
@@ -39,11 +41,29 @@ export function savedTheme(): ThemeMode | null {
   try { const v = localStorage.getItem(KEY); return v ? themeFrom(v) : null; } catch { return null; }
 }
 
+const PICKED = "marginant:theme-picked";
+/** Changes the theme from anywhere on the page. The app keeps the choice; a note in its own window only wears it. */
+export function pickTheme(id: ThemeMode) {
+  if (window.dispatchEvent(new CustomEvent(PICKED, { detail: id, cancelable: true }))) applyTheme(document.documentElement, id);
+}
+export function onThemePicked(take: (id: ThemeMode) => void) {
+  const listen = (event: Event) => { event.preventDefault(); take((event as CustomEvent<ThemeMode>).detail); };
+  window.addEventListener(PICKED, listen);
+  return () => window.removeEventListener(PICKED, listen);
+}
+
+export const BACKDROP_KEY = "marginant.backdrop";
+/** "Your picture" can be dark or light glass; every other theme is one or the other. */
+export function schemeOf(id: ThemeMode): Scheme {
+  if (id !== "picture") return themeInfo(id).scheme;
+  try { return currentBackdrop(parseBackdrops(localStorage.getItem(BACKDROP_KEY)))?.look.tone ?? "dark"; } catch { return "dark"; }
+}
+
 /** Puts a theme on the page and remembers it for the next start. */
 export function applyTheme(root: HTMLElement, id: ThemeMode) {
-  const info = themeInfo(id);
-  root.setAttribute("data-theme", info.id);
-  root.setAttribute("data-scheme", info.scheme);
-  root.style.colorScheme = info.scheme;
-  try { localStorage.setItem(KEY, info.id); } catch { /* it is still saved with the app's own state */ }
+  const { id: name } = themeInfo(id), scheme = schemeOf(id);
+  root.setAttribute("data-theme", name);
+  root.setAttribute("data-scheme", scheme);
+  root.style.colorScheme = scheme;
+  try { localStorage.setItem(KEY, name); } catch { /* it is still saved with the app's own state */ }
 }

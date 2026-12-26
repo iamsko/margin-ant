@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-space-big"
+description = "Enables the set_space_big command without any pre-configured scope."
+commands.allow = ["set_space_big"]
+
+[[permission]]
+identifier = "deny-set-space-big"
+description = "Denies the set_space_big command without any pre-configured scope."
+commands.deny = ["set_space_big"]

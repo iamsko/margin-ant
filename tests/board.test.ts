@@ -1,7 +1,7 @@
 // The whiteboard's geometry, saving format and picture drawing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardStoreName, boundsOf, fitView, moveItem, parseBoard, parseIndex, thin, toWorld, topItemAt, touches, zoomAt, MAX_Z, MIN_Z, type Item, type Stroke } from "../src/board/model.ts";
+import { boardStoreName, boundsOf, fitView, moveItem, nextBoardTitle, parseBoard, parseIndex, thin, toWorld, topItemAt, touches, zoomAt, MAX_Z, MIN_Z, type Item, type Stroke } from "../src/board/model.ts";
 import { boardSvg, mixHex, svgOf, wrapLines } from "../src/board/svg.ts";
 
 const line: Stroke = { id: "a", t: "stroke", pen: "pencil", color: "#5b86ee", size: 6, pts: [[0, 0], [100, 0]] };
@@ -215,4 +215,12 @@ test("a solid head shortens the line, dashes and labels are drawn, and boards ke
   assert.doesNotMatch(svgOf(arrow({ x: 0, y: 0 }, { x: 300, y: 0 }, { head: "none" }), true), /Z"/);
   const kept = parseBoard(JSON.stringify({ id: "x", title: "T", items: [arrow({ x: 1, y: 2 }, { x: 3, y: 4 }), { id: "bad", t: "link" }], view: {} }));
   assert.equal(kept?.items.length, 1);
+});
+
+test("a new board gets the first free number, never a name already in use", () => {
+  const meta = (title: string) => ({ id: title, title, updated: 0 });
+  assert.equal(nextBoardTitle([]), "Board 1");
+  assert.equal(nextBoardTitle([meta("Car parts"), meta("Board 1")]), "Board 3");
+  assert.equal(nextBoardTitle([meta("Board 1"), meta("Board 3")]), "Board 4");
+  assert.equal(nextBoardTitle([meta("board 2 ")]), "Board 3");
 });

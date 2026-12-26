@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stage-backdrop-data"
+description = "Enables the stage_backdrop_data command without any pre-configured scope."
+commands.allow = ["stage_backdrop_data"]
+
+[[permission]]
+identifier = "deny-stage-backdrop-data"
+description = "Denies the stage_backdrop_data command without any pre-configured scope."
+commands.deny = ["stage_backdrop_data"]

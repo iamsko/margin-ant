@@ -1,22 +1,21 @@
+import { usePaneKeys } from "../windows/paneScope";
 import { useCoversPaused } from "../lib/coverMotion";
 import { SpacesGrid, type SpaceActions } from "./SpacesGrid";
 import { GroupNameDialog } from "./GroupNameDialog";
-import { flushSync } from "react-dom";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, Layers, Plus, Search, Settings, X } from "lucide-react";
 import type { Folder, NoteSummary, SearchResult, Space, SpaceStack, ThemeMode } from "../types";
 import { searchNotes } from "../lib/api";
 import { ago, recentNotes, spaceFacts } from "../lib/spaceTile";
 import type { AiBridge } from "../agent/AgentRoom";
-import { LibraryRoomSwitch, ROOM_OPEN, ROOM_ORDER, ROOM_PREFERENCE, SETTINGS_OPEN, readEnabledRooms, type LibraryRoom } from "./LibraryRoomSwitch";
+import { LibraryRoomSwitch } from "./LibraryRoomSwitch";
+import { ROOM_NAMES, ROOM_ORDER, modPreference, readEnabledRooms, type LibraryRoom, type RoomMod } from "./libraryRooms";
+import { publishDestination, type Destination } from "../windows/navigation";
+import { ModRoom } from "../mods/ModRoom";
+import { modById } from "../mods/registry";
 import "../styles/spaces.css";
-import type { RoomMod } from "./SettingsPage";
 
 // Rooms and Settings load the first time they are opened, keeping them out of the first paint.
-const CalendarRoom = lazy(() => import("../calendar/CalendarRoom").then(m => ({ default: m.CalendarRoom })));
-const SkillTreeRoom = lazy(() => import("../mods/SkillTreeRoom").then(m => ({ default: m.SkillTreeRoom })));
-const AgentRoom = lazy(() => import("../agent/AgentRoom").then(m => ({ default: m.AgentRoom })));
-const FocusRoom = lazy(() => import("../focus/FocusRoom").then(m => ({ default: m.FocusRoom })));
 const ReadingRoom = lazy(() => import("../reading/ReadingRoom").then(m => ({ default: m.ReadingRoom })));
 const SettingsPage = lazy(() => import("./SettingsPage").then(m => ({ default: m.SettingsPage })));
 
@@ -29,7 +28,9 @@ interface SpacesViewProps extends SpaceActions {
   theme: ThemeMode;
   onOpenNote: (noteId: string) => void;
   onSetTheme: (theme: ThemeMode) => void;
-  onBackToNotes: () => void;
+  room: LibraryRoom;
+  settingsFrom?: Exclude<Destination, "settings">;
+  onNavigate: (to: Destination) => Promise<void>;
   onOpenVaultFolder: () => void;
   onBackupVault: () => void;
   onRestoreVault: () => void;
@@ -41,6 +42,7 @@ const fold = (value: string) => value.normalize("NFC").toLocaleLowerCase();
 const ARCHIVE_OPEN = "marginant.spaces.archiveOpen";
 
 export function SpacesView(props: SpacesViewProps) {
+  const ownsKeys = usePaneKeys();
   const { spaces, allFolders, activeSpaceId } = props;
   const coversPaused = useCoversPaused();
   const [extraRooms, setExtraRooms] = useState(readEnabledRooms);
@@ -56,9 +58,8 @@ export function SpacesView(props: SpacesViewProps) {
     setModBusy(true);
     setModError("");
     try {
-      localStorage.setItem("folio." + id + "-mod", enabled ? "on" : "off");
+      localStorage.setItem(modPreference(id), enabled ? "on" : "off");
       setExtraRooms(previous => ({ ...previous, [id]: enabled }));
-      if (!enabled && requestedRoom === id) selectRoom("spaces");
     } catch (err) {
       setModError(String(err));
     } finally {
@@ -66,65 +67,24 @@ export function SpacesView(props: SpacesViewProps) {
     }
   }
 
-  const [requestedRoom, setRoom] = useState<LibraryRoom>(() => {
-    try {
-      const stored = localStorage.getItem(ROOM_PREFERENCE);
-      if (ROOM_ORDER.includes(stored as LibraryRoom)) return stored as LibraryRoom;
-      return "spaces";
-    } catch {
-      return "spaces";
-    }
-  });
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsButton = useRef<HTMLButtonElement>(null);
-  const room = rooms.includes(requestedRoom) ? requestedRoom : "spaces";
-
+  const room = rooms.includes(props.room) ? props.room : "spaces";
+  const settingsOpen = !!props.settingsFrom;
+  const back = props.settingsFrom === "notes" && activeSpaceId ? "notes"
+    : props.settingsFrom && props.settingsFrom !== "notes" && rooms.includes(props.settingsFrom) ? props.settingsFrom : "spaces";
+  const selectRoom = (next: LibraryRoom) => void props.onNavigate(next);
+  const openSettings = () => void props.onNavigate("settings");
+  const openNotes = () => void props.onNavigate("notes");
   const [readerOpen, setReaderOpen] = useState(false);
-  const motion = useRef<ViewTransition | null>(null);
-  const selectRoom = useCallback((next: LibraryRoom, direction = 1) => {
-    function change() {
-      setRoom(next);
-      try { localStorage.setItem(ROOM_PREFERENCE, next); } catch { /* session only */ }
-    }
-    motion.current?.skipTransition();
-    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      change();
-      return;
-    }
-    document.documentElement.dataset.folioTurn = direction > 0 ? "forward" : "back";
-    const transition = document.startViewTransition(() => flushSync(change));
-    motion.current = transition;
-    void transition.finished.finally(() => {
-      if (motion.current === transition) {
-        delete document.documentElement.dataset.folioTurn;
-        motion.current = null;
-      }
-    });
-  }, []);
-
-  // The command palette can ask for a room or for Settings while this view is showing.
-  useEffect(() => {
-    const openRoom = (e: Event) => {
-      const next = (e as CustomEvent<{ room?: LibraryRoom }>).detail?.room;
-      if (!next || !ROOM_ORDER.includes(next)) return;
-      setSettingsOpen(false);
-      selectRoom(next);
-    };
-    // Settings shows over the Spaces and Reading Room pages; the other rooms are left for Spaces first.
-    const openSettings = () => {
-      if (room !== "spaces" && room !== "reading") selectRoom("spaces");
-      setSettingsOpen(true);
-    };
-    window.addEventListener(ROOM_OPEN, openRoom);
-    window.addEventListener(SETTINGS_OPEN, openSettings);
-    return () => { window.removeEventListener(ROOM_OPEN, openRoom); window.removeEventListener(SETTINGS_OPEN, openSettings); };
-  }, [room, selectRoom]);
+  useLayoutEffect(() => {
+    publishDestination(settingsOpen ? "settings" : room, !!activeSpaceId);
+  }, [settingsOpen, room, activeSpaceId, enabledMods]);
 
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (settingsOpen || room !== "spaces") return;
     const focusSearch = (event: KeyboardEvent) => {
+      if (!ownsKeys(event)) return;
       if (
         event.key.toLowerCase() !== "f" ||
         !(event.ctrlKey || event.metaKey) ||
@@ -169,17 +129,9 @@ export function SpacesView(props: SpacesViewProps) {
     return () => { live = false; window.clearTimeout(wait); };
   }, [search, room]);
 
-  if (room === "agent") return <Suspense fallback={null}><AgentRoom rooms={rooms} onNavigate={selectRoom} ai={props.ai} /></Suspense>;
-
-  if (room === "skills") return <Suspense fallback={null}><SkillTreeRoom rooms={rooms} onNavigate={selectRoom} ai={props.ai} /></Suspense>;
-
-  if (room === "focus") {
-    return <Suspense fallback={null}><FocusRoom rooms={rooms} onNavigate={selectRoom} /></Suspense>;
-  }
-
-  if (room === "calendar") {
-    return <Suspense fallback={null}><CalendarRoom rooms={rooms} onNavigate={selectRoom} /></Suspense>;
-  }
+  // Every mod draws its own room; the Reading Room lives inside the library page below.
+  const mod = modById(room);
+  if (mod && !mod.inLibrary) return <ModRoom key={room} id={room} rooms={rooms} onNavigate={selectRoom} ai={props.ai} />;
 
   return (
     <main
@@ -187,7 +139,7 @@ export function SpacesView(props: SpacesViewProps) {
       data-testid="spaces-view"
       data-library-room={room}
       data-room={room}
-      data-reader-open={room === "reading" && readerOpen}
+      data-reader-open={!settingsOpen && room === "reading" && readerOpen}
     >
       {settingsOpen && (
         <Suspense fallback={null}>
@@ -197,13 +149,8 @@ export function SpacesView(props: SpacesViewProps) {
           modBusy={modBusy}
           modError={modError}
           onToggleMod={toggleMod}
-          roomName={
-            room === "reading" ? "Reading Room" : "Spaces"
-          }
-          onBack={() => {
-            setSettingsOpen(false);
-            requestAnimationFrame(() => settingsButton.current?.focus());
-          }}
+          roomName={back === "notes" ? "Notes" : ROOM_NAMES[back]}
+          onBack={() => void props.onNavigate(back)}
         />
         </Suspense>
       )}
@@ -214,7 +161,7 @@ export function SpacesView(props: SpacesViewProps) {
             <button
               type="button"
               className="library-back"
-              onClick={props.onBackToNotes}
+              onClick={openNotes}
               data-testid="spaces-view-back-btn"
             >
               <ArrowLeft size={14} /> Back to notes
@@ -222,10 +169,9 @@ export function SpacesView(props: SpacesViewProps) {
           )}
           <div className="library-tools">
             <button
-              ref={room === "spaces" ? undefined : settingsButton}
               type="button"
               className="library-back"
-              onClick={() => setSettingsOpen(true)}
+              onClick={openSettings}
             >
               <Settings size={14} /> Settings
             </button>
@@ -240,7 +186,7 @@ export function SpacesView(props: SpacesViewProps) {
       >
         <div className="library-frame">
           <header className="library-masthead">
-            <LibraryRoomSwitch rooms={rooms} room={room} onSelect={selectRoom} onAddRooms={() => setSettingsOpen(true)} />
+            <LibraryRoomSwitch rooms={rooms} room={room} onSelect={selectRoom} onAddRooms={openSettings} />
             {room === "spaces" && (
               <div className="library-actions">
               <div className="library-filter">
@@ -275,11 +221,11 @@ export function SpacesView(props: SpacesViewProps) {
                 <Layers size={15} aria-hidden="true" /> New group
               </button>
               {activeSpaceId && (
-                <button type="button" className="library-quiet" onClick={props.onBackToNotes} data-testid="spaces-view-back-btn">
+                <button type="button" className="library-quiet" onClick={openNotes} data-testid="spaces-view-back-btn">
                   <ArrowLeft size={15} aria-hidden="true" /> Notes
                 </button>
               )}
-              <button ref={settingsButton} type="button" className="library-quiet is-icon" onClick={() => setSettingsOpen(true)} aria-label="Settings" title="Settings">
+              <button type="button" className="library-quiet is-icon" onClick={openSettings} aria-label="Settings" title="Settings">
                 <Settings size={16} aria-hidden="true" />
               </button>
               </div>

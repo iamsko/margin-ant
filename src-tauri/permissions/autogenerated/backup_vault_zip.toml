@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-backup-vault-zip"
+description = "Enables the backup_vault_zip command without any pre-configured scope."
+commands.allow = ["backup_vault_zip"]
+
+[[permission]]
+identifier = "deny-backup-vault-zip"
+description = "Denies the backup_vault_zip command without any pre-configured scope."
+commands.deny = ["backup_vault_zip"]

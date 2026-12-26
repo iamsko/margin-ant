@@ -1,0 +1,129 @@
+/* "Your picture": any picture or video behind the whole app, seen through glass panels.
+   lib/backdrop.ts (pageVars) sets the --bd values: the colour in the glass and how much of it, the accent, how solid
+   the writing area and the side panels are, the lines, and the shadow under words. components/Backdrop.tsx paints the picture. */
+
+/* ---- colours: the usual roles, each with a little of the picture's colour in it. The large ones stay
+   solid, because some rules use them for words and small controls; the panels at the end of this file become glass. ---- */
+html[data-theme="picture"] {
+  --bd-tint: #4a5058; --bd-accent: #a9bdd6; --bd-mix: 25%; --bd-solid: 55%; --bd-side: 55%; --bd-shadow: none;
+  --bd-line-1: rgb(255 255 255 / 0.07); --bd-line-2: rgb(255 255 255 / 0.12); --bd-line-3: rgb(255 255 255 / 0.28);
+  color-scheme: dark;
+  --bg-canvas: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #0f0f11);
+  --bg-surface: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #141416);
+  --bg-list: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #131315);
+  --bg-sidebar: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #101012);
+  --bg-raised: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #1c1c1f);
+  --bg-sunken: rgb(0 0 0 / 0.3); --bg-hover: rgb(255 255 255 / 0.1); --bg-active-list: rgb(255 255 255 / 0.15);
+  --bg-code: rgb(0 0 0 / 0.34); --bg-table-head: rgb(0 0 0 / 0.18);
+  --bg-card-footer: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #131315);
+  --bg-overlay: rgb(0 0 0 / 0.58);
+  --border-subtle: var(--bd-line-1); --border-hairline: var(--bd-line-2); --border-strong: var(--bd-line-3);
+  --ink-primary: #f3f2ef; --ink-secondary: #d3d1cd; --ink-muted: #b4b2ae; --ink-faint: #8f8d89;
+  --accent: var(--bd-accent); --accent-hover: color-mix(in srgb, var(--bd-accent) 80%, white);
+  --accent-tint: color-mix(in srgb, var(--bd-accent) 18%, #1b1b1e); --accent-border: color-mix(in srgb, var(--bd-accent) 40%, #1b1b1e); --on-accent: #0f0f11;
+  --danger: #e59a94; --danger-hover: #efb0ab; --danger-tint: rgb(229 154 148 / 0.16);
+  --success: #9dcaad; --success-tint: rgb(157 202 173 / 0.15); --warning: #e0bd7f; --warning-tint: rgb(224 189 127 / 0.16);
+  --info: #a3bedb; --info-tint: rgb(163 190 219 / 0.15);
+  --highlight: rgb(224 189 127 / 0.3); --highlight-ink: #f6f1e6; --selection: color-mix(in srgb, var(--bd-accent) 38%, #1b1b1e);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3); --shadow-popover: 0 12px 34px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06); --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.07);
+  --scrollbar-thumb: rgb(255 255 255 / 0.26); --focus-ring: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+html[data-theme="picture"][data-scheme="light"] {
+  color-scheme: light;
+  --bg-canvas: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #f3f2ef);
+  --bg-surface: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #faf9f7);
+  --bg-list: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #f3f2ef);
+  --bg-sidebar: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #efeeeb);
+  --bg-raised: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #fdfdfb);
+  --bg-sunken: rgb(255 255 255 / 0.42); --bg-hover: rgb(0 0 0 / 0.07); --bg-active-list: rgb(0 0 0 / 0.11);
+  --bg-code: rgb(255 255 255 / 0.5); --bg-table-head: rgb(255 255 255 / 0.3);
+  --bg-card-footer: color-mix(in srgb, var(--bd-tint) var(--bd-mix), #f3f2ee);
+  --bg-overlay: rgb(20 20 22 / 0.36);
+  --border-subtle: var(--bd-line-1); --border-hairline: var(--bd-line-2); --border-strong: var(--bd-line-3);
+  --ink-primary: #1d1d1f; --ink-secondary: #38383b; --ink-muted: #4f4f53; --ink-faint: #6c6c70;
+  --accent-hover: color-mix(in srgb, var(--bd-accent) 82%, black);
+  --accent-tint: color-mix(in srgb, var(--bd-accent) 15%, #f6f5f2); --accent-border: color-mix(in srgb, var(--bd-accent) 40%, #f6f5f2); --on-accent: #fbfaf8;
+  --danger: #a33a33; --danger-hover: #862d27; --danger-tint: rgb(163 58 51 / 0.12);
+  --success: #2f6b45; --success-tint: rgb(47 107 69 / 0.12); --warning: #7c5a17; --warning-tint: rgb(124 90 23 / 0.14);
+  --info: #335a7c; --info-tint: rgb(51 90 124 / 0.12);
+  --highlight: #f3e08e; --highlight-ink: #1d1d1f; --selection: color-mix(in srgb, var(--bd-accent) 28%, #fbfaf8);
+  --shadow-card: 0 1px 2px rgb(20 20 22 / 0.1); --shadow-popover: 0 12px 30px rgb(20 20 22 / 0.2), 0 0 0 1px rgb(20 20 22 / 0.05); --shadow-dialog: 0 24px 60px rgb(20 20 22 / 0.28);
+  --scrollbar-thumb: rgb(0 0 0 / 0.28);
+}
+
+/* ---- the picture ---- */
+.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; contain: strict; pointer-events: none; background: var(--bg-canvas); }
+.backdrop :is(img, video, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.backdrop-first { filter: blur(12px); }
+.backdrop-media { position: absolute; inset: 0; opacity: 0; transition: opacity 420ms ease-out; }
+.backdrop-media[data-ready] { opacity: 1; }
+/* The video whose frames are painted. It has to stay on the page to keep playing. */
+.backdrop video.is-source { width: 2px; height: 2px; opacity: 0.01; }
+/* A slow drift: only the finished layer moves, so nothing is painted again. */
+.backdrop-media[data-drift] { animation: backdrop-drift 90s ease-in-out infinite alternate; will-change: transform; }
+@keyframes backdrop-drift { from { transform: scale(1); } 45% { transform: scale(calc(1 + (var(--grow) - 1) * 0.6)) translate(-1.2%, 0.8%); } to { transform: scale(var(--grow)) translate(1.6%, -1.2%); } }
+@media (prefers-reduced-motion: reduce) { .backdrop-media { transition: none; } }
+@media print { .backdrop { display: none; } }
+
+/* ---- the panel in Settings ---- */
+.bdp { max-width: 760px; box-sizing: border-box; margin-bottom: 22px; padding: 16px; scroll-margin: 24px; border: 1px solid var(--border-hairline); border-radius: 12px; font: 13px/1.4 var(--font-sans); }
+.bdp[data-over] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--focus-ring); }
+.bdp button { font: inherit; color: inherit; cursor: pointer; }
+.bdp :is(button, input, .bdp-frame):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bdp-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.bdp-choose { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--ink-primary); color: var(--bg-surface) !important; font-weight: 500; }
+.bdp-add form { display: flex; flex: 1; gap: 8px; min-width: 240px; }
+.bdp-add input { flex: 1; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border-hairline); border-radius: 8px; background: transparent; color: inherit; font: inherit; user-select: text; }
+.bdp-add input::placeholder { color: var(--ink-muted); }
+.bdp-add form button { height: 36px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: transparent; }
+.bdp button:disabled { opacity: 0.5; cursor: default; }
+.bdp-say { margin: 10px 0 0; color: var(--ink-secondary); }
+.bdp-say[data-problem] { color: var(--danger); }
+
+.bdp-shelf { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.bdp-shelf li { position: relative; }
+.bdp-shelf li > button:first-child { display: block; width: 72px; height: 46px; padding: 0; border: 0; border-radius: 7px; background: var(--bg-sunken) center / cover; box-shadow: 0 0 0 1px var(--border-hairline); }
+.bdp-shelf li[data-on] > button:first-child { box-shadow: 0 0 0 2px var(--ink-primary); }
+.bdp-remove { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--ink-primary); color: var(--bg-surface) !important; opacity: 0; }
+.bdp-saved { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 0; padding: 14px 0 0; border-top: 1px solid var(--border-hairline); list-style: none; }
+.bdp-saved li { position: relative; display: grid; gap: 5px; width: 112px; }
+.bdp-open { display: grid; place-items: center; width: 112px; height: 68px; padding: 0; border: 0; border-radius: 8px; background: var(--bg-sunken) center / cover; box-shadow: 0 0 0 1px var(--border-hairline); }
+.bdp-saved li[data-on] .bdp-open { box-shadow: 0 0 0 2px var(--ink-primary); }
+.bdp-open.is-new { border: 1px dashed var(--border-strong); background: transparent; box-shadow: none; }
+.bdp-open.is-new:hover:not(:disabled) { background: var(--bg-hover); }
+.bdp-name { overflow: hidden; box-sizing: border-box; width: 100%; padding: 1px 3px; border: 0; border-radius: 4px; background: transparent; font-size: 12.5px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.bdp-saved input { box-sizing: border-box; width: 100%; padding: 1px 3px; border: 0; border-radius: 4px; background: var(--bg-sunken); color: inherit; font: inherit; font-size: 12.5px; user-select: text; }
+:is(.bdp-shelf, .bdp-saved) li:hover .bdp-remove, .bdp-remove:focus-visible { opacity: 1; }
+
+.bdp-customize { display: inline-flex; align-items: center; gap: 8px; height: 36px; margin-top: 16px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: transparent; font-weight: 500 !important; }
+.bdp-customize:hover { background: var(--bg-hover); }
+
+/* ---- glass ---- */
+html[data-backdrop] { --glass: color-mix(in srgb, var(--bg-surface) var(--bd-solid), transparent); --glass-side: color-mix(in srgb, var(--bg-surface) var(--bd-side), transparent); background: var(--bg-canvas); }
+/* While a slider is held, colours change at once instead of fading from one to the next. */
+html[data-tuning] :is(*, ::before, ::after) { transition: none !important; }
+html[data-backdrop] :is(body, #root) { background: transparent; }
+/* Blurring what is behind each panel is the slowest thing a page can do over a video. The Blur setting does it once, for all. */
+html[data-backdrop] *, html[data-backdrop] ::before, html[data-backdrop] ::after, html[data-backdrop] ::backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* One sheet of glass per area. Whatever only holds other areas is clear, so glass never lies on glass. */
+html[data-backdrop] :is(.spaces-library, .calendar-room, .focus-room, .document-room, .mod-room,
+  .editor-pane,
+  .desk-win[data-docked] .desk-frame, .desk-win[data-solo] .desk-frame, .item-window-note) { background: var(--glass); }
+html[data-backdrop] :is(.workspace-rail, .note-index, .note-bar, .sidekick, .link-preview-sidebar, .win-caption, .app-shell > .pane-resizer) { background: var(--glass-side); }
+html[data-backdrop] :is(#root, .win-caption) { text-shadow: var(--bd-shadow); }
+html[data-backdrop] :is(.app-shell, .app-loading, .editor-stack, .editor-workspace-area, .split, .split-main, .split-body,
+  .spaces-library .folio-settings, .document-loading, .cal-month, .cal-month-head, .skt-new, .item-window,
+  .editor-bar, .editor-status-footer, .editor-scroll, .sidekick-head, .note-tabs-bar,
+  .desk-content > :is(.spaces-library, .calendar-room, .focus-room, .document-room, .mod-room),
+  .item-window :is(.spaces-library, .calendar-room, .focus-room, .document-room, .mod-room, .editor-pane)) { background: transparent; }
+html[data-backdrop] .note-index { --index-selection: var(--bg-active-list); --index-hover: var(--bg-hover); }
+html[data-backdrop] .split[data-tiled] .split-main { background: transparent; }
+
+/* Things lying on the glass are a light wash of the page's own tone, not blocks of paint. */
+html[data-backdrop] { --wash: rgb(255 255 255 / 0.06); --wash-more: rgb(255 255 255 / 0.12); }
+html[data-backdrop][data-scheme="light"] { --wash: rgb(255 255 255 / 0.34); --wash-more: rgb(0 0 0 / 0.07); }
+html[data-backdrop] :is(.theme-card, .shelf-empty, .cr-list, .bdp) { background: var(--wash); }
+
+/* A floating window covers other words, so it stays nearly solid. */
+html[data-backdrop] .desk-win:not([data-docked], [data-solo]) .desk-frame { background: color-mix(in srgb, var(--bg-surface) 94%, transparent); }

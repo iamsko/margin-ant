@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-habits-for-day"
+description = "Enables the get_habits_for_day command without any pre-configured scope."
+commands.allow = ["get_habits_for_day"]
+
+[[permission]]
+identifier = "deny-get-habits-for-day"
+description = "Denies the get_habits_for_day command without any pre-configured scope."
+commands.deny = ["get_habits_for_day"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-space-archived"
+description = "Enables the set_space_archived command without any pre-configured scope."
+commands.allow = ["set_space_archived"]
+
+[[permission]]
+identifier = "deny-set-space-archived"
+description = "Denies the set_space_archived command without any pre-configured scope."
+commands.deny = ["set_space_archived"]

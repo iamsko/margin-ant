@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-book-marks"
+description = "Enables the list_book_marks command without any pre-configured scope."
+commands.allow = ["list_book_marks"]
+
+[[permission]]
+identifier = "deny-list-book-marks"
+description = "Denies the list_book_marks command without any pre-configured scope."
+commands.deny = ["list_book_marks"]

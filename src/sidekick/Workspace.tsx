@@ -2,7 +2,7 @@
 // with a tab that leads back to their source; comments hang off them in speech bubbles; text boxes,
 // pictures, handwriting and link lines fill in the thinking around them.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ImagePlus, Maximize, MessageSquarePlus, Minus, PenLine, Plus, Search, Trash2, Type } from "lucide-react";
+import { ArrowUpRight, ImagePlus, Maximize, MessageSquarePlus, Minus, PenLine, Plus, Search, Trash2, Type } from "lucide-react";
 import { importImageFromBytes } from "../lib/api";
 import { mediaSrc } from "../lib/mediaSrc";
 import { cleanClip, markWords } from "./clip";
@@ -29,11 +29,13 @@ type Drag =
 const newId = () => crypto.randomUUID();
 const WIDTHS = { excerpt: 240, comment: 180, text: 200, image: 220 };
 
-export function Workspace({ doc, onChange, onFind, onSelectItem, apiRef }: {
+export function Workspace({ doc, onChange, onFind, findLabel, onSelectItem, apiRef }: {
   doc: SidekickDoc;
   onChange: (doc: SidekickDoc) => void;
   /** The tab on an excerpt: show where it came from in the note. */
   onFind: (item: Item) => void;
+  /** Document boards can bring a selected passage into Ask. */
+  findLabel?: string;
   onSelectItem?: (id: string | null) => void;
   apiRef?: React.MutableRefObject<WorkspaceApi | null>;
 }) {
@@ -270,10 +272,10 @@ export function Workspace({ doc, onChange, onFind, onSelectItem, apiRef }: {
           <WorkspaceItem key={item.id} item={shown(item)} selected={selectedItem?.id === item.id} editing={editing === item.id}
             moving={drag?.kind === "move" && drag.id === item.id && drag.moved}
             onDown={e => itemDown(e, item)}
-            onEdit={() => { if (item.kind === "text" || item.kind === "comment") { setEditing(item.id); select({ kind: "item", id: item.id }); } else if (item.kind === "excerpt") onFind(item); }}
+            onEdit={() => { if (item.kind === "text" || item.kind === "comment") { setEditing(item.id); select({ kind: "item", id: item.id }); } else if (item.kind === "excerpt" && !findLabel) onFind(item); }}
             onText={text => patch(item.id, { text })}
             onDone={() => { setEditing(null); if (!latest.current.items.find(i => i.id === item.id)?.text.trim() && (item.kind === "text" || item.kind === "comment")) remove({ kind: "item", id: item.id }); }}
-            onFind={() => onFind(item)}
+            onFind={() => onFind(item)} findLabel={findLabel}
             onComment={() => addComment(item)}
             onHeight={h => setHeights(cur => cur[item.id] === h ? cur : { ...cur, [item.id]: h })}
             onLinkStart={e => { e.stopPropagation(); setDrag({ kind: "link", from: item.id, x: e.clientX, y: e.clientY }); space.current?.setPointerCapture(e.pointerId); }}
@@ -305,8 +307,12 @@ export function Workspace({ doc, onChange, onFind, onSelectItem, apiRef }: {
           {selectedItem && selectedItem.kind !== "image" && TONES.map(t => (
             <button key={t} type="button" data-tone={t} aria-label={t} aria-pressed={selectedItem.tone === t} onClick={() => patch(selectedItem.id, { tone: t })} />
           ))}
+          {selectedItem && (selectedItem.kind === "excerpt" || (findLabel && selectedItem.kind !== "image" && selectedItem.text.trim())) && (
+            <button type="button" className="sk-bar-text" title={findLabel} onClick={() => onFind(selectedItem)}>
+              {findLabel ? <ArrowUpRight size={13} /> : <Search size={13} />} {findLabel ?? "Find in note"}
+            </button>
+          )}
           {selectedItem?.kind === "excerpt" && <>
-            <button type="button" className="sk-bar-text" onClick={() => onFind(selectedItem)}><Search size={13} /> Find in note</button>
             <button type="button" className="sk-bar-text" onClick={() => addComment(selectedItem)}><MessageSquarePlus size={13} /> Comment</button>
           </>}
           <button type="button" className="sk-bar-icon" aria-label="Delete" title="Delete (Del)" onClick={() => remove(selection)}><Trash2 size={14} /></button>
@@ -315,17 +321,17 @@ export function Workspace({ doc, onChange, onFind, onSelectItem, apiRef }: {
 
       {!doc.items.length && !doc.ink.length && (
         <div className="sk-empty" aria-hidden="true">
-          <p><strong>Your thinking space</strong>Select words in the note, then drag them here.<br />Double-click to write. Press P to draw.</p>
+          <p><strong>Your thinking space</strong>{findLabel ? "Clip a selection or paste text here." : "Select words in the note, then drag them here."}<br />Double-click to write. Press P to draw.</p>
         </div>
       )}
     </div>
   );
 }
 
-function WorkspaceItem({ item, selected, editing, moving, onDown, onEdit, onText, onDone, onFind, onComment, onHeight, onLinkStart, onWidthStart }: {
+function WorkspaceItem({ item, selected, editing, moving, onDown, onEdit, onText, onDone, onFind, findLabel, onComment, onHeight, onLinkStart, onWidthStart }: {
   item: Item; selected: boolean; editing: boolean; moving: boolean;
   onDown: (e: ReactPointerEvent<HTMLElement>) => void; onEdit: () => void; onText: (t: string) => void; onDone: () => void;
-  onFind: () => void; onComment: () => void; onHeight: (h: number) => void;
+  onFind: () => void; findLabel?: string; onComment: () => void; onHeight: (h: number) => void;
   onLinkStart: (e: ReactPointerEvent<HTMLElement>) => void; onWidthStart: (e: ReactPointerEvent<HTMLElement>) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -351,7 +357,9 @@ function WorkspaceItem({ item, selected, editing, moving, onDown, onEdit, onText
         {item.html
           ? <div className="sk-clip folio-prose"><div className="ProseMirror" dangerouslySetInnerHTML={{ __html: markWords(cleanClip(item.html)) }} /></div>
           : <p className="sk-clip-plain"><span className="sk-mark">{item.text}</span></p>}
-        {item.source && <button type="button" className="sk-source" title="Show where this came from" onClick={onFind} onPointerDown={e => e.stopPropagation()}>{item.source.title || "Untitled"} ↗</button>}
+        {item.source && <button type="button" className="sk-source" title={findLabel ?? "Show where this came from"}
+          aria-label={findLabel && findLabel + " (" + (item.source.title || "Untitled") + ")"}
+          onClick={onFind} onPointerDown={e => e.stopPropagation()}>{item.source.title || "Untitled"} ↗</button>}
       </>}
       {(item.kind === "text" || item.kind === "comment") && (editing
         ? <textarea ref={input} className="sk-write" value={item.text} placeholder={item.kind === "comment" ? "Your comment…" : "Write…"} rows={1}

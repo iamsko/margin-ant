@@ -27,28 +27,57 @@ import "./styles/timeless.css";
 import "./styles/folder.css";
 // One control system for every room. Loaded last so it settles every older room style.
 import "./styles/system.css";
+import { applyTextStrength } from "./lib/textStrength";
+applyTextStrength();
+import "./lib/textLookStore";
+import { Backdrop } from "./components/Backdrop";
 import { bridgeClipboardPictures } from "./lib/clipboardPictures";
 import { StickyWindow } from "./focus/StickyWindow";
 import { restoreFloatingStickies } from "./focus/floatingStickies";
 import { WindowChrome } from "./components/WindowChrome";
+import { ItemWindow, type ItemWindowKind } from "./windows/ItemWindow";
+import { SplitView } from "./windows/SplitView";
+import { restoreDesk } from "./windows/deskStore";
+import "./styles/pane-rooms.css";
+import "./styles/pane-notes.css";
 import { primeAgentSettings } from "./agent/settingsStore";
 import { primeTemplates } from "./lib/templates";
+import { ensureCloseHandler } from "./lib/windowCloseSave";
+import { LiveScreens } from "./lib/LiveScreens";
 
-const sticky = new URLSearchParams(location.search).get("sticky");
+const params = new URLSearchParams(location.search);
+const sticky = params.get("sticky");
+const item = params.get("item") as ItemWindowKind | null;
+
+// A WebView reload can return to Home with no editors mounted. Reconnect
+// the native close event even on that route.
+if (!sticky) ensureCloseHandler();
 
 if (sticky) {
   // A sticky note floating on the desktop in its own small window.
   createRoot(document.getElementById("root")!).render(<StickyWindow id={sticky} />);
+} else if (item === "note" || item === "book" || item === "room") {
+  // A note, a book or a room in a window of its own, to set beside the main window.
+  void Promise.all([primeAgentSettings(), primeTemplates()]).finally(() => {
+    createRoot(document.getElementById("root")!).render(
+      <StrictMode>
+        <ItemWindow kind={item} id={params.get("id") ?? ""} />
+        <Backdrop />
+        {isTauri() ? <WindowChrome /> : null}
+      </StrictMode>
+    );
+  });
 } else {
   // First, so it sees a paste before any part of the page does.
   bridgeClipboardPictures();
 
   // Saved AI settings and templates are read first, so the screens open with them already in place.
-  void Promise.all([primeAgentSettings(), primeTemplates()]).finally(() => {
+  void Promise.all([primeAgentSettings(), primeTemplates(), restoreDesk()]).finally(() => {
     createRoot(document.getElementById("root")!).render(
       <StrictMode>
-        <App />
-        {isTauri() ? <WindowChrome /> : null}
+        <SplitView><App /></SplitView>
+        <Backdrop />
+        {isTauri() ? <LiveScreens /> : null}
       </StrictMode>
     );
   });

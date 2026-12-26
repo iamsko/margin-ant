@@ -219,33 +219,34 @@
   color: var(--library-muted);
 }
 
-/* Spaces: the room's name sits where every other room puts it, with its few controls beside it. */
-.spaces-library[data-room="spaces"] .library-frame {
+/* Spaces and the Reading Room: the name sits where every other room puts it, with its few controls beside it. */
+.spaces-library:is([data-room="spaces"], [data-room="reading"]) .library-frame {
   width: 100%;
   padding: 10px clamp(12px, 1.6vw, 28px) 120px;
 }
 
-.spaces-library[data-room="spaces"] .library-masthead {
+.spaces-library:is([data-room="spaces"], [data-room="reading"]) .library-masthead {
   align-items: center;
   min-height: 52px;
   padding-bottom: 0;
   border-bottom: 0;
 }
 
-.spaces-library[data-room="spaces"] .library-masthead .folio-dial {
+.spaces-library:is([data-room="spaces"], [data-room="reading"]) .library-masthead .folio-dial {
   display: inline-flex;
 }
 
-.spaces-library[data-room="spaces"] .library-masthead .dial-name {
+.spaces-library:is([data-room="spaces"], [data-room="reading"]) .library-masthead .dial-name {
   margin: 0;
   font-size: 25px;
 }
 
-.spaces-library[data-room="spaces"] .library-masthead .dial-caption {
+.spaces-library:is([data-room="spaces"], [data-room="reading"]) .library-masthead .dial-caption {
+  font-size: 1em;
   letter-spacing: -0.04em;
 }
 
-.spaces-library[data-room="spaces"] .library-room-stage {
+.spaces-library:is([data-room="spaces"], [data-room="reading"]) .library-room-stage {
   width: min(1180px, 100%);
   margin-inline: auto;
   padding-top: clamp(8px, 3vh, 36px);

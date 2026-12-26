@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stage-cover-address"
+description = "Enables the stage_cover_address command without any pre-configured scope."
+commands.allow = ["stage_cover_address"]
+
+[[permission]]
+identifier = "deny-stage-cover-address"
+description = "Denies the stage_cover_address command without any pre-configured scope."
+commands.deny = ["stage_cover_address"]

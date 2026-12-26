@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-take-document-drop"
+description = "Enables the take_document_drop command without any pre-configured scope."
+commands.allow = ["take_document_drop"]
+
+[[permission]]
+identifier = "deny-take-document-drop"
+description = "Denies the take_document_drop command without any pre-configured scope."
+commands.deny = ["take_document_drop"]

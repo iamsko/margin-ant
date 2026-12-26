@@ -1,3 +1,4 @@
+import { usePaneKeys } from "../windows/paneScope";
 // The Focus room: a calm full-screen timer with research-based rhythms, today's calendar,
 // pinned notes and a place to park stray thoughts. Made to sit on a screen all day.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -62,6 +63,7 @@ const phaseName = (p: Phase) => p.kind === "focus" ? "Focus" : p.kind === "long"
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 export function FocusRoom({ rooms, onNavigate }: { rooms: readonly LibraryRoom[]; onNavigate: (room: LibraryRoom, direction: number) => void }) {
+  const ownsKeys = usePaneKeys();
   const [state, setState] = useFocusState();
   const [stickies, updateStickies] = useStickies();
   const set = useCallback((patch: Partial<FocusState> | ((s: FocusState) => Partial<FocusState>)) =>
@@ -178,10 +180,6 @@ export function FocusRoom({ rooms, onNavigate }: { rooms: readonly LibraryRoom[]
       else { await document.documentElement.requestFullscreen(); setFullscreen(true); }
     } catch { /* not available */ }
   }, []);
-  useEffect(() => () => {
-    if (isTauri()) void getCurrentWindow().setFullscreen(false).catch(() => undefined);
-    else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-  }, []);
   useEffect(() => {
     let t = 0;
     const wake = () => { setIdle(false); window.clearTimeout(t); t = window.setTimeout(() => setIdle(true), 4000); };
@@ -199,6 +197,7 @@ export function FocusRoom({ rooms, onNavigate }: { rooms: readonly LibraryRoom[]
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (!ownsKeys(e)) return;
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
       const k = e.key.toLowerCase();
       const actions: Record<string, () => void> = {

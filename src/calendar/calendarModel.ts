@@ -1,6 +1,7 @@
 // The calendar's data and date arithmetic. Pure functions only, so they can be tested without a window.
 // Dates are plain "YYYY-MM-DD" keys and times are minutes after midnight, which keeps
 // events stable across time zones and daylight-saving changes.
+import { readAgenda, type AgendaState } from "./agendaModel.ts";
 import { newRoutineId, readRoutine, type Routine } from "./routineModel.ts";
 
 export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
@@ -25,6 +26,10 @@ export type CalEvent = {
   start: number | null;
   end: number | null;
   calendarId: string;
+  /** Inherit the calendar colour unless the event has its own. */
+  color?: ColorId;
+  /** A dated task has a single due time, never a duration. Older entries are events. */
+  kind?: "reminder";
   notes: string;
   location: string;
   repeat: Repeat;
@@ -55,6 +60,7 @@ export type CalendarPrefs = {
 export const DEFAULT_PREFS: CalendarPrefs = { weekStart: 1, hour24: false, weekNumbers: false, showDone: true, density: "grid", weather: null, fahrenheit: false, sky: true };
 
 export type CalendarDocument = { version: 1; calendars: CalendarList[]; events: CalEvent[]; prefs: CalendarPrefs;
+  agenda: AgendaState;
   /** The weekly Routine timetable in use. */
   routine?: Routine;
   /** Other routines kept for switching to (a holiday week, an exam week). */
@@ -68,7 +74,7 @@ export function emptyCalendar(): CalendarDocument {
       { id: "work", name: "Work", color: "sky" },
       { id: "habits", name: "Habits", color: "violet" },
     ],
-    events: [],
+    events: [], agenda: readAgenda(null),
     prefs: { ...DEFAULT_PREFS },
   };
 }
@@ -80,11 +86,12 @@ export function readCalendar(raw: unknown): CalendarDocument {
   const doc = raw as Partial<CalendarDocument>;
   const calendars = Array.isArray(doc.calendars) && doc.calendars.length ? doc.calendars : base.calendars;
   const events = Array.isArray(doc.events) ? doc.events.filter(e => e && typeof e.id === "string" && isKey(e.date)).map(e => ({
-    ...e, endDate: isKey(e.endDate) && e.endDate >= e.date ? e.endDate : e.date,
+    ...e, color: COLORS.some(c => c.id === e.color) ? e.color : undefined,
+    endDate: isKey(e.endDate) && e.endDate >= e.date ? e.endDate : e.date,
     doneDates: e.doneDates ?? [], skipDates: e.skipDates ?? [], notes: e.notes ?? "", location: e.location ?? "",
     repeat: e.repeat ?? "none", repeatUntil: e.repeatUntil ?? null, remind: e.remind ?? null,
   })) : [];
-  return { version: 1, calendars, events, prefs: { ...DEFAULT_PREFS, ...(doc.prefs ?? {}) }, ...readRoutines(doc) };
+  return { version: 1, calendars, events, agenda: doc.agenda ? readAgenda(doc.agenda) : base.agenda, prefs: { ...DEFAULT_PREFS, ...(doc.prefs ?? {}) }, ...readRoutines(doc) };
 }
 
 function readRoutines(doc: Partial<CalendarDocument>): { routine: Routine; routineShelf: Routine[] } {
@@ -226,8 +233,8 @@ export type Placed = { occ: Occurrence; top: number; bottom: number; column: num
 
 /** Side-by-side columns for timed events that overlap, like a paper planner. */
 export function layoutDay(occs: Occurrence[]): Placed[] {
-  const timed = occs.filter(o => !o.event.allDay && o.event.start !== null)
-    .map(o => ({ occ: o, top: o.event.start!, bottom: Math.max(o.event.start! + 20, o.event.end ?? o.event.start! + 60) }))
+  const timed = occs.filter(o => o.event.kind !== "reminder" && !o.event.allDay && o.event.start !== null)
+    .map(o => ({ occ: o, top: o.event.start!, bottom: Math.min(1440, Math.max(o.event.start! + 15, o.event.end ?? o.event.start! + 60)) }))
     .sort((a, b) => a.top - b.top || b.bottom - a.bottom);
   const placed: Placed[] = [];
   let cluster: Placed[] = [];
@@ -260,7 +267,8 @@ export function formatTime(minutes: number, hour24: boolean): string {
   return m ? `${h12}:${pad(m)}${suffix}` : `${h12}${suffix}`;
 }
 export function formatRange(event: CalEvent, hour24: boolean): string {
-  if (event.allDay || event.start === null) return "All day";
+  if (event.allDay || event.start === null) return event.kind === "reminder" ? "Any time" : "All day";
+  if (event.kind === "reminder") return formatTime(event.start, hour24);
   return event.end !== null && event.end !== event.start
     ? `${formatTime(event.start, hour24)} – ${formatTime(event.end, hour24)}`
     : formatTime(event.start, hour24);
@@ -319,10 +327,11 @@ export function parseQuickAdd(text: string, today: string): QuickDraft {
       const m = single[1].match(new RegExp(TIME, "i"))!;
       start = toMinutes(m[1], m[2], m[3]);
       if (start !== null && !m[3] && !m[2] && Number(m[1]) < 8) start += 12 * 60; // "at 3" means the afternoon
-      if (start !== null) end = Math.min(start + 60, 24 * 60 - 1);
+      if (start !== null) end = Math.min(start + 60, 24 * 60);
     }
   }
   if (start === null) end = null;
+  else if (end === 0 && start > 0) end = 1440;
 
   if (take(/\s(today|tonight)\b/i)) date = today;
   else if (take(/\s(tomorrow|tmrw|tmr)\b/i)) date = addDays(today, 1);

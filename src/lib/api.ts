@@ -10,6 +10,7 @@ import type {
   LinkMetadata,
   LinkPreview,
   Note,
+  NoteRevision,
   NoteRevisionSummary,
   NoteSummary,
   RoutineWindow,
@@ -50,7 +51,16 @@ export const renameStack = (id: string, name: string) => invoke<void>("rename_st
 export const stageCoverFile = (sourcePath: string) => invoke<ImportedMedia>("stage_cover_file", { sourcePath });
 export const stageCoverData = (fileName: string, base64Data: string) => invoke<ImportedMedia>("stage_cover_data", { fileName, base64Data });
 export const stageCoverAddress = (address: string) => invoke<ImportedMedia>("stage_cover_address", { address });
+export const stageBackdropFile = (sourcePath: string) => invoke<ImportedMedia>("stage_backdrop_file", { sourcePath });
+export const stageBackdropData = (fileName: string, base64Data: string) => invoke<ImportedMedia>("stage_backdrop_data", { fileName, base64Data });
+export const stageBackdropAddress = (address: string) => invoke<ImportedMedia>("stage_backdrop_address", { address });
+export const discardBackdrop = (mediaPath: string) => invoke<void>("discard_backdrop", { mediaPath });
 export const discardCover = (mediaPath: string) => invoke<void>("discard_cover", { mediaPath });
+
+export async function pickBackdropFile(): Promise<string | null> {
+  const selected = await open({ multiple: false, directory: false, filters: [{ name: "Pictures and videos", extensions: [...COVER_IMAGE_TYPES, "mp4", "mov", "m4v", "webm"] }] });
+  return typeof selected === "string" ? selected : null;
+}
 
 export async function pickCoverFile(): Promise<string | null> {
   const selected = await open({
@@ -187,6 +197,10 @@ export async function listNoteRevisions(
   noteId: string
 ): Promise<NoteRevisionSummary[]> {
   return invoke<NoteRevisionSummary[]>("list_note_revisions", { noteId });
+}
+
+export async function getNoteRevision(noteId: string, revisionId: string): Promise<NoteRevision> {
+  return invoke<NoteRevision>("get_note_revision", { noteId, revisionId });
 }
 
 export async function restoreNoteRevision(

@@ -1,4 +1,5 @@
 // The shape choices: which shape, how it is painted, and its line. Shared by the dock and the selection bar.
+import type { ReactNode } from "react";
 import type { Dash, ShapeKind } from "./model";
 import { SHAPE_LIST, shapeOutline, type Paint } from "./style";
 
@@ -25,13 +26,16 @@ interface Props {
   kind?: ShapeKind; onKind?: (k: Exclude<ShapeKind, "arrow">) => void;
   paint: Paint; onPaint: (p: Paint) => void;
   dash: Dash; onDash: (d: Dash) => void;
+  /** The arrow, offered first among the shapes. With it in hand there is no fill or line to choose. */
+  arrow?: ReactNode;
 }
 
-export function ShapeControls({ kind, onKind, paint, onPaint, dash, onDash }: Props) {
+export function ShapeControls({ kind, onKind, paint, onPaint, dash, onDash, arrow }: Props) {
   return (
     <div className="wb-shapeset">
       {onKind ? (
         <div className="wb-shapes" role="radiogroup" aria-label="Shape">
+          {arrow}
           {SHAPE_LIST.map(id => (
             <button key={id} type="button" role="radio" aria-checked={kind === id} aria-label={SHAPE_NAMES[id]} title={SHAPE_NAMES[id]}
               className={kind === id ? "is-on" : ""} onClick={() => onKind(id)}>
@@ -40,7 +44,7 @@ export function ShapeControls({ kind, onKind, paint, onPaint, dash, onDash }: Pr
           ))}
         </div>
       ) : null}
-      <div className="wb-shape-row">
+      {kind === "arrow" ? null : <div className="wb-shape-row">
         <div className="wb-seg wb-seg-sm" role="radiogroup" aria-label="Fill">
           {(["outline", "tint", "solid"] as Paint[]).map(p => (
             <button key={p} type="button" role="radio" aria-checked={paint === p} className={paint === p ? "is-on" : ""} onClick={() => onPaint(p)}>{PAINT_NAMES[p]}</button>
@@ -53,7 +57,7 @@ export function ShapeControls({ kind, onKind, paint, onPaint, dash, onDash }: Pr
             </button>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

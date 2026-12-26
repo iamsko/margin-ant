@@ -1,15 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { setBench } from "../lib/backdropStore";
 import { THEMES } from "../lib/themes";
-import { ROOM_NAMES, ROOM_ORDER, readEnabledRooms, type LibraryRoom } from "./LibraryRoomSwitch";
+import { ROOM_NAMES, ROOM_ORDER, readEnabledRooms, type LibraryRoom } from "./libraryRooms";
+import { MODS } from "../mods/registry";
 import {
   Archive,
-  BookOpen,
-  Bot,
-  Calendar,
   History,
   Settings,
-  Sprout,
-  Timer,
   Trash2,
   Volume2,
   Columns2,
@@ -28,6 +25,7 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
+import { openBoard } from "../board/BoardHost";
 import type { EditorMode, Folder, NoteSummary, Space, ThemeMode } from "../types";
 
 export interface CommandPaletteProps {
@@ -71,21 +69,9 @@ interface PaletteItem {
   run: () => void;
 }
 
-const ROOM_KEYWORDS: Record<Exclude<LibraryRoom, "spaces">, string> = {
-  calendar: "calendar schedule events reminders routine",
-  focus: "focus timer pomodoro session",
-  reading: "reading room shelf books library ebook epub",
-  agent: "agent ai assistant",
-  skills: "skill tree skills progress",
-};
+const ROOM_KEYWORDS: Record<string, string> = Object.fromEntries(MODS.map(m => [m.id, m.keywords]));
 
-const ROOM_ICONS: Record<string, React.ReactElement> = {
-  calendar: <Calendar size={14} />,
-  focus: <Timer size={14} />,
-  reading: <BookOpen size={14} />,
-  agent: <Bot size={14} />,
-  skills: <Sprout size={14} />,
-};
+const ROOM_ICONS: Record<string, React.ReactElement> = Object.fromEntries(MODS.map(m => [m.id, <m.icon size={14} />]));
 
 function fuzzyMatch(query: string, target: string): boolean {
   const q = query.trim().toLowerCase();
@@ -222,6 +208,15 @@ export function CommandPalette({
         icon: "theme" as const,
         run: () => onSetTheme(t.id),
       })),
+      ...(theme === "picture" ? [{
+        id: "act-picture",
+        group: "Actions" as const,
+        title: "Customize your picture",
+        subtitle: "Blur, light, colour, glass and motion",
+        keywords: "background wallpaper picture video blur glass transparent customize theme",
+        icon: "theme" as const,
+        run: () => setBench({ open: true }),
+      }] : []),
       {
         id: "act-spaces",
         group: "Actions",
@@ -232,13 +227,22 @@ export function CommandPalette({
         run: onOpenSpacesGallery,
       },
       {
+        id: "act-board-new",
+        group: "Actions",
+        title: "New Whiteboard",
+        subtitle: "Start on an empty page",
+        keywords: "new whiteboard board canvas draw sketch create",
+        icon: "action",
+        run: () => openBoard({ fresh: true }),
+      },
+      {
         id: "act-board",
         group: "Actions",
         title: "Open Whiteboard",
         subtitle: "Endless canvas · Ctrl Shift B",
         keywords: "whiteboard board canvas draw sketch sticky notes infinite",
         icon: "action",
-        run: () => window.dispatchEvent(new CustomEvent("marginant:board-open")),
+        run: () => openBoard(),
       },
       {
         id: "act-settings",
@@ -323,7 +327,7 @@ export function CommandPalette({
         {
           id: "act-note-history",
           group: "Actions",
-          title: "Open Note History",
+          title: "Time Machine for This Note",
           subtitle: "Earlier versions of this note",
           keywords: "history versions revisions restore undo timeline",
           icon: "history",

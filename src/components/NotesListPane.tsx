@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Ellipsis, FileText, FolderInput, Pencil, Pin, PinOff, Search, SquarePen, Trash2, X } from "lucide-react";
+import { AppWindow, ArrowDown, ArrowUp, ChevronRight, Ellipsis, FileText, FolderInput, Pencil, Pin, PinOff, Search, SquarePen, Trash2, X } from "lucide-react";
+import { openItemWindow } from "../windows/itemWindows";
 import type { Folder, NoteSummary, SearchResult } from "../types";
 import { BASE_X, CARD_H, CARD_STEP, MAX_VOID, SLACK, cleanExcerpt, layoutSpots, readSpots, rowTime, settle, splitMatches, type Spot } from "./noteListModel";
 import { PopupMenu, type MenuItem } from "./PopupMenu";
@@ -164,6 +165,7 @@ export function NotesListPane({
   const actionsFor = (note: NoteSummary): MenuItem[] => {
     const spot = spots[note.id];
     const items: MenuItem[] = [
+      { label: "Open in a new window", icon: <AppWindow/>, section: "note", testId: `window-note-btn-${note.id}`, onSelect: () => void openItemWindow("note", note.id, note.title) },
       { label: "Rename", icon: <Pencil/>, section: "note", testId: `rename-note-btn-${note.id}`, onSelect: () => onOpenRenameNote(note) },
       { label: note.is_pinned ? "Unpin note" : "Pin note", icon: note.is_pinned ? <PinOff/> : <Pin/>, section: "note", testId: `pin-note-btn-${note.id}`, onSelect: () => onTogglePinNote(note) },
       { label: "Move to folder…", icon: <FolderInput/>, section: "note", testId: `move-note-btn-${note.id}`, onSelect: () => onOpenMoveNote(note) },

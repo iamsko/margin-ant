@@ -1,41 +1,24 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import "../styles/library-room-switch.css";
+import { openItemWindow } from "../windows/itemWindows";
+import { ROOM_NAMES, type LibraryRoom } from "./libraryRooms";
+import { MODS } from "../mods/registry";
+export { ROOM_NAMES, ROOM_ORDER, readEnabledRooms, type LibraryRoom, type EnabledRooms } from "./libraryRooms";
 
-export type LibraryRoom = "spaces" | "reading" | "calendar" | "focus" | "skills" | "agent";
-export const ROOM_PREFERENCE = "folio.library.room";
-export const ROOM_ORDER: readonly LibraryRoom[] = ["spaces", "calendar", "focus", "reading", "agent", "skills"];
+/** Rooms opened in their own window show no "open in a new window" item. */
+const IN_OWN_WINDOW = typeof location !== "undefined" && new URLSearchParams(location.search).has("item");
+
 /** Window events the command palette uses to steer the Spaces view. */
 export const ROOM_OPEN = "marginant:room-open";
 export const SETTINGS_OPEN = "marginant:settings-open";
-export type EnabledRooms = Record<Exclude<LibraryRoom, "spaces">, boolean>;
-/** Which optional rooms are turned on, as Settings › Mods left them. */
-export function readEnabledRooms(): EnabledRooms {
-  try {
-    return {
-      reading: localStorage.getItem("folio.reading-mod") === "on",
-      agent: localStorage.getItem("folio.agent-mod") !== "off",
-      // The calendar is on unless it was turned off.
-      calendar: localStorage.getItem("folio.calendar-mod") !== "off",
-      focus: localStorage.getItem("folio.focus-mod") !== "off",
-      skills: localStorage.getItem("folio.skills-mod") !== "off",
-    };
-  } catch {
-    return { reading: false, agent: true, calendar: true, focus: true, skills: true };
-  }
-}
-export const ROOM_NAMES: Readonly<Record<LibraryRoom,string>> = {
-  spaces: "Spaces", reading: "Reading Room", calendar: "Calendar", focus: "Focus",
-  skills: "Skill Tree", agent: "Agent",
-};
 const names = ROOM_NAMES;
-const wordmarks = {
+const wordmarks: Record<string, React.ReactNode> = {
   spaces: <>Spaces</>,
-  reading: <>Reading <em>Room</em></>,
-  calendar: <>Calen<em>dar</em></>,
-  focus: <>Fo<em>cus</em></>,
-  skills: <>Skill <em>Tree</em></>,
-  agent: <>Ag<em>ent</em></>,
+  ...Object.fromEntries(MODS.map(m => {
+    const [plain, italic] = m.wordmark ?? [m.name, ""];
+    return [m.id, <>{plain}{italic && <em>{italic}</em>}</>];
+  })),
 };
 interface Props {
   room: LibraryRoom;
@@ -90,6 +73,8 @@ export function LibraryRoomSwitch({room,rooms,onSelect,onAddRooms}:Props) {
         }}>
         {names[item]}{item===room&&<Check size={15} aria-hidden="true"/>}
       </button>)}
+      {room!=="spaces" && !IN_OWN_WINDOW && <button type="button" className="room-add" data-testid="library-room-window"
+        onClick={()=>{setOpen(false);void openItemWindow("room",room,names[room]);}}>Open {names[room]} in a new window</button>}
       {onAddRooms && <button type="button" className="room-add" data-testid="library-room-add"
         onClick={()=>{setOpen(false);onAddRooms();}}>Add more rooms…</button>}
     </div>

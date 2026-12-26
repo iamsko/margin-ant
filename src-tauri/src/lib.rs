@@ -1,6 +1,15 @@
 mod appdata;
+mod backdrop;
+mod live_ui;
+mod live_edit;
+mod app_commands {
+    // APP_COMMANDS: every command in generate_handler! below, listed by build.rs.
+    include!(concat!(env!("OUT_DIR"), "/app_commands.rs"));
+}
 mod calendar;
 mod mods;
+mod studio_inbox;
+mod document_files;
 mod sidekick;
 mod commands;
 mod covers;
@@ -9,6 +18,7 @@ mod diary;
 mod epub_metadata;
 mod links;
 mod media;
+mod listen;
 mod narrator_pack;
 mod ocr;
 mod reading;
@@ -77,8 +87,10 @@ pub fn run() {
                 responder.respond(reading::book_response(&state.db, &state.media_dir, request));
             });
         })
-        .register_uri_scheme_protocol("folio-media", |ctx, request| {
-            let app_handle = ctx.app_handle();
+        // Read away from the window's own thread, so a large backdrop video never holds it up.
+        .register_asynchronous_uri_scheme_protocol("folio-media", |ctx, request, responder| {
+            let app_handle = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond({
             let app_ctx = app_handle.state::<AppContext>();
             let path = request.uri().path();
 
@@ -101,10 +113,21 @@ pub fn run() {
                     .body(b"Not Found".to_vec())
                     .unwrap(),
             }
+            }));
         })
         // Sticky notes that float on the desktop are their own small windows. When the main
         // window goes away they go too, so closing Margin Ant really closes it.
+        .manage(document_files::Drops::default())
+        .manage(live_edit::Carry::default())
+        .on_webview_event(|webview, event| {
+            if let tauri::WebviewEvent::DragDrop(drop) = event {
+                webview.state::<document_files::Drops>().note(webview.label(), drop);
+            }
+        })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(drop) = event {
+                window.state::<document_files::Drops>().note(window.label(), drop);
+            }
             if window.label() == "main" {
                 if let tauri::WindowEvent::Destroyed = event {
                     for (label, other) in window.app_handle().webview_windows() {
@@ -116,6 +139,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            app.add_capability(app_commands_capability())?;
+            live_edit::watch_main_window(app.handle().clone());
             updater::cleanup_old_executable();
 
             let own_dir = app
@@ -193,9 +218,15 @@ pub fn run() {
             set_glass_opacity,
             appdata::read_store,
             appdata::write_store,
+            appdata::read_window_layout,
+            appdata::save_window_layout,
             appdata::protect_secret,
             appdata::unprotect_secret,
             reading_speech::reading_voices,
+            listen::listen_status,
+            listen::listen_start,
+            listen::listen_words,
+            listen::listen_install,
             narrator_pack::narrator_pack_status,
             narrator_pack::install_narrator_pack,
             narrator_pack::cancel_narrator_pack_install,
@@ -229,6 +260,10 @@ pub fn run() {
             covers::stage_cover_data,
             covers::stage_cover_address,
             covers::discard_cover,
+            backdrop::stage_backdrop_file,
+            backdrop::stage_backdrop_data,
+            backdrop::stage_backdrop_address,
+            backdrop::discard_backdrop,
             commands::delete_space,
             commands::list_folders,
             commands::list_all_folders,
@@ -252,6 +287,7 @@ pub fn run() {
             commands::purge_note,
             commands::empty_trash,
             commands::list_note_revisions,
+            commands::get_note_revision,
             commands::restore_note_revision,
             commands::search_notes,
             commands::get_daily_entry,
@@ -284,6 +320,18 @@ pub fn run() {
             commands::set_app_state,            calendar::get_calendar,
             calendar::save_calendar,
             calendar::save_png,
+            document_files::take_document_drop,
+            document_files::save_document_file,
+            studio_inbox::studio_inbox,
+            studio_inbox::studio_follow,
+            studio_inbox::studio_counts,
+            studio_inbox::studio_call,
+            live_ui::live_ui_stamp,
+            live_edit::live_edit_screens,
+            live_edit::live_edit_carry,
+            live_edit::live_edit_take,
+            live_edit::loose_mods,
+            live_edit::loose_mods_stamp,
             mods::get_mod,
             mods::save_mod,
             sidekick::get_sidekick,
@@ -297,6 +345,29 @@ pub fn run() {
             updater::install_release_update,
             updater::restart_after_update,
         ])
-        .run(tauri::generate_context!())
+        .run(context_with_live_screens())
         .expect("error while running Margin Ant");
+}
+
+/// The app's context, with its screens read from the live folder when one matches this core.
+fn context_with_live_screens() -> tauri::Context<tauri::Wry> {
+    let mut context = tauri::generate_context!();
+    let built_in = context.set_assets(Box::new(live_ui::NoAssets));
+    context.set_assets(Box::new(live_ui::LiveAssets::new(built_in)));
+    context
+}
+
+/// Lets the app's own windows use every command of the core, both on the screens built into the
+/// app and while live editing (screens from the development server, which Tauri checks strictly).
+fn app_commands_capability() -> tauri::ipc::CapabilityBuilder {
+    let dev = live_edit::DEV_URL.trim_end_matches('/');
+    let mut capability = tauri::ipc::CapabilityBuilder::new("app-commands")
+        .windows(["main", "sticky-*", "item-*"])
+        .local(true)
+        .remote(dev.to_string())
+        .remote(format!("{dev}/*"));
+    for command in app_commands::APP_COMMANDS {
+        capability = capability.permission(format!("allow-{}", command.replace('_', "-")));
+    }
+    capability
 }

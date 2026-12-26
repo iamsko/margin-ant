@@ -279,6 +279,10 @@ fn add_dir_to_zip(
                 if prefix == "media" && path.extension().is_some_and(|ext| ext == "foliobook") {
                     continue;
                 }
+                // The app's own background can be a large video. It is decoration, not notes.
+                if prefix == "media" && entry.file_name().to_string_lossy().starts_with(crate::backdrop::PREFIX) {
+                    continue;
+                }
                 let rel = path
                     .strip_prefix(base_dir)
                     .map_err(|e| e.to_string())?

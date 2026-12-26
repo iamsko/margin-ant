@@ -24,7 +24,7 @@ export type Action =
   | { do: "trash.empty" }
   | { do: "folder.create"; name: string; space?: string }
   | { do: "folder.rename"; folder: string; name: string }
-  | { do: "theme.set"; theme: "stone" | "linen" | "studio" | "vellum" | "dusk" | "graphite" | "obsidian" }
+  | { do: "theme.set"; theme: "stone" | "linen" | "studio" | "vellum" | "dusk" | "graphite" | "obsidian" | "picture" }
   | { do: "view.mode"; mode: "rich" | "markdown" | "split" }
   | { do: "board.add"; text: string }
   | { do: "board.tree"; title: string; nodes: { id: string; label: string; needs?: string[] }[] }
@@ -35,7 +35,7 @@ const needs: Record<Action["do"], string[]> = {
   "note.create": ["title"], "note.rename": ["title"], "note.write": [], "note.pin": [], "note.move": ["folder"], "note.delete": [], "folder.delete": ["folder"], "trash.empty": [],
   "folder.create": ["name"], "folder.rename": ["folder", "name"], "theme.set": ["theme"], "view.mode": ["mode"], "board.add": ["text"], "board.tree": ["title"], "skill.tree": ["name"],
 };
-const THEMES = ["stone", "linen", "studio", "vellum", "dusk", "graphite", "obsidian"], MODES = ["rich", "markdown", "split"];
+const THEMES = ["stone", "linen", "studio", "vellum", "dusk", "graphite", "obsidian", "picture"], MODES = ["rich", "markdown", "split"];
 
 /** An action from its JSON, or null if it is not one the app knows. */
 export function readAction(json: string): Action | null {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-live-ui-stamp"
+description = "Enables the live_ui_stamp command without any pre-configured scope."
+commands.allow = ["live_ui_stamp"]
+
+[[permission]]
+identifier = "deny-live-ui-stamp"
+description = "Denies the live_ui_stamp command without any pre-configured scope."
+commands.deny = ["live_ui_stamp"]

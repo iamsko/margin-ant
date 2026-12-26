@@ -1,3 +1,4 @@
+import { usePaneKeys } from "../windows/paneScope";
 // Skill Tree: name a skill, grow its tree however you like, and check off what you know.
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, X } from "lucide-react";
@@ -19,6 +20,7 @@ function focusLog(): { day: string; minutes: number; intention: string; endedAt:
 }
 
 export function SkillTreeRoom(props: RoomProps & { ai?: AiBridge }) {
+  const ownsKeys = usePaneKeys();
   const { doc, update, remove, error, flush, toast, reload } = useModDocument("skills", readSkills);
   const [asking, setAsking] = useState(false);
   const today = useToday(todayKey);
@@ -59,7 +61,8 @@ export function SkillTreeRoom(props: RoomProps & { ai?: AiBridge }) {
   // Leaving the naming page without starting a skill.
   useEffect(() => {
     if (!adding || !skill) return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector('.room-options[data-open="true"]')) { e.preventDefault(); e.stopPropagation(); setAdding(false); } };
+    const key = (e: KeyboardEvent) => {
+      if (!ownsKeys(e)) return; if (e.key === "Escape" && !document.querySelector('.room-options[data-open="true"]')) { e.preventDefault(); e.stopPropagation(); setAdding(false); } };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, [adding, skill]);
@@ -117,6 +120,7 @@ function SkillGame({ skill, asleep, today, canFocus, onChange, onPractise, onDel
   skill: Skill; /** Behind the naming page: keys do nothing. */ asleep: boolean; today: string; canFocus: boolean;
   onChange: (f: (s: Skill) => Skill) => void; onPractise: (step?: string) => void; onDelete: () => void;
 }) {
+  const ownsKeys = usePaneKeys();
   const [selected, setSelected] = useState<string | null>(null);
   const canvas = useRef<CanvasHandle>(null);
   const title = useRef<HTMLInputElement>(null);
@@ -218,7 +222,7 @@ function SkillGame({ skill, asleep, today, canFocus, onChange, onPractise, onDel
     else if (k === "delete" || k === "backspace") { stop(); drop(step.id); }
   };
   useEffect(() => {
-    const key = (e: KeyboardEvent) => keys.current(e);
+    const key = (e: KeyboardEvent) => ownsKeys(e) && keys.current(e);
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, []);

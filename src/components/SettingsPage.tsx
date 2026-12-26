@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bot, Archive, CalendarDays, Network, Smartphone, Timer, ArrowDownToLine, ArrowLeft, BookOpen, Database, ExternalLink, FolderOpen, Layers, Palette, RefreshCw, RotateCcw } from "lucide-react";
+import { Archive, Smartphone, ArrowDownToLine, ArrowLeft, Database, ExternalLink, FolderOpen, Layers, Palette, RefreshCw, RotateCcw } from "lucide-react";
+import { ROOM_NAMES, type RoomMod } from "./libraryRooms";
+import { MODS } from "../mods/registry";
 import type { ThemeMode } from "../types";
 import { THEMES } from "../lib/themes";
 import {
@@ -16,18 +18,14 @@ import "../styles/updater.css";
 import "../styles/theme-picker.css";
 import { setCoversPaused, useCoversPaused } from "../lib/coverMotion";
 import { setZoomOff, useZoomOff } from "../lib/spaceZoom";
+import { TEXT_STRENGTHS, setTextStrength, useTextStrength } from "../lib/textStrength";
+import { BackdropPanel } from "./BackdropPanel";
 import { AppSelect } from "./AppSelect";
+import { ModalDialog } from "./ModalDialog";
 import { useDeskLamp } from "../lib/useDeskLamp";
 import { clampHour, clampStrength, withoutHold, type LampMode } from "../lib/deskLampModel";
 
-export type RoomMod = "calendar" | "focus" | "reading" | "skills" | "agent";
-const mods: {id:RoomMod; title:string; Icon:typeof Layers; text:string}[] = [
-  {id:"focus", title:"Focus", Icon:Timer, text:"A calm full-screen timer with proven work rhythms, today’s plan and pinned notes."},
-  {id:"calendar", title:"Calendar", Icon:CalendarDays, text:"Plan days, weeks and months, with repeats, reminders and quick add."},
-  {id:"agent", title:"Agent", Icon:Bot, text:"Chat with Anthropic or ChatGPT models using your own API keys."},
-  {id:"reading", title:"Reading Room", Icon:BookOpen, text:"Read your books and keep bookmarks and highlights."},
-  {id:"skills", title:"Skill Tree", Icon:Network, text:"Name a skill, grow its tree your way, and light up what you know."},
-];
+const mods: {id:RoomMod; Icon:typeof Layers; text:string}[] = MODS.map(m => ({id:m.id, Icon:m.icon, text:m.about}));
 const sections = [{name:"Mods", Icon:Layers}, {name:"Appearance & Themes", Icon:Palette}, {name:"Phone access", Icon:Smartphone}, {name:"Vault", Icon:Database}, {name:"Updates", Icon:ArrowDownToLine}] as const;
 type Props = {enabledMods:Record<RoomMod,boolean>; modBusy:boolean; modError:string; onToggleMod:(id:RoomMod)=>void; theme: ThemeMode; onSetTheme: (theme: ThemeMode) => void; onBack: () => void; roomName: string; onOpenVaultFolder: () => void; onBackupVault: () => void; onRestoreVault: () => void};
 export function SettingsPage(props: Props) {
@@ -46,12 +44,12 @@ export function SettingsPage(props: Props) {
         {section==="Mods"?<>
           <p className="fs-intro">Choose which rooms appear in your room menu.</p>
           <ul className="fs-rooms">
-            {mods.map(({id,title,Icon,text})=>(
+            {mods.map(({id,Icon,text})=>(
               <li key={id}>
                 <Icon aria-hidden="true" size={24} strokeWidth={1.4}/>
-                <div><h3>{title}</h3><p id={"mod-about-"+id}>{text}</p></div>
+                <div><h3>{ROOM_NAMES[id]}</h3><p id={"mod-about-"+id}>{text}</p></div>
                 <button type="button" className="fs-mod-toggle" role="switch"
-                  aria-label={"Enable "+title} aria-describedby={"mod-about-"+id}
+                  aria-label={"Enable "+ROOM_NAMES[id]} aria-describedby={"mod-about-"+id}
                   aria-checked={props.enabledMods[id]} disabled={props.modBusy} onClick={()=>props.onToggleMod(id)}>
                   <span aria-hidden="true"/>{props.enabledMods[id]?"On":"Off"}
                 </button>
@@ -59,8 +57,10 @@ export function SettingsPage(props: Props) {
             ))}
           </ul>
           {props.modError && <p role="alert">{props.modError}</p>}
+          <OpenSourceNotices />
         </>:section==="Appearance & Themes"?<>
-          <p className="fs-intro">Choose the surface you write on.</p>
+          <p className="fs-intro">Choose the surface you write on, or put your own picture or video behind it.</p>
+          {props.theme==="picture" && <BackdropPanel/>}
           <fieldset className="theme-grid" aria-label="Theme">
             {THEMES.map(({ id, name, detail, sample }) => <label key={id} className="theme-card" data-on={props.theme===id || undefined}>
               <input type="radio" name="folio-theme" aria-label={name+" theme"} checked={props.theme===id} onChange={()=>props.onSetTheme(id)}/>
@@ -70,6 +70,7 @@ export function SettingsPage(props: Props) {
               <strong>{name}</strong><small>{detail}</small>
             </label>)}
           </fieldset>
+          <TextStrengthSetting/>
           <label className="fs-glass">
             <span><strong>Play moving covers</strong><small>GIF and video covers on your spaces move.</small></span>
             <input type="checkbox" role="switch" checked={!coversPaused} data-testid="covers-motion"
@@ -156,6 +157,37 @@ export function SettingsPage(props: Props) {
   </div>;
 }
 
+function OpenSourceNotices() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const request = new AbortController();
+    void fetch("/documents/notices.txt", { signal: request.signal })
+      .then(response => {
+        if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
+          throw new Error("Notices unavailable");
+        }
+        return response.text();
+      })
+      .then(value => { if (!request.signal.aborted) setText(value); })
+      .catch(() => { if (!request.signal.aborted) setText(""); });
+    return () => request.abort();
+  }, [open]);
+  return (
+    <div className="fs-notices" onKeyDown={e => { if (open) e.stopPropagation(); }}>
+      <button type="button" aria-haspopup="dialog" onClick={() => { setText(null); setOpen(true); }}>
+        Open-source notices
+      </button>
+      <ModalDialog open={open} title="Open-source notices" onClose={() => setOpen(false)}>
+        {text === null ? <p role="status">Loading notices…</p>
+          : text ? <pre tabIndex={0}>{text}</pre>
+          : <p role="alert">Couldn’t load the notices. Close this dialog and try again.</p>}
+      </ModalDialog>
+    </div>
+  );
+}
+
 const lampModes: {id:LampMode; label:string}[] = [{id:"auto", label:"Auto"}, {id:"on", label:"On"}, {id:"off", label:"Off"}];
 const hourLabel = (h:number) => `${String(h).padStart(2,"0")}:00`;
 
@@ -188,5 +220,17 @@ function DeskLampSettings() {
       <input type="range" min={0} max={100} value={Math.round(settings.strength * 100)} aria-label="Desk lamp strength"
         onChange={(e) => setSettings({ ...settings, strength: clampStrength(Number(e.target.value) / 100) })} />
     </label>
+  </div>;
+}
+
+/** How strong the writing looks. Soft is easiest on the eyes, especially on dark themes. */
+function TextStrengthSetting() {
+  const value = useTextStrength();
+  return <div className="fs-glass">
+    <span><strong>Text strength</strong><small id="fs-text-hint">How bright the writing is in your notes and the Sidekick. Soft is easier on the eyes, most of all on dark themes.</small></span>
+    <div className="fs-seg" role="group" aria-label="Text strength" aria-describedby="fs-text-hint">
+      {TEXT_STRENGTHS.map(({id,label}) => <button key={id} type="button" aria-pressed={value===id} data-testid={"text-"+id}
+        onClick={() => setTextStrength(id)}>{label}</button>)}
+    </div>
   </div>;
 }

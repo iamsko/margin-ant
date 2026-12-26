@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-studio-counts"
+description = "Enables the studio_counts command without any pre-configured scope."
+commands.allow = ["studio_counts"]
+
+[[permission]]
+identifier = "deny-studio-counts"
+description = "Denies the studio_counts command without any pre-configured scope."
+commands.deny = ["studio_counts"]

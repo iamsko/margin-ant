@@ -53,6 +53,7 @@ import {
   openImageLightbox,
   pickAndImportNoteImages,
 } from "../lib/noteImageImport";
+import { columnOf } from "./pictureFlow";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -202,6 +203,24 @@ function ImageGalleryView({
         return true;
       })
       .run();
+  };
+
+  /** Turns every photo into a loose picture where it lies now, to be moved about freely. */
+  const breakApart = () => {
+    const pos = typeof getPos === "function" ? getPos() : null;
+    const shell = containerRef.current;
+    if (typeof pos !== "number" || !shell) return;
+    const column = columnOf(editor.view), top = shell.getBoundingClientRect().top;
+    const tiles = shell.querySelectorAll<HTMLImageElement>(".folio-gallery-tile img");
+    const pictures = items.map((item, i) => {
+      const box = tiles[i]?.getBoundingClientRect();
+      return editor.schema.nodes.image.create({
+        src: item.src, alt: item.alt, caption: item.caption, frame, align: "free",
+        width: Math.round(box?.width ?? 240), height: box && layout !== "masonry" ? Math.round(box.height) : null,
+        offsetX: Math.round((box?.left ?? column.left) - column.left), offsetY: Math.round((box?.top ?? top) - top),
+      });
+    });
+    editor.view.dispatch(editor.state.tr.replaceWith(pos, pos + node.nodeSize, pictures));
   };
 
   const handleUpdateItem = (id: string, patch: Partial<GalleryItem>) => {
@@ -359,6 +378,13 @@ function ImageGalleryView({
             <ImagePlus size={13} />
             <span>Add</span>
           </button>
+
+          {items.length > 1 ? (
+            <button type="button" className="img-tb-btn" title="Make each photo a picture you can move anywhere" onClick={breakApart} data-testid="gallery-break-apart">
+              <Unlink size={13} />
+              <span>Break apart</span>
+            </button>
+          ) : null}
 
           <button
             type="button"

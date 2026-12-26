@@ -1,7 +1,7 @@
 use crate::covers;
 use crate::db::{
     AppState, DailyEntry, Database, JournalDay, Folder, HabitStatus, Note, NoteSummary,
-    NoteRevisionSummary, TrashItem, RoutineWindow, SearchResult, Space, SpaceStack, VaultInfo,
+    NoteRevision, NoteRevisionSummary, TrashItem, RoutineWindow, SearchResult, Space, SpaceStack, VaultInfo,
 };
 use crate::links::{self, LinkMetadata, LinkPreview};
 use crate::media::{self, ImportedMedia};
@@ -322,6 +322,15 @@ pub fn list_note_revisions(
     note_id: String,
 ) -> Result<Vec<NoteRevisionSummary>, String> {
     ctx.db.list_note_revisions(&note_id)
+}
+
+#[tauri::command]
+pub fn get_note_revision(
+    ctx: State<'_, AppContext>,
+    note_id: String,
+    revision_id: String,
+) -> Result<NoteRevision, String> {
+    ctx.db.get_note_revision(&note_id, &revision_id)
 }
 
 #[tauri::command]

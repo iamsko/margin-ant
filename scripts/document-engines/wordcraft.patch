@@ -1,0 +1,990 @@
+diff --git a/apps/wordcraft-web/src/api.rs b/apps/wordcraft-web/src/api.rs
+index b9e354d..90adc8d 100644
+--- a/apps/wordcraft-web/src/api.rs
++++ b/apps/wordcraft-web/src/api.rs
+@@ -26,8 +26,18 @@ const POLL_MS: i32 = 16;
+ /// `ControlChannel::new`). An existing `window.wordcraft` keeps the functions it already has.
+ pub fn install(ctx: egui::Context) -> Receiver<ControlRequest> {
+     let (queue, requests) = channel::<ControlRequest>();
++    // A newly loaded frame starts its document numbers over. Namespace the editor's
++    // IDs so a pending response can't apply to a different document after a reload.
++    let instance = format!("{}-{}", js_sys::Date::now(), js_sys::Math::random());
+     let request: Request = Rc::new(move |method, params| {
+-        let params = super::page_params::control_params(&method, params);
++        let mut params = super::page_params::control_params(&method, params);
++        if matches!(method.as_str(), "sidekick.read" | "sidekick.apply") {
++            if !params.is_object() {
++                params = json!({});
++            }
++            params["_instance"] = json!(instance);
++            params["_queued"] = json!(js_sys::Date::now());
++        }
+         let (control, reply) = ControlRequest::new(method, params);
+         if queue.send(control).is_err() {
+             return Box::pin(async { json!({"ok": false, "error": "the app is not running"}) });
+diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
+index fd686c6..abe8cf5 100644
+--- a/apps/wordcraft-web/src/web.rs
++++ b/apps/wordcraft-web/src/web.rs
+@@ -114,11 +114,8 @@ pub fn start() {
+ 
+                     let (intake, sender) = FileIntake::new(Wake::new(waker(&ctx)));
+ 
+-                    // In host mode the parent sends the document to edit; no sample meanwhile.
+-                    let sample = app_bridge.is_none() && query().contains("sample");
+-                    // A blank document is made below, once the preferences and the Normal template are in.
+-                    let doc = if sample { wordcraft_engine::sample::sample_document() } else { wordcraft_engine::doc::Document::new() };
+-                    let mut session = Session::new(doc);
++                    let mut session = Session::new(wordcraft_engine::doc::Document::new());
++                    session.author = "Author".into();
+                     session.system_region = region;
+                     session.normal_store = Some(std::sync::Arc::new(NormalStore));
+                     let messages = Rc::new(RefCell::new(Vec::new()));
+@@ -130,18 +127,9 @@ pub fn start() {
+                     let mut app =
+                         WordApp::new(session, services).with_host(host).with_settings(settings.clone()).with_control(ControlChannel::new(requests));
+                     app.autosave = false;
+-                    app.tell_about_font_downloads();
+-                    // The first blank document, like every other: the Normal template's formatting
+-                    // (#4237), on the paper of the region chosen in File › Options, else the
+-                    // browser's (#838).
+-                    if !sample {
+-                        let doc = app.session.normal_document();
+-                        app.session.set_document(doc);
+-                    }
+-                    // No document to show: start on File › Home, as the desktop app does (#766).
+-                    if !sample {
+-                        app.start_screen();
+-                    }
++                    // The host opens a document after ready. Until then the page is ready to type in.
++                    let doc = app.session.normal_document();
++                    app.session.set_document(doc);
+                     // The host's name for the user signs this visit's work, but isn't stored as the
+                     // browser's own preference, which a visit outside the host would restore.
+                     let mut author = None;
+@@ -166,7 +154,7 @@ pub fn start() {
+         if let Some(el) = document.get_element_by_id(LOADING_ID) {
+             match result {
+                 Ok(()) => el.remove(),
+-                Err(e) => el.set_inner_html(&format!("<p>WordCraft failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
++                Err(_) => el.set_text_content(Some("Writer could not start. Graphics support for WebGPU or WebGL2 is required.")),
+             }
+         }
+     });
+diff --git a/crates/docx/src/lib.rs b/crates/docx/src/lib.rs
+index 25ed40b..4ae7b8d 100644
+--- a/crates/docx/src/lib.rs
++++ b/crates/docx/src/lib.rs
+@@ -81,24 +81,32 @@ pub fn read_xml(bytes: &[u8]) -> Result<wordcraft_doc::Document, DocxError> {
+ 
+ /// Write a document as `.docx`.
+ pub fn write(doc: &wordcraft_doc::Document) -> Result<Vec<u8>, DocxError> {
++    #[cfg(target_arch = "wasm32")]
++    craft_docx::set_application_name("Margin Ant Writer");
+     let shared = to_shared_model(doc)?;
+     craft_docx::write(&shared)
+ }
+ 
+ /// Write a document with a specific package flavor.
+ pub fn write_as(doc: &wordcraft_doc::Document, flavor: Flavor) -> Result<Vec<u8>, DocxError> {
++    #[cfg(target_arch = "wasm32")]
++    craft_docx::set_application_name("Margin Ant Writer");
+     let shared = to_shared_model(doc)?;
+     craft_docx::write_as(&shared, flavor)
+ }
+ 
+ /// Write a document as a Flat OPC XML file.
+ pub fn write_flat(doc: &wordcraft_doc::Document) -> Result<Vec<u8>, DocxError> {
++    #[cfg(target_arch = "wasm32")]
++    craft_docx::set_application_name("Margin Ant Writer");
+     let shared = to_shared_model(doc)?;
+     craft_docx::write_flat(&shared)
+ }
+ 
+ /// Write a document as Word 2003 XML.
+ pub fn write_wordml2003(doc: &wordcraft_doc::Document) -> Result<Vec<u8>, DocxError> {
++    #[cfg(target_arch = "wasm32")]
++    craft_docx::set_application_name("Margin Ant Writer");
+     let shared = to_shared_model(doc)?;
+     craft_docx::write_wordml2003(&shared)
+ }
+diff --git a/crates/engine/src/cmd/chart.rs b/crates/engine/src/cmd/chart.rs
+index 83a0236..14111fa 100644
+--- a/crates/engine/src/cmd/chart.rs
++++ b/crates/engine/src/cmd/chart.rs
+@@ -148,7 +148,7 @@ fn has_chart(s: &Session) -> Option<&'static str> {
+     match selected(s) {
+         Some((_, InlineObject::Graphic { graphic, .. })) if graphic.chart.is_some() => None,
+         Some((_, InlineObject::Graphic { graphic, .. })) if graphic.kind == GraphicKind::Chart => {
+-            Some("this chart was made in another program: WordCraft shows it but can't edit it")
++            Some("This chart can only be edited in its original program.")
+         }
+         _ => Some("select a chart first"),
+     }
+diff --git a/crates/engine/src/cmd/citations.rs b/crates/engine/src/cmd/citations.rs
+index d2fda62..94541de 100644
+--- a/crates/engine/src/cmd/citations.rs
++++ b/crates/engine/src/cmd/citations.rs
+@@ -95,7 +95,7 @@ pub fn specs() -> Vec<CommandSpec> {
+             r#"{"kind"?: "footnote|endnote", "pos"?: "pageBottom|beneathText" (footnotes) | "sectEnd|docEnd" (endnotes), "numFmt"?: "decimal|lowerRoman|upperRoman|lowerLetter|upperLetter|…", "numStart"?: 1-32767, "numRestart"?: "continuous|eachSect|eachPage" (each page: footnotes only), "scope"?: "document|section", "footnoteFormat"?: …, "endnoteFormat"?: …} — no settings: the options in effect at the caret"#,
+         ),
+         CommandSpec::new("references.researcher", "Researcher", "References › Research", |s, _| {
+-            s.status = "Researcher needs an online service; WordCraft keeps your documents offline.".into();
++            s.status = "Researcher is unavailable offline.".into();
+             Ok(json!({"available": false}))
+         })
+         .pure(),
+diff --git a/crates/engine/src/cmd/defaults.rs b/crates/engine/src/cmd/defaults.rs
+index 5ad8ad4..4207c52 100644
+--- a/crates/engine/src/cmd/defaults.rs
++++ b/crates/engine/src/cmd/defaults.rs
+@@ -30,7 +30,7 @@ pub fn specs() -> Vec<CommandSpec> {
+             .params(r#"{"style": string (id or name), "scope"?: "document" (this document only) | "new" (this document and all new documents based on the Normal template; the default)} — the style, with the styles it is based on, its next and linked styles and the lists it uses, saved for new documents ("document" changes nothing)"#)
+             .pure(),
+         CommandSpec::new("defaults.reset", "Reset Default Formatting", "File › Options › Advanced", reset)
+-            .params(r#"{} — deletes the Normal template: new documents use WordCraft's built-in formatting again. Can't be undone. Open documents don't change."#)
++            .params(r#"{} — deletes the Normal template and restores built-in formatting for new documents. Can't be undone. Open documents don't change."#)
+             .pure(),
+     ]
+ }
+@@ -167,7 +167,7 @@ fn load_template(s: &mut Session) -> Option<Document> {
+         Ok(t) => Some(t),
+         Err(e) => {
+             log::warn!("Normal template unreadable: {e}");
+-            s.status = "The Normal template couldn't be read, so this document uses WordCraft's built-in formatting.".into();
++            s.status = "The Normal template couldn't be read, so this document uses the built-in formatting.".into();
+             None
+         }
+     }
+@@ -184,7 +184,7 @@ fn apply_guarded(s: &mut Session, d: &mut Document, apply: impl FnOnce(&mut Docu
+     }
+     *d = backup;
+     log::warn!("Normal template couldn't be applied (it panicked); using the document without it");
+-    s.status = "The Normal template couldn't be applied, so this document uses WordCraft's built-in formatting.".into();
++    s.status = "The Normal template couldn't be applied, so this document uses the built-in formatting.".into();
+     false
+ }
+ 
+@@ -330,7 +330,7 @@ fn reset(s: &mut Session, _: &Value) -> CmdResult {
+         return Err(CmdError::Failed("this session has no Normal template (headless or without preferences)".into()));
+     }
+     s.pending_template.push(TemplateEdit::Reset);
+-    s.status = "New documents will use WordCraft's built-in formatting.".into();
++    s.status = "New documents will use the built-in formatting.".into();
+     Ok(json!({"reset": true}))
+ }
+ 
+diff --git a/crates/engine/src/cmd/smart_art.rs b/crates/engine/src/cmd/smart_art.rs
+index 9259199..6b57256 100644
+--- a/crates/engine/src/cmd/smart_art.rs
++++ b/crates/engine/src/cmd/smart_art.rs
+@@ -174,7 +174,7 @@ fn has_smart_art(s: &Session) -> Option<&'static str> {
+     match selected(s) {
+         Some((_, InlineObject::Graphic { graphic, .. })) if graphic.smart_art.is_some() => None,
+         Some((_, InlineObject::Graphic { graphic, .. })) if graphic.kind == GraphicKind::Diagram => {
+-            Some("this diagram was made in another program: WordCraft shows it but can't edit it")
++            Some("This diagram can only be edited in its original program.")
+         }
+         _ => Some("select a diagram first"),
+     }
+diff --git a/crates/engine/src/cmd/view.rs b/crates/engine/src/cmd/view.rs
+index 22c181a..b84f6da 100644
+--- a/crates/engine/src/cmd/view.rs
++++ b/crates/engine/src/cmd/view.rs
+@@ -246,7 +246,7 @@ fn windows_available(s: &Session) -> Option<&'static str> {
+ }
+ 
+ fn has_other_window(s: &Session) -> Option<&'static str> {
+-    windows_available(s).or(if s.windows.others.is_empty() { Some("no other WordCraft window is open") } else { None })
++    windows_available(s).or(if s.windows.others.is_empty() { Some("no other document window is open") } else { None })
+ }
+ 
+ /// The window a command means: `window`, or the only other one.
+@@ -257,7 +257,7 @@ fn pick_window(s: &Session, v: &Value) -> Result<u64, CmdError> {
+         Some(id) => Err(CmdError::Params(format!("no open window {id}"))),
+         None => match others.as_slice() {
+             [only] => Ok(only.id),
+-            [] => Err(CmdError::Disabled("no other WordCraft window is open".into())),
++            [] => Err(CmdError::Disabled("no other document window is open".into())),
+             several => {
+                 let list: Vec<String> = several.iter().map(|w| format!("{} ({})", w.id, w.title)).collect();
+                 Err(CmdError::Params(format!("pass `window`: one of {}", list.join(", "))))
+diff --git a/crates/engine/src/io.rs b/crates/engine/src/io.rs
+index 690f09e..b9ce3b6 100644
+--- a/crates/engine/src/io.rs
++++ b/crates/engine/src/io.rs
+@@ -521,10 +521,10 @@ fn open_by_content(
+     let (mut doc, encrypted) = if bytes.starts_with(OLE_SIG) && wordcraft_docx::is_encrypted(bytes) {
+         (read_docx(bytes, password).map_err(|e| e.to_string())?, true)
+     } else if bytes.starts_with(ZIP_SIG) {
+-        (read_docx(bytes, None).map_err(|e| format!("{name}: not a document WordCraft can open ({e})"))?, false)
++        (read_docx(bytes, None).map_err(|e| format!("Cannot open {name} ({e})"))?, false)
+     } else if bytes.starts_with(OLE_SIG) {
+         open_binary_doc(bytes, password)
+-            .map_err(|e| if needs_password(&e) || wrong_password(&e) { e } else { format!("{name}: not a document WordCraft can open ({e})") })?
++            .map_err(|e| if needs_password(&e) || wrong_password(&e) { e } else { format!("Cannot open {name} ({e})") })?
+     } else if bytes.starts_with(b"{\\rtf") {
+         (wordcraft_formats::rtf::import(bytes)?, false)
+     } else if is_word_xml(bytes) {
+@@ -538,7 +538,7 @@ fn open_by_content(
+     } else if wordcraft_formats::txt::is_text(bytes) {
+         (wordcraft_formats::txt::import_on(bytes, page), false)
+     } else if ext.is_empty() {
+-        return Err(format!("{name}: not a document or text file WordCraft can open"));
++        return Err(format!("Cannot open {name} as a document or text file"));
+     } else {
+         return Err(format!("{name}: unsupported format `.{ext}` (not a document or text file)"));
+     };
+diff --git a/crates/formats/src/html.rs b/crates/formats/src/html.rs
+index e66da65..faef807 100644
+--- a/crates/formats/src/html.rs
++++ b/crates/formats/src/html.rs
+@@ -26,7 +26,10 @@ pub fn import_on(html: &str, images: ImageLoader<'_>, page: &SectionProps) -> Re
+ }
+ 
+ pub fn export(doc: &Document) -> Result<String, String> {
+-    Ok(craft_html::doc::export(&to_shared(doc)?))
++    let html = craft_html::doc::export(&to_shared(doc)?);
++    #[cfg(target_arch = "wasm32")]
++    let html = html.replacen(r#"<meta name="generator" content="WordCraft">"#, r#"<meta name="generator" content="Margin Ant Writer">"#, 1);
++    Ok(html)
+ }
+ 
+ pub fn export_fragment(doc: &Document) -> Result<String, String> {
+diff --git a/crates/formats/src/rtf.rs b/crates/formats/src/rtf.rs
+index 9d74285..d7301b3 100644
+--- a/crates/formats/src/rtf.rs
++++ b/crates/formats/src/rtf.rs
+@@ -15,5 +15,6 @@ pub fn parse(bytes: &[u8]) -> Result<crate::model::Flow, String> {
+ }
+ 
+ pub fn export(doc: &Document) -> Result<String, String> {
+-    Ok(craft_rtf::doc::export(&to_shared(doc)?))
++    let generator = if cfg!(target_arch = "wasm32") { "Margin Ant Writer" } else { craft_rtf::doc::GENERATOR };
++    Ok(craft_rtf::doc::export_with_generator(&to_shared(doc)?, generator))
+ }
+diff --git a/crates/pdf/src/metadata.rs b/crates/pdf/src/metadata.rs
+index 256897e..4a57b45 100644
+--- a/crates/pdf/src/metadata.rs
++++ b/crates/pdf/src/metadata.rs
+@@ -3,7 +3,8 @@ use super::{DateTime, Document, Metadata};
+ 
+ pub(crate) fn metadata(doc: &Document, opts: &PdfOptions) -> Metadata {
+     let c = &doc.core;
+-    let mut m = Metadata { creator: "WordCraft".into(), producer: "WordCraft".into(), ..Default::default() };
++    let app = if cfg!(target_arch = "wasm32") { "Margin Ant Writer" } else { "WordCraft" };
++    let mut m = Metadata { creator: app.into(), producer: app.into(), ..Default::default() };
+     let title = opts.title.clone().unwrap_or_else(|| c.title.clone());
+     if !title.trim().is_empty() {
+         m.title = Some(title);
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index 6e573b1..874e1a8 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -747,6 +747,9 @@ impl WordApp {
+     pub(crate) fn ui_command(&mut self, id: &str, p: &Value) -> Option<Result<Value, String>> {
+         let s = |k: &str| p.get(k).and_then(Value::as_str);
+         Some(Ok(match id {
++            "ui.checkForUpdates" | "help.checkForUpdates" | "ui.discord" | "ui.makeDefaultApp" if cfg!(target_arch = "wasm32") => {
++                return Some(Err("This command is unavailable in Writer.".into()));
++            }
+             "ui.checkForUpdates" | "help.checkForUpdates" => {
+                 crate::updates_ui::check(self);
+                 Value::Null
+diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
+index 281650b..cc8470a 100644
+--- a/crates/ui-egui/src/backstage.rs
++++ b/crates/ui-egui/src/backstage.rs
+@@ -328,6 +328,9 @@ fn side_menu(ui: &mut Ui, band: f32, current: &str, has_document: bool, show_dis
+ 
+ /// The side menu's foot: the community link (unless the user turned it off) above About.
+ fn footer_links(ui: &mut Ui, show_discord: bool, choice: &MenuChoice) {
++    if cfg!(target_arch = "wasm32") {
++        return;
++    }
+     if show_discord {
+         // The face paints the translated name, which is also the accessible name, so it starts with what is seen.
+         let button = menu_button("Discord community", crate::icons::id("discordPill")).id_salt("backstage-discord");
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index 262eb37..7442303 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -118,7 +118,7 @@ pub(crate) fn dictionary_problem(lang: &str, unreadable: &Option<(std::path::Pat
+         )),
+         (None, Some(name)) => Some(crate::i18n::fmt(
+             tl!(
+-                "No spelling dictionary for {language} is installed, so it isn't checked. WordCraft looks for the Hunspell dictionary {name} in the WORDCRAFT_DICTIONARIES folder and in the usual system locations."
++                "Spelling checks for {language} need the {name} dictionary. It is not installed."
+             ),
+             &[("language", lang), ("name", name)],
+         )),
+diff --git a/crates/ui-egui/src/chrome/search.rs b/crates/ui-egui/src/chrome/search.rs
+index f630127..a4a4d55 100644
+--- a/crates/ui-egui/src/chrome/search.rs
++++ b/crates/ui-egui/src/chrome/search.rs
+@@ -50,6 +50,7 @@ pub(crate) fn help_entries(app: &WordApp) -> Vec<HelpEntry> {
+         .all()
+         .iter()
+         .filter(|c| !crate::dialogs::NOT_IN_SEARCH.contains(&c.id))
++        .filter(|c| !cfg!(target_arch = "wasm32") || !matches!(c.id, "ui.discord" | "ui.checkForUpdates" | "help.checkForUpdates" | "ui.makeDefaultApp"))
+         .map(|c| {
+             let command = if c.id == "view.paperColor" || c.id == "view.textSmoothing" {
+                 CommandRef::with_params("file.options", json!({"pane": "general"}))
+diff --git a/crates/ui-egui/src/chrome/status_bar.rs b/crates/ui-egui/src/chrome/status_bar.rs
+index 0d782f8..b99c6c7 100644
+--- a/crates/ui-egui/src/chrome/status_bar.rs
++++ b/crates/ui-egui/src/chrome/status_bar.rs
+@@ -215,7 +215,7 @@ fn missing_fonts(app: &mut WordApp, ui: &mut Ui) {
+             MenuItem::heading(crate::i18n::tn((count - SHOWN) as u64, "…and {n} more", "…and {n} more")).show(ui);
+         }
+         Divider::horizontal().show(ui);
+-        if missing.iter().any(|f| f.download.is_some()) {
++        if !cfg!(target_arch = "wasm32") && missing.iter().any(|f| f.download.is_some()) {
+             MenuItem::command(CommandRef::with_params("ui.dialog", json!({"name": "fontDownload"})))
+                 .label(tl!("Get the Missing Fonts…").to_string())
+                 .show(ui);
+diff --git a/crates/ui-egui/src/chrome/title_bar.rs b/crates/ui-egui/src/chrome/title_bar.rs
+index 34636ad..f559a20 100644
+--- a/crates/ui-egui/src/chrome/title_bar.rs
++++ b/crates/ui-egui/src/chrome/title_bar.rs
+@@ -43,7 +43,7 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
+             .action(tl!("Rename Document").to_string())
+     } else {
+         // No document open (#1129): the app's name alone.
+-        Title::new("WordCraft")
++        Title::new(crate::APP.name)
+     };
+     // The controls at the end give way in a narrow window (#5886): the step that fits the room the leading controls
+     // left in the last pass.
+@@ -95,10 +95,10 @@ const TITLE_FIT_GAP: f32 = 16.0;
+ 
+ /// AutoSave and the Quick Access Toolbar, at the start of the bar; returns the rect they took.
+ fn leading(app: &mut WordApp, ui: &mut Ui) -> Option<egui::Rect> {
+-    let switch = autosave(app, ui);
++    let switch = (!cfg!(target_arch = "wasm32")).then(|| autosave(app, ui));
+     // Hidden (#1945): neither the buttons nor the … menu; the title centres as before.
+     let toolbar = if app.ui.quick_access_toolbar { quick_access(app, ui) } else { None };
+-    super::union([Some(switch), toolbar].into_iter().flatten())
++    super::union([switch, toolbar].into_iter().flatten())
+ }
+ 
+ /// The AutoSave switch: off and with the reason as its tooltip when AutoSave can't cover the document (#196,
+@@ -276,7 +276,7 @@ const DISCORD_ICON: CustomVariant = CustomVariant::new::<IconButtonStyleKey>("wo
+ /// search shows its magnifier alone as well.
+ fn trailing(app: &mut WordApp, ui: &mut Ui, step: usize) -> Option<egui::Rect> {
+     let mut rects = vec![super::search::show(app, ui, step >= 2)];
+-    if app.ui.show_discord {
++    if !cfg!(target_arch = "wasm32") && app.ui.show_discord {
+         let tip = TooltipSpec::new(tl!("Join the ArtCraft community on Discord").to_string());
+         let clicked = if step >= 1 {
+             let out = IconButton::new(IconId::new("discordPill"))
+diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
+index 796f590..702b030 100644
+--- a/crates/ui-egui/src/control.rs
++++ b/crates/ui-egui/src/control.rs
+@@ -20,6 +20,8 @@
+ 
+ mod handler;
+ mod screenshots;
++#[cfg(any(target_arch = "wasm32", test))]
++mod sidekick;
+ 
+ pub(crate) use handler::{close_refused, quit_refused};
+ pub use handler::{handle, inspect};
+diff --git a/crates/ui-egui/src/control/handler.rs b/crates/ui-egui/src/control/handler.rs
+index 1cc1f7f..52bbaa2 100644
+--- a/crates/ui-egui/src/control/handler.rs
++++ b/crates/ui-egui/src/control/handler.rs
+@@ -386,6 +386,8 @@ fn handle_request(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest)
+     }
+     let s = |k: &str| p.get(k).and_then(Value::as_str);
+     match req.method.as_str() {
++        #[cfg(any(target_arch = "wasm32", test))]
++        "sidekick.read" | "sidekick.apply" => Reply::from_result(super::sidekick::request(app, &req.method, p)),
+         "engine.execute" | "command" => {
+             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
+             let params = p.get("params").cloned().filter(|v| !v.is_null()).unwrap_or(json!({}));
+diff --git a/crates/ui-egui/src/dialogs.rs b/crates/ui-egui/src/dialogs.rs
+index f7fddb1..64f56a6 100644
+--- a/crates/ui-egui/src/dialogs.rs
++++ b/crates/ui-egui/src/dialogs.rs
+@@ -50,6 +50,7 @@ pub fn open(app: &mut WordApp, name: &str, params: &Value) -> Option<DialogId> {
+ /// The name table: the one place a dialog name picks its module. `parent` is the dialog the new one opens over.
+ fn route(app: &mut WordApp, name: &str, params: &Value, parent: Option<DialogId>) -> Option<DialogId> {
+     match name {
++        "about" | "contributors" | "models" | "languageData" | "fontDownload" if cfg!(target_arch = "wasm32") => None,
+         "about" => host::open_about(app, AboutTab::About),
+         "contributors" => host::open_about(app, AboutTab::Contributors),
+         "models" => host::open_about(app, AboutTab::Models),
+diff --git a/crates/ui-egui/src/dialogs/set_default.rs b/crates/ui-egui/src/dialogs/set_default.rs
+index fc077ab..d71d989 100644
+--- a/crates/ui-egui/src/dialogs/set_default.rs
++++ b/crates/ui-egui/src/dialogs/set_default.rs
+@@ -114,7 +114,7 @@ impl WordForm for ResetDefaultsForm {
+ 
+     fn body(&mut self, ui: &mut Ui, _cx: &mut FormCx<'_, '_>, _asks: &mut Vec<Asks>) -> bool {
+         Text::new(Label::from(
+-            tl!("New documents will use WordCraft's built-in formatting. Your saved defaults can't be recovered. Reset?").to_string(),
++            tl!("New documents will use the built-in formatting. Your saved defaults can't be recovered. Reset?").to_string(),
+         ))
+         .show(ui);
+         true
+diff --git a/crates/ui-egui/src/keytips.rs b/crates/ui-egui/src/keytips.rs
+index ffc98cc..da52336 100644
+--- a/crates/ui-egui/src/keytips.rs
++++ b/crates/ui-egui/src/keytips.rs
+@@ -425,6 +425,7 @@ fn controls(tab: &str) -> Vec<Control> {
+             c("Full Screen", "view.fullScreen"),
+             c("Macros", "tools.macros"),
+         ],
++        "Help" if cfg!(target_arch = "wasm32") => vec![d("Search Commands", "commands"), c("Keyboard shortcuts", "tools.customizeKeyboard")],
+         "Help" => vec![d("Help", "about"), c("Community Discord", "ui.discord"), d("Commands", "commands")],
+         "Table Design" => {
+             vec![m("Shading", "table.shading"), m("Borders", "table.borders"), c("Border Painter", "table.borderPainter")]
+diff --git a/crates/ui-egui/src/language_packs.rs b/crates/ui-egui/src/language_packs.rs
+index c2603ad..746b969 100644
+--- a/crates/ui-egui/src/language_packs.rs
++++ b/crates/ui-egui/src/language_packs.rs
+@@ -190,6 +190,9 @@ pub(crate) fn language_of(pack_locale: &str, endonym: &str) -> String {
+ /// they go; when one ends, the bar works out again what to offer. (Every open document is
+ /// proofed again by itself: its layout follows the dictionaries' generation.)
+ pub(crate) fn tick(app: &mut WordApp) {
++    if cfg!(target_arch = "wasm32") {
++        return;
++    }
+     if !packs::runs_in_background()
+         && packs::backend().is_some()
+         && let Some(ctx) = app.ctx.clone()
+@@ -379,7 +382,7 @@ fn shown_bar(app: &mut WordApp) -> Option<Bar> {
+ /// its error. The `languagePack` slot is visible only then, so it takes no room otherwise.
+ // PLAN: the decision names `&WordApp`; the offers are cached in `app.packs_rt`, so this takes `&mut WordApp` (app-hub's slot call passes `self`).
+ pub(crate) fn bar_offer(app: &mut WordApp) -> bool {
+-    shown_bar(app).is_some()
++    !cfg!(target_arch = "wasm32") && shown_bar(app).is_some()
+ }
+ 
+ /// The missing-pack bar under the ribbon: "<Language> proofing isn't installed. Install (<size>)",
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index afa4c33..28d90ac 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -16,7 +16,11 @@ pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
+ 
+ /// WordCraft as the host and the theme pins know it. [`UPDATE_APP`] stays beside it: the updater
+ /// takes that type, which carries the icon and accent this one has no place for.
+-pub const APP: craft::host::AppInfo = craft::host::AppInfo { id: "wordcraft", name: "WordCraft", version: env!("CARGO_PKG_VERSION") };
++pub const APP: craft::host::AppInfo = craft::host::AppInfo {
++    id: "wordcraft",
++    name: if cfg!(target_arch = "wasm32") { "Writer" } else { "WordCraft" },
++    version: env!("CARGO_PKG_VERSION"),
++};
+ 
+ /// An English UI string in the current interface language ([`i18n::t`]).
+ #[macro_export]
+diff --git a/crates/ui-egui/src/options.rs b/crates/ui-egui/src/options.rs
+index 73e5454..d12d789 100644
+--- a/crates/ui-egui/src/options.rs
++++ b/crates/ui-egui/src/options.rs
+@@ -133,6 +133,7 @@ struct Strings {
+     numerals: Vec<(String, String)>,
+     numeral_id: String,
+     proofing_language: String,
++    #[cfg(not(target_arch = "wasm32"))]
+     autosave_reason: String,
+     /// The Initials box's placeholder: the initials an empty box falls back to (#8018).
+     initials_hint: String,
+@@ -185,7 +186,7 @@ impl Strings {
+         let proofing_language = if crate::ribbon::caret_no_proof(app) {
+             tl!("The text at the insertion point is marked Do not check spelling or grammar.").to_string()
+         } else if !crate::ribbon::caret_language_proofed(app) {
+-            crate::i18n::fmt(tl!("{language}: WordCraft doesn't check spelling or grammar in this language yet."), &[("language", &lang)])
++            crate::i18n::fmt(tl!("Spelling and grammar checks are unavailable for {language}."), &[("language", &lang)])
+         } else {
+             let unreadable = crate::ribbon::caret_unreadable_dictionary(app);
+             crate::chrome::dictionary_problem(&lang, &unreadable, crate::ribbon::caret_missing_dictionary(app))
+@@ -206,6 +207,7 @@ impl Strings {
+             numerals,
+             numeral_id,
+             proofing_language,
++            #[cfg(not(target_arch = "wasm32"))]
+             autosave_reason: crate::AutoSaveBlock::Browser.reason().to_string(),
+             initials_hint: app.session.user_initials(),
+         }
+@@ -323,6 +325,7 @@ impl PreferencesModel for OptionsModel<'_> {
+         let marks = prefs.marks;
+         let protected = wordcraft_engine::cmd::protect::enforced(&app.session.doc);
+         let settings = &app.session.doc.settings;
++        #[cfg(not(target_arch = "wasm32"))]
+         let browser = app.autosave_block() == Some(crate::AutoSaveBlock::Browser);
+         let b = |key, label, on| RowSpec::new(key, label, RowKind::Bool(on));
+         let custom = |key, label| RowSpec::new(key, label, RowKind::Custom);
+@@ -355,7 +358,9 @@ impl PreferencesModel for OptionsModel<'_> {
+                         b("general.miniToolbar", tl!("Show the mini toolbar when text is selected"), app.ui.mini_toolbar),
+                         b("general.darkPage", tl!("Dark page (white text on black)"), app.session.view.dark_mode)
+                             .help(tl!("Show documents with their colours inverted, like View › Switch Modes. Saving, printing and PDFs are unchanged.")),
++                        #[cfg(not(target_arch = "wasm32"))]
+                         b("general.showCommunity", tl!("Show the community button in the title bar"), app.ui.show_discord),
++                        #[cfg(not(target_arch = "wasm32"))]
+                         b(
+                             "general.fontDownloadNotice",
+                             tl!("Tell me when a document's missing fonts can be downloaded"),
+@@ -366,6 +371,7 @@ impl PreferencesModel for OptionsModel<'_> {
+                             .visible(can_default),
+                     ],
+                 ),
++                #[cfg(not(target_arch = "wasm32"))]
+                 GroupSpec::new(
+                     Some(tl!("Start-up")),
+                     vec![b("general.startScreen", tl!("Show the Start screen when WordCraft starts"), app.ui.start_screen).help(tl!(
+@@ -459,6 +465,7 @@ impl PreferencesModel for OptionsModel<'_> {
+ 
+         let save = page_of("save", tl!("Save"), {
+             let mut groups = vec![
++                #[cfg(not(target_arch = "wasm32"))]
+                 GroupSpec::new(Some(tl!("Save documents")), {
+                     // The browser can't write to the user's files, so AutoSave can't be turned on there (#176).
+                     let autosaving = !browser && app.autosave && app.autosave_choice != Some(false);
+@@ -514,7 +521,9 @@ impl PreferencesModel for OptionsModel<'_> {
+                     Some(tl!("Proofing language")),
+                     vec![custom("language.proofingLanguage", tl!("Proofing language")).keywords(&s.proofing_language)],
+                 ),
++                #[cfg(not(target_arch = "wasm32"))]
+                 GroupSpec::new(Some(tl!("Your languages")), vec![custom("language.yourLanguages", tl!("Your languages"))]),
++                #[cfg(not(target_arch = "wasm32"))]
+                 GroupSpec::new(
+                     Some(tl!("Dictionaries")),
+                     vec![
+@@ -605,7 +614,7 @@ impl PreferencesModel for OptionsModel<'_> {
+                         tl!("Display server:"),
+                         RowKind::choice(app.ui.display_server.code(), entries(DisplayServer::ALL.iter().map(|d| (d.code(), name(d))))),
+                     )
+-                    .help(tl!("Applies the next time WordCraft starts.")),
++                    .help(tl!("Takes effect the next time you open the editor.")),
+                 ],
+             ));
+         }
+@@ -653,8 +662,11 @@ impl PreferencesModel for OptionsModel<'_> {
+         ));
+         let advanced = page_of("advanced", tl!("Advanced"), groups);
+ 
+-        let agents = PageSpec::custom("agents", tl!("Agents"));
+-        vec![general, display, proofing, save, language, accessibility, advanced, agents]
++        let mut pages = vec![general, display, proofing, save, language, accessibility, advanced];
++        if !cfg!(target_arch = "wasm32") {
++            pages.push(PageSpec::custom("agents", tl!("Agents")));
++        }
++        pages
+     }
+ 
+     fn set(&mut self, key: &str, value: PrefValue) {
+@@ -798,8 +810,7 @@ impl PreferencesModel for OptionsModel<'_> {
+         return crate::agents::page(self.app, ui);
+         #[cfg(target_arch = "wasm32")]
+         {
+-            Text::new(tl!("Every command is available to scripts and AI agents: run `wordcraft-cli mcp` for an MCP server, or start the app with `--control <port>` for the JSON control channel."))
+-                .show(ui);
++            let _ = ui;
+             false
+         }
+     }
+diff --git a/crates/ui-egui/src/os_window.rs b/crates/ui-egui/src/os_window.rs
+index 7bcc78a..ed591ec 100644
+--- a/crates/ui-egui/src/os_window.rs
++++ b/crates/ui-egui/src/os_window.rs
+@@ -43,7 +43,7 @@ pub fn app_id() -> &'static str {
+ 
+ pub const fn name_for(identity: LaunchIdentity) -> &'static str {
+     match identity {
+-        LaunchIdentity::Stable => "WordCraft",
++        LaunchIdentity::Stable => crate::APP.name,
+         LaunchIdentity::NightlyV1 => "WordCraft Nightly",
+     }
+ }
+diff --git a/crates/ui-egui/src/printing.rs b/crates/ui-egui/src/printing.rs
+index 0f97cfd..de54bf1 100644
+--- a/crates/ui-egui/src/printing.rs
++++ b/crates/ui-egui/src/printing.rs
+@@ -251,7 +251,7 @@ fn job_of(settings: &Settings, collate: bool, options: Vec<(String, String)>) ->
+         grayscale: settings.grayscale,
+         grey_pages: false,
+         scaling: craft::print::Scaling::ShrinkToFit,
+-        title: "WordCraft document".into(),
++        title: format!("{} document", crate::APP.name),
+         options,
+         driver_settings: None,
+     }
+diff --git a/crates/ui-egui/src/ribbon/review.rs b/crates/ui-egui/src/ribbon/review.rs
+index 7402e25..cacc641 100644
+--- a/crates/ui-egui/src/ribbon/review.rs
++++ b/crates/ui-egui/src/ribbon/review.rs
+@@ -228,6 +228,21 @@ pub(super) fn developer(row: &mut RibbonRow<'_>, app: &mut WordApp) {
+ 
+ /// The Help tab.
+ pub(super) fn help(row: &mut RibbonRow<'_>, _app: &mut WordApp) {
++    if cfg!(target_arch = "wasm32") {
++        row.group(RibbonGroup::new("help.help", tl!("Help").to_string(), crate::icons::spec("help")), |ui| {
++            Button::command(CommandRef::with_params("ui.dialog", json!({"name": "commands"})))
++                .label(tl!("Search Commands").to_string())
++                .icon(crate::icons::spec("search"))
++                .arrangement(Arrangement::Stacked)
++                .show(ui);
++            Button::command(CommandRef::new("tools.customizeKeyboard"))
++                .label(tl!("Keyboard shortcuts").to_string())
++                .icon(crate::icons::spec("options"))
++                .arrangement(Arrangement::Stacked)
++                .show(ui);
++        });
++        return;
++    }
+     row.group(RibbonGroup::new("help.help", tl!("Help").to_string(), crate::icons::spec("help")), |ui| {
+         Button::command(CommandRef::with_params("ui.dialog", json!({"name": "about"})))
+             .label(tl!("Help").to_string())
+diff --git a/crates/ui-egui/src/ribbon/view.rs b/crates/ui-egui/src/ribbon/view.rs
+index 0b8808e..3cf98f4 100644
+--- a/crates/ui-egui/src/ribbon/view.rs
++++ b/crates/ui-egui/src/ribbon/view.rs
+@@ -264,7 +264,7 @@ pub(super) fn outlining(row: &mut RibbonRow<'_>, app: &mut WordApp) {
+ /// The other WordCraft windows by title; picking one runs `id` with it.
+ fn window_list(ui: &mut Ui, others: &[wordcraft_engine::cmd::view::OtherWindow], id: &str) {
+     if others.is_empty() {
+-        MenuItem::new(tl!("No other WordCraft windows are open.").to_string()).enabled(false).show(ui);
++        MenuItem::new(tl!("No other document windows are open.").to_string()).enabled(false).show(ui);
+     }
+     for o in others {
+         MenuItem::command(CommandRef::with_params(id, json!({"window": o.id}))).label(o.title.clone()).show(ui);
+diff --git a/crates/ui-egui/src/zotero.rs b/crates/ui-egui/src/zotero.rs
+index cab7744..d0161d3 100644
+--- a/crates/ui-egui/src/zotero.rs
++++ b/crates/ui-egui/src/zotero.rs
+@@ -93,7 +93,7 @@ fn status(app: &WordApp) -> Value {
+ 
+ #[cfg(target_arch = "wasm32")]
+ fn start(_app: &mut WordApp, _cmd: Command, _ctx: Option<egui::Context>) -> Result<Value, String> {
+-    Err("Zotero works with the WordCraft desktop app".into())
++    Err("Zotero integration is unavailable in this editor.".into())
+ }
+ 
+ #[cfg(not(target_arch = "wasm32"))]
+diff --git a/crates/ui-egui/src/control/sidekick.rs b/crates/ui-egui/src/control/sidekick.rs
+new file mode 100644
+index 0000000..59b302c
+--- /dev/null
++++ b/crates/ui-egui/src/control/sidekick.rs
+@@ -0,0 +1,317 @@
++//! Writer's same-origin page API. Never route through a parked document or the clipboard.
++//! Requests are handled synchronously on the frame thread, so checking a token and
++//! editing the corresponding selection is one operation.
++use std::hash::{DefaultHasher, Hash, Hasher};
++
++use serde_json::{Value, json};
++use wordcraft_doc::{Document, Path, Pos, StoryRef::Body};
++use wordcraft_engine::{Selection, Session};
++
++use crate::WordApp;
++
++const LIMIT: usize = 100_000;
++const UNSAFE_RANGE: &str =
++    "This range contains formatting or embedded content that Writer cannot safely replace. Select a smaller passage of ordinary text.";
++
++pub(super) fn request(app: &mut WordApp, method: &str, p: &Value) -> Result<Value, String> {
++    let op = p["op"].as_str().unwrap_or("");
++    let status = method == "sidekick.read" && op == "status";
++    if !app.has_document() {
++        return if status { Ok(json!({"docId": "", "title": ""})) } else { Err("Open a document in Writer first.".into()) };
++    }
++    let instance = p["_instance"].as_str().ok_or("Writer is still starting.")?;
++    let id = format!("{instance}:{}", app.session.document_id());
++    if status {
++        return Ok(json!({"docId": id, "title": app.title_stem()}));
++    }
++    if app.session.md_source.is_some() {
++        return Err("Switch to Writer’s formatted document view first.".into());
++    }
++    if method == "sidekick.apply" {
++        // Hidden webviews can stop rendering. Don't apply a queued edit after the
++        // page's promise has timed out and the person has moved on.
++        #[cfg(target_arch = "wasm32")]
++        if p["_queued"].as_f64().is_none_or(|t| js_sys::Date::now() - t > 15_000.0) {
++            return Err("This edit expired. Read the document again.".into());
++        }
++        if p["token"].as_str() != Some(token(&app.session, &id).as_str()) {
++            return Err("The active document, its content or the selection changed. Read it again before editing.".into());
++        }
++        apply(app, op, p)?;
++    }
++    let title = app.title_stem();
++    let s = &mut app.session;
++    let mut text = body_text(&s.doc, None);
++    let mut selection = if s.sel.is_collapsed() || s.story() != Body { String::new() } else { s.selected_text() };
++    let truncated = clip(&mut text) | clip(&mut selection);
++    let layout = s.layout();
++    let page = layout.caret_on(&s.sel.focus, s.page_hint).map(|c| c.page).unwrap_or(s.page_hint);
++    Ok(json!({
++        "docId": id, "title": title, "token": token(s, &id), "text": text, "selection": selection,
++        "truncated": truncated, "page": (page + 1).min(layout.pages.len()), "pages": layout.pages.len()
++    }))
++}
++
++fn clip(text: &mut String) -> bool {
++    if let Some((end, _)) = text.char_indices().nth(LIMIT) {
++        text.truncate(end);
++        return true;
++    }
++    false
++}
++
++// A revision identifier, not an access credential. Include the caret because insert
++// without an explicit selection is addressed to its previous position.
++fn token(s: &Session, id: &str) -> String {
++    let mut hash = DefaultHasher::new();
++    (id, s.rev(), s.ime_body_epoch(), &s.path, &s.file_name, &s.sel.anchor, &s.sel.focus).hash(&mut hash);
++    format!("{:016x}", hash.finish())
++}
++
++// The text that find searches is precisely what a read returns. Keep real paragraph
++// boundaries even in tables. Offsets are UTF-8 bytes, like Pos::off in the editor.
++fn body_text(doc: &Document, mut starts: Option<&mut Vec<(usize, Path)>>) -> String {
++    let mut text = String::new();
++    for (i, path) in doc.para_paths(Body).into_iter().enumerate() {
++        if i > 0 {
++            text.push('\n');
++        }
++        if let Some(para) = doc.para(Body, &path) {
++            if let Some(index) = &mut starts {
++                index.push((text.len(), path));
++            }
++            text.push_str(&para.final_text());
++        }
++    }
++    text
++}
++
++fn locate(doc: &Document, find: &str) -> Result<Selection, String> {
++    if find.is_empty() {
++        return Err("Specify the exact passage to replace.".into());
++    }
++    let mut starts = Vec::new();
++    let text = body_text(doc, Some(&mut starts));
++    let from = text.find(find).ok_or("That exact passage was not found in the document.")?;
++    if text.rfind(find) != Some(from) {
++        return Err("That passage occurs more than once. Include surrounding words to identify one occurrence.".into());
++    }
++    let position = |offset| {
++        let i = starts.partition_point(|(start, _)| *start <= offset);
++        let (start, path) = &starts[i - 1];
++        Pos::new(Body, path.clone(), offset - start)
++    };
++    Ok(Selection { anchor: position(from), focus: position(from + find.len()) })
++}
++
++// Rendered field results, images and tracked deletions don't have a 1:1 mapping
++// to stored bytes. Don't let a text edit delete one of those objects, a section
++// break, or a table cell. A plain passage inside a single cell is fine.
++fn check_range(doc: &Document, sel: &Selection, rewriting: bool) -> Result<(), String> {
++    let (a, b) = sel.ordered();
++    if a.story != Body || b.story != Body || a.path.parent() != b.path.parent() {
++        return Err(UNSAFE_RANGE.into());
++    }
++    let paths = doc.paths_between(&a, &b);
++    if paths.is_empty() {
++        return Err(UNSAFE_RANGE.into());
++    }
++    for path in paths {
++        let para = doc.para(Body, &path).ok_or(UNSAFE_RANGE)?;
++        if path.parent() != a.path.parent()
++            || !para.objects.is_empty()
++            || para.section.is_some()
++            || para.runs.iter().any(|r| r.props.del.is_some())
++            || (rewriting && (path.depth() != 0 || para.props.numbering.is_some() || para.runs.iter().any(|r| r.props.link.is_some())))
++        {
++            return Err(UNSAFE_RANGE.into());
++        }
++    }
++    if doc.clamp(&a) != a || doc.clamp(&b) != b {
++        return Err(UNSAFE_RANGE.into());
++    }
++    Ok(())
++}
++
++fn apply(app: &mut WordApp, op: &str, p: &Value) -> Result<(), String> {
++    let s = &app.session;
++    if app.modal_open() || app.ui.backstage || !app.canvas.ime_preedit.is_empty() {
++        return Err("Finish the current action in Writer before editing.".into());
++    }
++    if s.view.read_mode || s.doc.settings.protection.is_some() {
++        return Err("This document is protected or in reading mode.".into());
++    }
++    if s.story() != Body || s.math.is_some() || s.column_segments().is_some() || s.cell_range().is_some() {
++        return Err("Place the cursor in the main document text before editing.".into());
++    }
++    if op == "undo" {
++        if !s.can_undo() {
++            return Err("There is no edit to undo in this document.".into());
++        }
++        app.execute("edit.undo", json!({}))?;
++        return Ok(());
++    }
++    let mut text = p["text"].as_str().ok_or("Provide the replacement text.")?.replace("\r\n", "\n").replace(['\r', '\u{2029}'], "\n");
++    if text.chars().nth(LIMIT).is_some() || text.split('\n').count() > 10_000 {
++        return Err("This edit is too large. Edit a smaller passage at a time.".into());
++    }
++    if text.chars().any(|c| c == wordcraft_doc::para::OBJ || (c.is_control() && !matches!(c, '\n' | '\t'))) {
++        return Err("The text contains unsupported control characters.".into());
++    }
++    let doc = &s.doc;
++    let target = match op {
++        "replace" => locate(doc, p["find"].as_str().unwrap_or(""))?,
++        "insert" => s.sel.clone(),
++        "append" => {
++            let end = doc.end_of(Body);
++            if end.path.depth() != 0 {
++                return Err("Add a regular paragraph after the last table before appending text.".into());
++            }
++            if text.is_empty() {
++                return Err("Provide some text to append.".into());
++            }
++            if end.off != 0 {
++                text.insert(0, '\n');
++            }
++            Selection::caret(end)
++        }
++        "rewrite" => {
++            if text.trim().is_empty()
++                || !doc.comments.is_empty()
++                || !doc.revisions.is_empty()
++                || doc.settings.track_changes
++                || body_text(doc, None).chars().nth(LIMIT).is_some()
++            {
++                return Err(
++                    "A rewrite needs nonempty text and a complete document without comments or tracked changes. Edit a smaller passage instead."
++                        .into(),
++                );
++            }
++            Selection { anchor: doc.start_of(Body), focus: doc.end_of(Body) }
++        }
++        _ => return Err("Unknown Writer edit.".into()),
++    };
++    check_range(doc, &target, op == "rewrite")?;
++    if text.is_empty() && target.is_collapsed() {
++        return Err("Provide text to insert or select text to remove.".into());
++    }
++    // Use one normal engine mutation, with literal paragraph separators and
++    // no AutoCorrect, overtyping or joining with adjacent keyboard input.
++    let s = &mut app.session;
++    let original = std::mem::replace(&mut s.sel, target);
++    let pending = if op == "insert" { None } else { s.pending.take() };
++    let overtype = std::mem::replace(&mut s.prefs.overtype, false);
++    let replaces = std::mem::replace(&mut s.prefs.typing_replaces_selection, true);
++    s.close_typing();
++    s.clear_ime_joins();
++    let result = app.execute("text.insert", json!({"text":text.replace('\n', "\r"), "raw":true}));
++    let s = &mut app.session;
++    s.prefs.overtype = overtype;
++    s.prefs.typing_replaces_selection = replaces;
++    s.close_typing();
++    if let Err(e) = result {
++        s.sel = original;
++        if op != "insert" {
++            s.pending = pending;
++        }
++        return Err(e);
++    }
++    Ok(())
++}
++
++#[cfg(all(test, not(target_arch = "wasm32")))]
++mod tests {
++    use super::*;
++    use crate::Services;
++
++    fn app() -> WordApp {
++        WordApp::new(Session::new(Document::new()), Services::default())
++    }
++
++    fn read(a: &mut WordApp) -> Value {
++        request(a, "sidekick.read", &json!({"_instance":"frame"})).unwrap()
++    }
++
++    fn edit(a: &mut WordApp, snapshot: &Value, mut args: Value) -> Result<Value, String> {
++        args["_instance"] = json!("frame");
++        args["token"] = snapshot["token"].clone();
++        request(a, "sidekick.apply", &args)
++    }
++
++    #[test]
++    fn edit_is_distinct_from_adjacent_typing_and_preserves_formatting() {
++        let mut a = app();
++        a.session.pending = Some(wordcraft_doc::props::CharProps { bold: Some(true), ..Default::default() });
++        a.execute("text.insert", json!({"text":"Café 世界"})).unwrap();
++        let before = read(&mut a);
++        let edited = edit(&mut a, &before, json!({"op":"replace","find":"世界","text":"🌏"})).unwrap();
++        assert_eq!(edited["text"], "Café 🌏");
++        assert_ne!(edited["token"], before["token"]);
++        assert_eq!(edited["docId"], before["docId"]);
++        assert_eq!(a.session.doc.para_at(&Pos::body(0, 0)).unwrap().runs.last().unwrap().props.bold, Some(true));
++        a.execute("text.insert", json!({"text":"!"})).unwrap();
++        a.execute("edit.undo", json!({})).unwrap();
++        let still_edited = read(&mut a);
++        assert_eq!(still_edited["text"], edited["text"]);
++        let undone = edit(&mut a, &still_edited, json!({"op":"undo"})).unwrap();
++        assert_eq!(undone["text"], before["text"]);
++        assert_ne!(undone["token"], before["token"]);
++        assert!(edit(&mut a, &before, json!({"op":"undo"})).is_err());
++    }
++
++    #[test]
++    fn handles_multiline_edits_selection_and_keyboard_preferences() {
++        let mut a = app();
++        a.session.prefs.typing_replaces_selection = false;
++        a.session.prefs.overtype = true;
++        let empty = read(&mut a);
++        let first = edit(&mut a, &empty, json!({"op":"append","text":"First"})).unwrap();
++        let next = edit(&mut a, &first, json!({"op":"append","text":"Second\r\nThird"})).unwrap();
++        assert_eq!(next["text"], "First\nSecond\nThird");
++        let joined = edit(&mut a, &next, json!({"op":"replace","find":"First\nSecond","text":"First two"})).unwrap();
++        assert_eq!(joined["text"], "First two\nThird");
++        a.session.sel = Selection { anchor: Pos::body(0, 9), focus: Pos::body(0, 6) };
++        let selected = read(&mut a);
++        assert_eq!(selected["selection"], "two");
++        let inserted = edit(&mut a, &selected, json!({"op":"insert","text":"pair"})).unwrap();
++        assert_eq!(inserted["text"], "First pair\nThird");
++        let rewritten = edit(&mut a, &inserted, json!({"op":"rewrite","text":"Replacement\nNext"})).unwrap();
++        assert_eq!(rewritten["text"], "Replacement\nNext");
++        assert_eq!(edit(&mut a, &rewritten, json!({"op":"undo"})).unwrap()["text"], inserted["text"]);
++        assert!(a.session.prefs.overtype);
++        assert!(!a.session.prefs.typing_replaces_selection);
++    }
++
++    #[test]
++    fn delayed_requests_and_ambiguous_matches_do_not_change_text() {
++        let mut a = app();
++        a.execute("text.insert", json!({"text":"aaa"})).unwrap();
++        let old = read(&mut a);
++        let status = request(&mut a, "sidekick.read", &json!({"_instance":"frame","op":"status"})).unwrap();
++        assert_eq!(status, json!({"docId":old["docId"],"title":old["title"]}));
++        for find in ["aa", "", "absent"] {
++            assert!(edit(&mut a, &old, json!({"op":"replace","find":find,"text":"no"})).is_err());
++        }
++        let insert = json!({"op":"insert","text":"no"});
++        assert!(edit(&mut a, &Value::Null, insert.clone()).is_err());
++        let other = request(&mut a, "sidekick.read", &json!({"_instance":"reloaded"})).unwrap();
++        assert!(edit(&mut a, &other, insert.clone()).is_err());
++        a.session.sel = Selection::caret(Pos::body(0, 0));
++        assert!(edit(&mut a, &old, insert.clone()).is_err());
++        let moved = read(&mut a);
++        assert_eq!(moved["text"], "aaa");
++        a.execute("file.new", json!({})).unwrap();
++        assert!(edit(&mut a, &moved, insert).is_err());
++        let opened = read(&mut a);
++        assert_ne!(opened["docId"], old["docId"]);
++        assert_eq!(opened["text"], "");
++    }
++
++    #[test]
++    fn truncation_keeps_whole_unicode_scalars() {
++        let mut text = "🦀".repeat(LIMIT + 1);
++        assert!(clip(&mut text));
++        assert_eq!(text.chars().count(), LIMIT);
++        assert!(!clip(&mut text));
++    }
++}

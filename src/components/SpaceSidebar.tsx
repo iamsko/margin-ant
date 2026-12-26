@@ -1,3 +1,4 @@
+import { usePaneKeys } from "../windows/paneScope";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -9,7 +10,6 @@ import {
   MoreHorizontal,
   Pencil,
   PanelLeftClose,
-  PenLine,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -52,6 +52,7 @@ export function SpaceSidebar({
   onOpenTrash,
   onCollapse,
 }: SpaceSidebarProps) {
+  const ownsKeys = usePaneKeys();
   const [menuOpen, setMenuOpen] = useState(false);
   const [folderMenu, setFolderMenu] = useState<{ id: string; x: number; y: number; host: Element } | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
@@ -70,6 +71,7 @@ export function SpaceSidebar({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!ownsKeys(e)) return;
       if (e.key === "Escape") {
         setMenuOpen(false);
         spaceTrigger.current?.focus();
@@ -157,13 +159,17 @@ export function SpaceSidebar({
 
           <button
             type="button"
-            className="all-spaces-btn board-open-btn"
-            title="Whiteboard (Ctrl Shift B)"
-            aria-label="Open the whiteboard"
-            onClick={() => window.dispatchEvent(new CustomEvent("marginant:board-open"))}
-            data-testid="open-board-btn"
+            className="all-spaces-btn"
+            title="New folder"
+            aria-label="New folder"
+            disabled={!activeSpace}
+            onClick={() => {
+              setMenuOpen(false);
+              onOpenCreateFolder();
+            }}
+            data-testid="new-folder-top-btn"
           >
-            <PenLine size={15} />
+            <FolderPlus size={15} />
           </button>
         </div>
 

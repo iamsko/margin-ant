@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-narrator-pack-status"
+description = "Enables the narrator_pack_status command without any pre-configured scope."
+commands.allow = ["narrator_pack_status"]
+
+[[permission]]
+identifier = "deny-narrator-pack-status"
+description = "Denies the narrator_pack_status command without any pre-configured scope."
+commands.deny = ["narrator_pack_status"]

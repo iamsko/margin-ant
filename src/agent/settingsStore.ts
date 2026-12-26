@@ -8,6 +8,30 @@ const queue = serial();
 let cache: AgentSettings = readSettings(null);
 
 export const getAgentSettings = () => cache;
+const subscribers = new Set<() => void>();
+const CHANGED = "marginant.agent.changed";
+let version = 0;
+export function subscribeAgentSettings(callback: () => void) {
+  subscribers.add(callback);
+  return () => { subscribers.delete(callback); };
+}
+function publish(next: AgentSettings) {
+  cache = next;
+  subscribers.forEach(callback => callback());
+}
+
+// Detached editors share the encrypted store. Signal changes without putting
+// credentials, models or prompts in the cross-window notification.
+if (typeof window !== "undefined") window.addEventListener("storage", event => {
+  if (event.key !== CHANGED) return;
+  const expected = ++version;
+  void queue(async () => {
+    const raw = await readStore(NAME);
+    if (!raw) return;
+    const updated = await openSettings(raw);
+    if (expected === version) publish(updated);
+  }).catch(() => undefined);
+});
 
 /** What is written to disk: the settings with each key replaced by its encrypted form. */
 export async function sealSettings(s: AgentSettings): Promise<string> {
@@ -45,6 +69,10 @@ export async function primeAgentSettings(): Promise<void> {
 }
 
 export function saveAgentSettings(next: AgentSettings): void {
-  cache = next;
-  void queue(async () => writeStore(NAME, await sealSettings(next))).catch(() => undefined);
+  ++version;
+  publish(next);
+  void queue(async () => {
+    await writeStore(NAME, await sealSettings(next));
+    try { localStorage.setItem(CHANGED, crypto.randomUUID()); } catch { /* storage restricted */ }
+  }).catch(() => undefined);
 }

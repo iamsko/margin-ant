@@ -1,0 +1,17 @@
+/* Text strength (Settings > Appearance). The writing in notes and the Sidekick chat is mixed a little
+   toward its page, so it reads as ink rather than light. Dark themes start softer than light ones,
+   because white type on a near-black page glares. Every rule inside the editor that says
+   var(--ink-primary) follows, because the variable itself is redefined for those areas. */
+html { --ink-base: var(--ink-primary); --read-mix: 100%; }
+html[data-text="soft"] { --read-mix: 86%; }
+
+html[data-scheme="dark"] { --read-mix: 84%; }
+html[data-scheme="dark"][data-text="soft"] { --read-mix: 72%; }
+html[data-text="strong"] { --read-mix: 100%; }
+
+.folio-prose,
+.sidekick .ask-scroll {
+  --ink-primary: color-mix(in srgb, var(--ink-base) var(--read-mix), var(--bg-surface));
+}
+.folio-prose .ProseMirror,
+.sidekick .ask-scroll { color: var(--ink-primary); }

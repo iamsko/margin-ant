@@ -1,0 +1,285 @@
+/* Rooms can be narrower than the app, even on a large monitor. Use the local
+   pane for breakpoints, and leave the unsplit main window's layout alone. */
+/* In-app room panes already have a room picker and pop-out action in the title bar. */
+.desk-win .item-window-room .folio-dial,
+.item-window-room .cal-top .folio-dial { display: none; }
+.desk-win .item-window-room .focus-top-right { grid-column: 2; }
+.desk-win .item-window-room .mod-right { margin-left: auto; }
+
+:is(.split[data-tiled] .split-main, .item-window) {
+  :is(.focus-room, .calendar-room, .mod-room, .item-window-shelf) {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: clamp(4px, 1.5cqh, 12px) clamp(10px, 2cqw, 24px) clamp(6px, 2cqh, 18px);
+  }
+  :is(.cal-top, .mod-top, .focus-top) { min-height: 38px; gap: 10px; }
+  .folio-dial .room-options { max-height: calc(100cqh - 68px); overflow-y: auto; }
+
+  /* Keep the timer centered in its own column, including when Details opens. */
+  .focus-room { grid-template-rows: auto minmax(0, 1fr); gap: 0 18px; overflow: hidden; }
+  .focus-stage { container-type: size; }
+  .focus-page {
+    justify-content: safe center;
+    gap: clamp(5px, 2.6cqh, 22px);
+    padding: 0 4px 4px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .focus-page > * { flex-shrink: 0; }
+  .focus-intention { overflow-wrap: anywhere; }
+  .focus-controls { gap: clamp(6px, 2.5cqw, 12px); }
+  .face-standby { font-size: clamp(38px, min(21cqw, 29cqh), 260px); }
+  :is(.face-ring, .face-quiet, .face-dial) { width: clamp(92px, min(80cqw, 54cqh), 460px); }
+  .face-ring span { font-size: clamp(22px, min(16cqw, 11cqh), 110px); }
+  .face-quiet span { font-size: clamp(18px, min(14cqw, 9cqh), 64px); }
+  .face-minimal { gap: 12px; }
+  .face-minimal span { font-size: clamp(34px, min(18cqw, 23cqh), 150px); }
+  .face-segment { width: min(720px, 90%, 88cqh); }
+  .focus-reader-body { max-height: 65cqh; }
+  .focus-sheet-scrim { padding: clamp(8px, 3cqmin, 24px); }
+  .focus-rhythms { grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr)); }
+
+  /* The details columns stack without taking the timer's space. */
+  @container pane (max-width: 1050px) {
+    .focus-room[data-details] {
+      grid-template-columns: minmax(0, 1fr) minmax(220px, 30%);
+      grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .focus-room[data-details] .focus-left { display: flex; grid-column: 2; grid-row: 2; }
+    .focus-room[data-details] .focus-stage { grid-column: 1; grid-row: 2 / 4; }
+    .focus-room[data-details] .focus-right { grid-column: 2; grid-row: 3; }
+  }
+  @container pane (max-width: 680px) {
+    .focus-room[data-details] {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto max(158px, 58cqh) max-content max-content;
+      overflow: auto;
+    }
+    .focus-room[data-details] .focus-stage { grid-column: 1; grid-row: 2; }
+    .focus-room[data-details] :is(.focus-left, .focus-right) { grid-column: 1; grid-row: auto; overflow: visible; min-height: max-content; }
+  }
+  @container pane (max-width: 490px) or (max-height: 500px) {
+    .focus-intention, .focus-intention-input { font-size: 16px; padding-block: 4px; }
+    .focus-play { width: 44px; height: 44px; }
+    .focus-play svg { width: 20px; }
+    .focus-ctrl { min-width: 36px; height: 36px; }
+    .focus-ctrl.is-wide { padding-inline: 10px; }
+    .focus-sheet, .focus-reader { padding: 16px; border-radius: 14px; }
+    .focus-sheet .focus-setting { flex-wrap: wrap; gap: 6px; }
+    .focus-sheet .focus-steps { justify-content: flex-start; }
+    .todos-head h2 { font-size: 26px; }
+    .todos-add, .todo { padding: 8px 10px; }
+  }
+  @container pane (max-height: 340px) {
+    .focus-page { gap: 3px; padding-bottom: 0; }
+    .focus-phase { height: 24px; }
+    .focus-dots { padding: 2px 0 0; }
+    .focus-room:not([data-run]) .focus-plan { display: none; }
+    .focus-plan { margin-top: 0; }
+  }
+  @container pane (max-height: 300px) {
+    .focus-page:first-child {
+      display: grid;
+      grid-template-columns: 43% minmax(0, 1fr);
+      grid-template-rows: auto auto auto auto;
+      place-content: safe center;
+      justify-items: center;
+    }
+    .focus-page [role="timer"] { grid-area: 1 / 1 / 3; }
+    .face-standby, .face-minimal span { font-size: min(11cqw, 42px); }
+    .face-segment { width: 95%; }
+    :is(.face-ring, .face-quiet, .face-dial) { width: min(62px, 40cqw); }
+    :is(.face-ring, .face-quiet) span { font-size: 14px; }
+    .face-dial { width: 50px; margin-bottom: 16px; }
+    .face-dial span { font-size: 13px; bottom: -14px; }
+    .focus-phase { padding-inline: 4px; height: auto; }
+    .focus-intention, .focus-intention-input { font-size: 14px; }
+    .focus-controls, .focus-plan { grid-column: 1 / -1; }
+    .focus-play { width: 38px; height: 38px; }
+  }
+
+  /* Calendar. Give navigation its own row before it starts to collide.
+     The month body has a floor so each date and its events remain reachable. */
+  .calendar-room { grid-template-columns: minmax(0, 1fr); }
+  .cal-top { flex-wrap: wrap; row-gap: 4px; padding-bottom: 4px; }
+  .cal-top-right { margin-left: auto; }
+  .cal-stage { min-width: 0; }
+  .cal-search-list {
+    width: min(380px, calc(100cqw - 104px));
+    max-height: calc(100cqh - 88px);
+    overflow-y: auto;
+  }
+  .cal-search:not(:focus-within, [data-filled]) { gap: 0; }
+  .cal-search input { padding: 0; }
+  .cal-settings { top: 46px; right: 9px; max-width: calc(100% - 18px); max-height: calc(100% - 54px); }
+  .cal-card { max-height: calc(100% - 20px); width: min(460px, calc(100% - 20px)); overflow: auto; }
+  .cal-card > *, .rt-editor > * { flex-shrink: 0; }
+  :is(.cal-card-colors, .cal-card-row, .cal-card-foot) { flex-wrap: wrap; }
+
+  /* These overlays receive viewport coordinates from pointer events. Anchor
+     them to the pane instead, even when the window moves while they're open. */
+  .rt-editor, .rt-pop {
+    position: fixed;
+    inset: 50% auto auto 50% !important;
+    translate: -50% -50%;
+    max-width: calc(100cqw - 24px);
+    max-height: calc(100cqh - 24px);
+    overflow: auto;
+  }
+  .rt-badge { inset: auto auto 8px 50% !important; translate: -50% 0; max-width: 94%; }
+  .rt-bar-top > .rt-popwrap { min-width: 0; max-width: 32%; }
+  .rt-menu-btn { min-width: 0; }
+  .rt-legend { max-height: 25%; overflow-y: auto; padding: 4px 0; }
+  .rt-actions { min-width: 0; }
+  .rt-brushes { min-width: 0; overflow-x: auto; }
+  .rt-brushes > button { flex: none; }
+  @container pane (max-width: 940px) {
+    .cal-top .cal-dates { order: 3; width: 100%; }
+    .cal-top .cal-title { margin-right: auto; }
+    .cal-search:is(:focus-within, [data-filled]) { width: min(260px, calc(100cqw - 110px)); }
+    .cal-top-left { gap: 10px; }
+    .cal-tabs { order: 2; width: 100%; gap: 0; }
+    .cal-tabs button { flex: 1; padding-inline: 4px; font-size: 12px; }
+    .rt-strip, .rt-count-sub { display: none; }
+    .rt-review { position: absolute; inset: 0 0 0 auto; z-index: 11; width: min(340px, 100%); padding: 12px; background: var(--cal-panel); }
+  }
+  @container pane (max-width: 760px) {
+    .journal { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; gap: 16px; padding-top: 8px; overflow: auto; }
+    .journal-side { width: min(100%, 310px); margin-inline: auto; overflow: visible; }
+    .journal-page { grid-row: 1; min-height: max(200px, 72cqh); }
+    .journal-page-head { margin-bottom: 8px; }
+    .journal-when h1 { font-size: 20px; }
+    .journal-when p { flex-wrap: wrap; }
+    .now-scrim { padding: 10px; }
+    .now-card { padding: 34px 16px 18px; }
+    .now-time { font-size: 44px; }
+    .now-row { grid-template-columns: 80px minmax(0, 1fr); gap: 5px; }
+    .now-row-note { grid-column: 1 / -1; text-align: left; }
+    .rt-bar-top { gap: 6px; }
+    .rt-empty { align-items: start; padding-top: 6px; }
+    .rt-empty-card { padding: 10px; }
+    .rt-empty-grid { grid-template-columns: 1fr; }
+  }
+  @container pane (max-width: 520px) {
+    .cal-top { gap: 2px; }
+    .cal-top-left { flex-wrap: wrap; gap: 4px; }
+    .cal-top .cal-mode button { font-size: 12px; padding-inline: 8px; }
+    .cal-top:has(.cal-search:focus-within, .cal-search[data-filled]) { padding-top: 36px; }
+    .cal-top:has(.cal-search:focus-within, .cal-search[data-filled]) .cal-top-right { position: absolute; top: 0; right: 0; }
+    .cal-search-list { position: fixed; inset: 44px 10px auto; width: auto; }
+    .cal-search-list button { grid-template-columns: 12px minmax(0, 1fr); gap: 2px 6px; }
+    .cal-search-when { grid-column: 2; }
+    .cal-card { padding: 12px; }
+    .rt-bar-top .rt-count { display: none; }
+    .rt-actions { margin-left: auto; flex: 0 1 auto; }
+    .rt-wrap { gap: 4px; }
+  }
+
+  /* Skill Tree and Agent share the mod shell. The tree uses an absolute
+     canvas, while Agent's scroll area belongs below the settings button. */
+  .mod-room[data-library-room="agent"] .mod-bleed { position: relative; }
+  .mod-room .mod-page { padding-block: 12px 28px; }
+  .agent-empty { margin-top: 6cqh; }
+  .agent-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
+  .agent-grid label, .agent-pick, .agent-pick select { min-width: 0; }
+  .agent-send { flex: none; }
+  .agent-compose { padding-bottom: 0; }
+  .agent-thread { padding-block: 12px; }
+  .skt-new { inset-block-start: 44px; overflow-y: auto; justify-content: safe center; }
+  .skt-ai { top: 48px; bottom: 8px; left: 10px; }
+  .skt-panel { max-width: calc(100% - 20px); }
+  @container pane (max-width: 760px) {
+    .skt-panel { inset: auto 10px 10px; width: auto; max-height: 46%; padding: 14px; }
+    .skt-panel .skt-close { top: 14px; }
+    .skt:has(.skt-panel) .skt-tools { display: none; }
+    .mod-room[data-library-room="skills"]:has(.skt-panel) .mod-toast { left: 50%; bottom: 50%; }
+    .skt-tools { left: 10px; bottom: 10px; }
+    .skt-hint { width: 95%; font-size: 13px; bottom: 56px; }
+    .agent-settings-head h1 { font-size: 23px; }
+    .agent-card { margin-top: 16px; padding: 12px; }
+    .agent-bar { gap: 2px; padding: 4px; }
+    .agent-pick-label { position: absolute; clip-path: inset(50%); }
+    .agent-quiet { flex: none; padding: 4px; }
+  }
+  @container pane (max-height: 360px) {
+    .skt-new { padding: 6px; gap: 6px; }
+    .skt-new .skt-new-input { height: 40px; font-size: 28px; }
+    .skt-hint { display: none; }
+    .agent-compose textarea { min-height: 38px; max-height: 20cqh; padding-block: 6px; }
+    .agent-empty { margin-top: 0; }
+    .agent-empty h1 { font-size: 20px; }
+  }
+
+  /* The reading room can switch from shelf to reader in the same frame. */
+  .item-window-shelf:has(.book-reader) { padding: 0; overflow: hidden; }
+  .reading-shelf { padding-top: 10px; }
+  .shelf-empty { min-height: 50cqh; }
+  .shelf-header, .shelf-header > div { flex-wrap: wrap; gap: 8px; }
+  .shelf-filters .library-search { display: flex; align-items: center; gap: 6px; height: 32px; padding-inline: 8px; }
+  .shelf-filters .library-search input { flex: 1; min-width: 0; padding: 0; border: none; outline: none; background: transparent; color: inherit; }
+  .shelf-filters .library-search button { display: grid; padding: 2px; border: none; background: none; color: inherit; }
+  .shelf-filters .library-search:focus-within { outline: 2px solid var(--focus-ring); }
+  .shelf-save-toast { max-width: calc(100cqw - 48px); }
+  .edition-popover { max-height: calc(100cqh - 65px); }
+  .reader-zoom { flex: none; }
+  @container pane (max-width: 820px) {
+    .shelf-grid { grid-template-columns: minmax(0, 1fr); }
+    .shelf-filters { gap: 6px; flex-wrap: wrap; }
+    .shelf-filters .library-search { flex: 1 1 130px; min-width: 0; }
+    .shelf-book { min-height: 108px; }
+    .reading-shelf .shelf-cover { width: 54px; flex-basis: 54px; height: 76px; }
+    .shelf-resume { gap: 10px; padding: 12px; }
+    .shelf-resume h2 { font-size: 22px; }
+    .shelf-resume .shelf-cover { width: 45px; height: 64px; }
+    .book-reader .reader-header { min-height: 42px; gap: 4px; padding: 4px 6px; flex-wrap: nowrap; }
+    .reader-tools { gap: 0; flex: none; flex-wrap: nowrap; margin-inline-start: auto; }
+    .reader-tools > button > span, .reader-tools .reader-saved-count { display: none; }
+    .reader-tools > button { min-width: 28px; padding-inline: 5px; }
+    .reader-footer { min-height: 38px; padding: 4px 6px; flex-wrap: wrap; gap: 4px; }
+    .reader-footer button { padding: 4px; }
+    .reader-feedback { flex-basis: 72px; }
+    .reader-layout .book-index {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: min(388px, calc(100% - 12px));
+      z-index: 5;
+      --index-padding: 14px;
+      box-shadow: var(--shadow-popover);
+    }
+    .reader-layout:has(> .reader-foldout:not(.is-collapsed)) { flex-direction: column; }
+    .reader-foldout:not(.is-collapsed) { flex: 0 0 45%; width: 100%; border-inline-start: 0; }
+    .reader-page-wrap:not(.is-pdf) { padding: 20px; }
+    .reader-page-wrap.is-pdf { padding: 10px; }
+    .book-reader .bookmark-ribbon { inset-inline-end: 0; justify-content: flex-end; padding-inline-end: 2px; }
+    .bookmark-ribbon-cloth { width: 16px; }
+    .reader-scroll:has(.bookmark-ribbon-anchor) > .reader-page-wrap.is-pdf { padding-inline-end: 20px; }
+    .reader-narration { inset-inline-end: 8px; inset-block-end: 46px; width: calc(100% - 16px); max-height: calc(100% - 96px); }
+  }
+  @container pane (max-width: 520px) {
+    .shelf-resume { grid-template-columns: auto minmax(0, 1fr); }
+    .shelf-resume-btn { grid-column: 2; padding-left: 0; }
+    .shelf-header h2, .shelf-empty h2 { font-size: 23px; }
+    .reader-identity, .reader-back span { display: none; }
+    .reader-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; max-height: 34cqh; overflow-y: auto; }
+    .reader-footer .reader-zoom { grid-area: 1 / 2; justify-self: end; }
+    .reader-feedback { grid-area: 2 / 1; text-align: left; }
+    .reader-footer .reader-finish { justify-self: end; }
+    .edition-popover { position: fixed; top: 46px; inset-inline-end: 8px; }
+  }
+  @container pane (max-height: 420px) {
+    .shelf-empty { padding: 12px; }
+    .shelf-empty-art { display: none; }
+    .reader-layout .book-index { position: fixed; overflow-y: auto; }
+    .book-index > * { flex: none; }
+    .book-index .book-index-header { padding-block: 4px; grid-template-columns: minmax(0, 1fr) 32px; }
+    .book-index-cover, .book-index-identity p { display: none; }
+    .book-index .book-index-identity h2 { font-size: 17px; -webkit-line-clamp: 1; }
+    .book-index .reader-side-tabs [role="tab"] { min-height: 32px; font-size: 13px; }
+    .book-index .book-index-search { margin-block: 4px; }
+    .book-index .reader-side-list, .book-search .book-search-results { min-height: 84px; }
+    .reader-layout .reader-foldout:not(.is-collapsed) { position: absolute; inset: 0; }
+    .reader-scroll.is-printed .reader-page-wrap { margin: 3px; height: calc(100% - 6px); padding-block: 6px; }
+  }
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-routine-window"
+description = "Enables the get_routine_window command without any pre-configured scope."
+commands.allow = ["get_routine_window"]
+
+[[permission]]
+identifier = "deny-get-routine-window"
+description = "Denies the get_routine_window command without any pre-configured scope."
+commands.deny = ["get_routine_window"]

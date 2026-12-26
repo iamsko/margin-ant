@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FilePlus2, PenLine } from "lucide-react";
+import { FilePlus2, Layers, PenLine } from "lucide-react";
+import { openBoard } from "../board/BoardHost";
 import "./pane-create-menu.css";
 
 type Props = {
@@ -57,6 +58,7 @@ export function PaneCreateMenu({activeFolderId, folders, onNote}: Props) {
   }}>
     {folder && <small>{folder.name}</small>}
     <button role="menuitem" disabled={!folder} onClick={()=>{setAnchor(null);if(folder)onNote(folder.id);}}><FilePlus2 size={16}/>New note</button>
-    <button role="menuitem" onClick={()=>{setAnchor(null);window.dispatchEvent(new CustomEvent("marginant:board-open"));}}><PenLine size={16}/>Whiteboard</button>
+    <button role="menuitem" onClick={()=>{setAnchor(null);openBoard({fresh:true});}}><PenLine size={16}/>New whiteboard</button>
+    <button role="menuitem" onClick={()=>{setAnchor(null);openBoard({list:true});}}><Layers size={16}/>My whiteboards</button>
   </div>;
 }

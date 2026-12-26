@@ -1,6 +1,6 @@
 // What the weekly Routine says about this moment, for places outside the Routine sheet:
 // the Now panel, the Focus room and block-start notifications.
-import { nextSlot, slotAt, timeLabel, weekMinute, type Routine, type RoutineBlock } from "./routineModel.ts";
+import { nextSlot, resolveRoutineBlocks, slotAt, timeLabel, weekMinute, type Routine, type RoutineBlock } from "./routineModel.ts";
 
 export type RoutineMoment = {
   /** The block happening now, its colour, and minutes left. */
@@ -13,7 +13,10 @@ export function routineMoment(r: Routine | undefined, date: Date, hour24: boolea
   const t = weekMinute(date);
   const cat = (b: RoutineBlock) => r.categories.find(c => c.id === b.category);
   const name = (b: RoutineBlock) => b.label || cat(b)?.name || "Untitled";
-  const cur = slotAt(r, t), nxt = nextSlot(r, t);
+  // Older saves can still contain overlapping blocks. Use the same visible
+  // intervals as the sheet without rewriting a vault just to read its clock.
+  const schedule = { blocks: resolveRoutineBlocks(r.blocks) };
+  const cur = slotAt(schedule, t), nxt = nextSlot(schedule, t);
   return {
     now: cur && {
       block: cur.slot.block, name: name(cur.slot.block), color: cat(cur.slot.block)?.color ?? "#999",

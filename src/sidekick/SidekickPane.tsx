@@ -65,21 +65,7 @@ export function SidekickPane({ noteId, noteTitle, onClose, onFind, incoming, onI
   const timer = useRef(0);
   const api = useRef<WorkspaceApi | null>(null);
   const board = useRef<HTMLDivElement>(null);
-  const root = useRef<HTMLElement>(null);
 
-  // The lamp's pull chain hangs from the window's top-right corner, right over this pane's tabs. While the
-  // pane is open, pull-chain.css slides the chain left of it, using the pane's measured width.
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const html = document.documentElement;
-    const set = () => html.style.setProperty("--sidekick-w", `${Math.round(el.getBoundingClientRect().width)}px`);
-    set();
-    html.classList.add("has-sidekick");
-    const ro = new ResizeObserver(set);
-    ro.observe(el);
-    return () => { ro.disconnect(); html.classList.remove("has-sidekick"); html.style.removeProperty("--sidekick-w"); };
-  }, []);
   const [drag, setDrag] = useState<{ clip: Clip; x: number; y: number; over: boolean } | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
 
@@ -214,7 +200,7 @@ export function SidekickPane({ noteId, noteTitle, onClose, onFind, incoming, onI
   const excerpts = doc?.items.filter(i => i.kind === "excerpt").length ?? 0;
 
   return (
-    <aside className="sidekick" aria-label="Sidekick" style={{ width }} ref={root}>
+    <aside className="sidekick" aria-label="Sidekick" style={{ width }}>
       <div className="sidekick-divider" role="separator" aria-orientation="vertical" aria-label="Resize Sidekick" title="Drag to resize"
         onPointerDown={e => {
           if (e.button !== 0) return;

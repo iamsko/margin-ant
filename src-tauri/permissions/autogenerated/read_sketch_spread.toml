@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-sketch-spread"
+description = "Enables the read_sketch_spread command without any pre-configured scope."
+commands.allow = ["read_sketch_spread"]
+
+[[permission]]
+identifier = "deny-read-sketch-spread"
+description = "Denies the read_sketch_spread command without any pre-configured scope."
+commands.deny = ["read_sketch_spread"]

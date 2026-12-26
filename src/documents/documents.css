@@ -1,0 +1,78 @@
+.document-room {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+.document-editor { position: relative; min-width: 0; flex: 1; height: 100%; }
+.document-surface, .document-loading { position: absolute; inset: 0; }
+#document-actions:empty { display: none; }
+/* The same button as above a note. */
+.document-room > .document-toggle {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px 0 11px; border: 0; border-radius: 10px;
+  background: var(--bg-raised); color: var(--ink-primary); font: 600 13px/1 var(--font-sans); box-shadow: var(--shadow-card), 0 0 0 1px var(--border-hairline); cursor: pointer;
+}
+.document-room > .document-toggle:hover { background: var(--bg-list); }
+.win-caption .document-toggle {
+  color: var(--accent);
+  font-weight: 600;
+  gap: 6px;
+}
+.win-caption .document-toggle[aria-expanded=true] { background: var(--pane-wash); }
+.win-caption .document-toggle:disabled { opacity: .6; cursor: default; }
+.document-room > .document-toggle { position: absolute; bottom: 32px; right: 16px; z-index: 1; }
+@media (max-width: 1050px) {
+  .win-caption .document-toggle span { display: none; }
+  .win-caption .document-toggle { width: 28px; padding: 0; }
+}
+.document-surface iframe { display: block; width: 100%; height: 100%; border: 0; }
+html[data-desk-drag] .document-surface iframe { pointer-events: none; }
+.document-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-canvas);
+  gap: 10px;
+  padding: 10px;
+  text-align: center;
+  font-size: 13px;
+}
+.document-room[data-phase="opening"] .document-loading > * { animation: doc-appear .18s .12s both; }
+@keyframes doc-appear { from { opacity: 0; } to { opacity: 1; } }
+.document-feedback {
+  position: absolute;
+  inset: auto 50% 30px auto;
+  translate: 50%;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  background: var(--bg-raised);
+  color: var(--ink-primary);
+  padding: 6px 8px 6px 14px;
+  box-shadow: 0 2px 18px #0002, 0 0 0 1px #8884;
+  border-radius: 10px;
+  gap: 8px;
+  font-size: 13px;
+}
+.document-feedback span { overflow-wrap: anywhere; max-height: 80px; overflow: auto; }
+.document-feedback button, .document-loading button {
+  display: inline-flex;
+  flex: none;
+  border: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.document-feedback button:hover, .document-loading button:hover { background: var(--ink-primary); color: var(--bg-canvas); }

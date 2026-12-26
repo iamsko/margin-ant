@@ -1,42 +1,74 @@
-// The Routine: what a day looks like. Day shows one day as a timeline that knows what time it is;
-// Week shows all seven side by side. Drag across empty squares to make a block, drag a block to
-// move it (Alt to copy), pull an edge to stretch it, click it twice to change its words.
+import { usePaneKeys } from "../windows/paneScope";
+// Each column represents one day of the current local week. The schedule repeats,
+// but completion is attached to the particular date in the column header.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { Eraser, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
+import { ChartColumn, Check, Eraser, Plus, Trash2, X } from "lucide-react";
 import {
-  DAY_MIN, DAY_NAMES, blockBox, boxTimes, categoryMinutes, cellKey, copyToDay, dragBox, explodeDays, fitBlock, newRoutineId, paintCells,
-  rows as rowTimes, slotAt, timeLabel, twinOn, weekMinute,
+  DAY_MIN, DAY_NAMES, DEFAULT_CATEGORIES, blockBox, boxTimes, cellKey, copyToDay, dragBox, explodeDays, fullDay, newRoutineId, paintCells,
+  placeRoutineBlock, resolveRoutineBlocks, rows as rowTimes, timeLabel, twinOn,
   type DragMode, type GridBox, type Routine, type RoutineBlock, type RoutineCategory, type Starter,
 } from "./routineModel";
 import { ensureNotificationPermission } from "../lib/reminders";
 import { RoutineCountdown } from "./RoutineCountdown";
-import { ReviewDrawer, RoutineMenu, SheetSettings, StarterPicker, hoursText } from "./RoutineParts";
+import { todayKey, weekDays } from "./calendarModel";
+import { isBlockDone, setBlockDone, weeklyCategoryMinutes } from "./routineAnalytics";
+import { RoutineDashboard } from "./RoutineDashboard";
+import "./routine.css";
+import { RoutineMenu, SheetSettings, StarterPicker, hoursText } from "./RoutineParts";
 
-type Metrics = { left: number; top: number; colW: number; rowH: number; /** Set when the sheet shows one day only. */ only: number | null };
+type Metrics = { left: number; top: number; colW: number; rowH: number; scrollX: number; scrollY: number };
 type Drag = {
   mode: DragMode; id?: string; copy: boolean;
-  /** Pointer when pressed, and now. */
-  ox: number; oy: number; x: number; y: number;
+  /** Pointer when pressed. */
+  ox: number; oy: number;
   origin: GridBox; box: GridBox; live: boolean; m: Metrics;
 };
 type Paint = { cells: Set<string>; last: { col: number; row: number }; m: Metrics };
 const EDGES = ["n", "s", "w", "e"] as const;
+const days = DAY_NAMES.map((_, day) => day);
 const SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const newId = () => crypto.randomUUID();
 
 /** The grid's size on screen, read from its first and last squares. */
-function measure(sheet: HTMLElement | null, n: number, only: number | null): Metrics | null {
-  const a = sheet?.querySelector<HTMLElement>(`[data-cell="${only ?? 0},0"]`)?.getBoundingClientRect();
-  const b = sheet?.querySelector<HTMLElement>(`[data-cell="${only ?? 6},${n - 1}"]`)?.getBoundingClientRect();
+function measure(sheet: HTMLElement | null, n: number): Metrics | null {
+  if (!sheet) return null;
+  const a = sheet.querySelector('[data-cell="0,0"]')?.getBoundingClientRect();
+  const b = sheet.querySelector(`[data-cell="6,${n - 1}"]`)?.getBoundingClientRect();
   if (!a || !b) return null;
-  return { left: a.left, top: a.top, colW: (b.right - a.left) / (only === null ? 7 : 1), rowH: (b.bottom - a.top) / n, only };
+  return { left: a.left, top: a.top, colW: (b.right - a.left) / 7, rowH: (b.bottom - a.top) / n,
+    scrollX: sheet.scrollLeft, scrollY: sheet.scrollTop };
 }
-/** A pointer in cell units. With one day showing, sideways movement never changes the day. */
-const gridPoint = (m: Metrics, x: number, y: number) => ({ col: m.only === null ? (x - m.left) / m.colW : m.only + .5, row: (y - m.top) / m.rowH });
+function gridPoint(m: Metrics, x: number, y: number, sheet?: HTMLElement | null) {
+  const dx = sheet ? sheet.scrollLeft - m.scrollX : 0;
+  const dy = sheet ? sheet.scrollTop - m.scrollY : 0;
+  return { col: (x + dx - m.left) / m.colW, row: (y + dy - m.top) / m.rowH };
+}
 
-const LAYOUT_KEY = "marginant.routine.layout";
-function readLayout(): "day" | "week" {
-  try { return localStorage.getItem(LAYOUT_KEY) === "week" ? "week" : "day"; } catch { return "day"; }
+function onGrid(r: Routine) {
+  return fullDay({ ...r, blocks: resolveRoutineBlocks(r.blocks) });
+}
+
+/** Off-grid times can come from a previous interval. Keep the original duration on move and copy. */
+function placedBlock(b: RoutineBlock, box: GridBox, r: Routine, mode: DragMode) {
+  const times = boxTimes(box, r);
+  if (mode === "move") {
+    const delta = (box.r0 - blockBox(b, r).r0) * r.step;
+    const start = Math.max(r.from, Math.min(b.start + delta, r.to - (b.end - b.start)));
+    return { ...b, ...times, start, end: start + (b.end - b.start) };
+  }
+  if (mode === "n") return { ...b, start: Math.min(times.start, b.end - Math.min(15, b.end - b.start)) };
+  if (mode === "s") return { ...b, end: Math.max(times.end, b.start + Math.min(15, b.end - b.start)) };
+  return { ...b, day0: times.day0, day1: times.day1 };
+}
+
+function rangeText(b: Pick<RoutineBlock, "start" | "end">, hour24: boolean) {
+  let start = timeLabel(b.start, hour24), end = timeLabel(b.end, hour24);
+  if (!hour24) {
+    if (start.slice(-2) === end.slice(-2)) start = start.slice(0, -3);
+    start = start.replace(":00", "");
+    end = end.replace(":00", "");
+  }
+  return `${start} – ${end}${b.end > DAY_MIN ? " +1" : ""}`;
 }
 
 function lengthText(minutes: number) {
@@ -45,10 +77,26 @@ function lengthText(minutes: number) {
   return h && m ? `${h} h ${m} min` : h ? `${h} h` : `${m} min`;
 }
 
-/** Ticks once every 20 seconds, so the now line and countdowns stay true. */
+/** Tick at the minute boundary and catch up immediately after sleep. */
 function useClock() {
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 20_000); return () => window.clearInterval(t); }, []);
+  useEffect(() => {
+    let timer: number;
+    function tick() {
+      window.clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      timer = window.setTimeout(tick, 60_000 - time % 60_000);
+    }
+    tick();
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
   return now;
 }
 
@@ -57,21 +105,24 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
   onChange: (r: Routine) => void;
   onShelf: (active: Routine, shelf: Routine[]) => void;
 }) {
+  const ownsKeys = usePaneKeys();
   // Each day stands alone: a block saved across several days is shown, edited and saved day by day.
-  const routine = useMemo(() => ({ ...saved, blocks: explodeDays(saved.blocks) }), [saved]);
-  const onChange = (r: Routine) => save({ ...r, blocks: explodeDays(r.blocks) });
+  const routine = useMemo(() => onGrid(saved), [saved]);
+  function onChange(r: Routine) {
+    const next = onGrid(r);
+    save(next);
+    return next.blocks;
+  }
   const times = useMemo(() => rowTimes(routine), [routine.from, routine.to, routine.step]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = times.length;
   const [drag, setDragState] = useState<Drag | null>(null);
   const [paint, setPaintState] = useState<Paint | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [lastCategory, setLastCategory] = useState(routine.categories[0]?.id ?? "work");
   const [mode, setMode] = useState<"arrange" | "paint">("arrange");
   const [brush, setBrush] = useState<string>(routine.categories[0]?.id ?? "work");
-  const [layout, setLayoutState] = useState(readLayout);
-  /** The day showing in Day, or null to follow today. */
-  const [picked, setPicked] = useState<number | null>(null);
+  const [showStarter, setShowStarter] = useState(!routine.blocks.length);
   const [reviewOpen, setReviewOpen] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const catById = new Map(routine.categories.map(c => [c.id, c]));
@@ -86,35 +137,54 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
   // ---------- Time ----------
   const nowMs = useClock();
   const nowDate = new Date(nowMs);
-  const tWeek = weekMinute(nowDate);
   const todayIdx = (nowDate.getDay() + 6) % 7;
-  const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes() + nowDate.getSeconds() / 60;
-  // In the small hours a sheet that runs past midnight is still on yesterday's column.
-  const night = routine.to > DAY_MIN && nowMins + DAY_MIN < routine.to && nowMins < routine.from;
-  const col = night ? (todayIdx + 6) % 7 : todayIdx;
-  const colMin = night ? nowMins + DAY_MIN : nowMins;
-  const nowRow = (colMin - routine.from) / routine.step;
-  const viewDay = picked ?? col;
-  const only = layout === "day" ? viewDay : null;
-  const days = only === null ? [0, 1, 2, 3, 4, 5, 6] : [only];
-  function setLayout(l: "day" | "week") {
-    setLayoutState(l); setSelected(null);
-    if (l === "day") { setMode("arrange"); setPicked(null); }
-    try { localStorage.setItem(LAYOUT_KEY, l); } catch { /* not remembered */ }
+  const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const nowRow = (nowMins - routine.from) / routine.step;
+  const rowHeight = { 15: 23, 30: 27, 60: 51 }[routine.step];
+  const pixels = (minutes: number) => minutes / routine.step * rowHeight;
+  const today = todayKey(nowDate);
+  const dates = useMemo(() => weekDays(today, 1), [today]);
+  const minutes = useMemo(() => weeklyCategoryMinutes(routine), [routine]);
+  const scroll = useRef<{ x: number; y: number } | null>(null);
+  const intervalAnchor = useRef<number | null>(null);
+  function scrollToNow() {
+    const el = sheet.current, m = measure(el, n);
+    if (!el || !m) return;
+    const bounds = el.getBoundingClientRect();
+    const corner = el.querySelector(".rt-corner")!.getBoundingClientRect();
+    const top = corner.height + Math.max(0, el.clientHeight - corner.height) * .35;
+    const left = corner.width + Math.max(0, el.clientWidth - corner.width) / 2;
+    el.scrollTop += m.top - bounds.top + m.rowH * nowRow - top;
+    el.scrollLeft += m.left - bounds.left + m.colW * (todayIdx + .5) - left;
   }
-  const pickDay = (d: number) => { setPicked(d === col ? null : d); setSelected(null); };
-  const current = slotAt(routine, tWeek);
-  const minutes = useMemo(() => categoryMinutes(routine), [routine]);
+  // Only reposition on opening or changing interval. Clock ticks must leave the user in place.
+  useEffect(() => {
+    const el = sheet.current;
+    if (!el) return;
+    if (scroll.current) {
+      el.scrollTo(scroll.current.x, scroll.current.y);
+      scroll.current = null;
+    } else if (intervalAnchor.current !== null) {
+      el.scrollTop = intervalAnchor.current * el.scrollHeight - el.clientHeight / 2;
+      intervalAnchor.current = null;
+    } else scrollToNow();
+  }, [routine.id, routine.step, reviewOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- Undo ----------
   const history = useRef<{ past: Routine[]; future: Routine[] }>({ past: [], future: [] });
   const editStart = useRef<Routine | null>(null);
+  // Keep the uncut blocks while the time pickers are open. Changing the end
+  // twice must only replace the final range, never an intermediate choice.
+  const editDraft = useRef<{
+    blocks: RoutineBlock[]; rendered: RoutineBlock[]; group: Set<string>;
+  } | null>(null);
   const [, bump] = useState(0);
   function commit(next: Routine) {
     const h = history.current;
     h.past.push(live.current); if (h.past.length > 80) h.past.shift();
     h.future = [];
-    onChange(next); bump(v => v + 1);
+    bump(v => v + 1);
+    return onChange(next);
   }
   function undo() {
     const h = history.current, prev = h.past.pop();
@@ -127,33 +197,67 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
     h.past.push(live.current); onChange(next); bump(v => v + 1);
   }
   // Switching routines starts a fresh history.
-  useEffect(() => { history.current = { past: [], future: [] }; setSelected(null); setEditing(null); bump(v => v + 1); }, [routine.id]);
+  useEffect(() => {
+    history.current = { past: [], future: [] };
+    editStart.current = null; editDraft.current = null;
+    setSelected(null); setEditing(null); setShowStarter(!routine.blocks.length); setMode("arrange");
+    bump(v => v + 1);
+  }, [routine.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function openEditor(id: string, x: number, y: number, fresh = false) {
+  function openEditor(id: string, fresh?: RoutineBlock[], rendered = saved.blocks) {
+    const blocks = fresh ?? live.current.blocks;
+    // Only days added in this edit follow the label and time pickers together.
+    // Reopening a completed range still edits each weekday independently.
+    const group = new Set(fresh ? fresh.slice(live.current.blocks.length).map(b => b.id) : [id]);
     editStart.current = fresh ? null : live.current;
-    setSelected(id); setEditing({ id, x, y });
+    editDraft.current = { blocks, group, rendered };
+    setSelected(id); setEditing(id);
   }
+  useEffect(() => {
+    const draft = editDraft.current;
+    if (!editing || !draft || saved.blocks === draft.rendered) return;
+    if (JSON.stringify(saved.blocks) === JSON.stringify(draft.rendered)) return;
+    // A second pane changed the schedule. Never replay an obsolete draft.
+    if (routine.blocks.some(b => b.id === editing)) openEditor(editing);
+    else { editStart.current = null; editDraft.current = null; setEditing(null); }
+  }, [saved.blocks, editing]); // eslint-disable-line react-hooks/exhaustive-deps
   const closeRef = useRef(() => {});
   const [stableClose] = useState(() => () => closeRef.current());
   function closeEditor() {
     const before = editStart.current;
     if (before && before !== live.current) { history.current.past.push(before); history.current.future = []; }
-    editStart.current = null; setEditing(null);
+    editStart.current = null; editDraft.current = null; setEditing(null);
   }
   closeRef.current = closeEditor;
-  const patchBlock = (id: string, change: Partial<RoutineBlock>) =>
-    onChange({ ...live.current, blocks: live.current.blocks.map(b => b.id === id ? fitBlock({ ...b, ...change }, live.current) : b) });
+  function updateDraft(blocks: RoutineBlock[]) {
+    const draft = editDraft.current;
+    if (!draft) return;
+    draft.blocks = blocks;
+    draft.rendered = onChange({ ...live.current, blocks });
+  }
+  function patchBlock(change: Partial<RoutineBlock>) {
+    const draft = editDraft.current;
+    if (!draft) return;
+    const { blocks, group } = draft;
+    updateDraft([
+      ...blocks.filter(x => !group.has(x.id)),
+      ...blocks.filter(x => group.has(x.id)).map(x => ({ ...x, ...change })),
+    ]);
+  }
 
   // ---------- Routines ----------
   function switchTo(id: string) {
     const target = shelf.find(r => r.id === id);
     if (!target) return;
-    onShelf(target, [...shelf.filter(r => r.id !== id), routine]);
+    onShelf(onGrid(target), [...shelf.filter(r => r.id !== id), routine]);
   }
-  function addRoutine(next: Routine) { onShelf(next, [...shelf, routine]); }
+  function addRoutine(next: Routine) { onShelf(onGrid(next), [...shelf, routine]); }
   function applyStarter(s: Starter, asNew: boolean) {
-    const week = s.build();
-    if (asNew) { addRoutine({ ...routine, ...week, id: newRoutineId(), title: s.name, log: {}, targets: {} }); return; }
+    const template = s.build();
+    const missing = DEFAULT_CATEGORIES.filter(c => !catById.has(c.id) && template.blocks.some(b => b.category === c.id));
+    const week = { ...template, categories: [...routine.categories, ...missing] };
+    setShowStarter(false);
+    if (asNew) { addRoutine({ ...routine, ...week, id: newRoutineId(), title: s.name, log: {}, completed: undefined, targets: {} }); return; }
     if (routine.blocks.length && !confirm(`Replace this routine's blocks with “${s.name}”?`)) return;
     commit({ ...routine, ...week });
   }
@@ -163,7 +267,7 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     (document.activeElement as HTMLElement | null)?.blur?.();
-    const m = measure(sheet.current, n, only);
+    const m = measure(sheet.current, n);
     if (!m) return;
     const p = gridPoint(m, e.clientX, e.clientY);
     if (mode === "paint") {
@@ -177,7 +281,7 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
       const c = Math.max(0, Math.min(6, Math.floor(p.col))), r = Math.max(0, Math.min(n - 1, Math.floor(p.row)));
       origin = { d0: c, d1: c, r0: r, r1: r + 1 };
     }
-    setDrag({ mode: dmode, id: b?.id, copy: dmode === "move" && e.altKey, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, origin, box: origin, live: false, m });
+    setDrag({ mode: dmode, id: b?.id, copy: dmode === "move" && e.altKey, ox: e.clientX, oy: e.clientY, origin, box: origin, live: false, m });
   }
   function onSheetDown(e: ReactPointerEvent) {
     const t = e.target as HTMLElement;
@@ -189,20 +293,19 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
   function finish(d: Drag) {
     const r = live.current;
     if (d.mode === "make") {
-      if (!d.live && selected) { setSelected(null); return; }
-      const block: RoutineBlock = { id: newId(), ...boxTimes(d.box, r), label: "", category: lastCategory };
-      commit({ ...r, blocks: [...r.blocks, block] });
-      openEditor(block.id, d.x, d.y, true);
+      const block: RoutineBlock = { id: newId(), ...boxTimes(d.box, r), label: "", category: catById.has(lastCategory) ? lastCategory : r.categories[0].id };
+      const blocks = explodeDays([...r.blocks, block]);
+      const rendered = commit({ ...r, blocks });
+      openEditor(block.id, blocks, rendered);
       return;
     }
     const b = r.blocks.find(x => x.id === d.id);
     if (!b) return;
     if (!d.live) {
-      // First click picks the block; a second click opens its words and colour.
-      if (selected === b.id) openEditor(b.id, d.x, d.y); else setSelected(b.id);
+      openEditor(b.id);
       return;
     }
-    const placed = { ...b, ...boxTimes(d.box, r) };
+    const placed = placedBlock(b, d.box, r, d.mode);
     if (d.mode === "w" || d.mode === "e") {
       // Pulling sideways copies the block onto the days it is pulled across.
       let blocks = r.blocks;
@@ -212,10 +315,11 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
       return;
     }
     if (d.copy) {
+      if (placed.day0 === b.day0 && placed.start === b.start) return;
       const copy = { ...placed, id: newId() };
-      commit({ ...r, blocks: [...r.blocks, copy] }); setSelected(copy.id);
+      commit({ ...r, blocks: placeRoutineBlock(r.blocks, copy) }); setSelected(copy.id);
     } else {
-      commit({ ...r, blocks: r.blocks.map(x => x.id === b.id ? placed : x) }); setSelected(b.id);
+      commit({ ...r, blocks: placeRoutineBlock(r.blocks, placed) }); setSelected(b.id);
     }
   }
   const finishRef = useRef(finish); finishRef.current = finish;
@@ -231,7 +335,7 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
     const move = (e: PointerEvent) => {
       const p = paintRef.current;
       if (p) {
-        const g = gridPoint(p.m, e.clientX, e.clientY);
+        const g = gridPoint(p.m, e.clientX, e.clientY, sheet.current);
         const to = { col: Math.max(0, Math.min(6, Math.floor(g.col))), row: Math.max(0, Math.min(n - 1, Math.floor(g.row))) };
         // Fill every square between the last point and this one, so a quick stroke leaves no gaps.
         const steps = Math.max(Math.abs(to.col - p.last.col), Math.abs(to.row - p.last.row));
@@ -246,8 +350,8 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
       const d = dragRef.current;
       if (!d) return;
       const isLive = d.live || Math.hypot(e.clientX - d.ox, e.clientY - d.oy) > 4;
-      const box = isLive ? dragBox(d.mode, d.origin, gridPoint(d.m, d.ox, d.oy), gridPoint(d.m, e.clientX, e.clientY), n) : d.box;
-      setDrag({ ...d, x: e.clientX, y: e.clientY, live: isLive, box, copy: d.mode === "move" && (d.copy || e.altKey) });
+      const box = isLive ? dragBox(d.mode, d.origin, gridPoint(d.m, d.ox, d.oy), gridPoint(d.m, e.clientX, e.clientY, sheet.current), n) : d.box;
+      setDrag({ ...d, live: isLive, box, copy: d.mode === "move" && (d.copy || e.altKey) });
     };
     const up = () => {
       const p = paintRef.current, d = dragRef.current;
@@ -256,7 +360,8 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
       else if (d) finishRef.current(d);
     };
     const cancel = () => { setPaint(null); setDrag(null); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancel(); } };
+    const key = (e: KeyboardEvent) => {
+      if (!ownsKeys(e)) return; if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancel(); } };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
@@ -274,15 +379,16 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
   // ---------- Keyboard ----------
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
-    if (dragRef.current || paintRef.current) return;
+    if (dragRef.current || paintRef.current || reviewOpen) return;
     if (editing) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeEditor(); } return; }
     const t = e.target as HTMLElement | null;
     if (t?.closest?.("input, textarea, select, [contenteditable='true'], .rt-pop")) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (t?.closest?.("button") && (k === "enter" || k === " ")) return;
     if (mod && k === "z") { stop(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && k === "y") { stop(); redo(); return; }
-    if (!mod && !e.altKey && k === "b" && layout === "week") { stop(); setMode(m => m === "paint" ? "arrange" : "paint"); setSelected(null); return; }
+    if (!mod && !e.altKey && k === "b") { stop(); setMode(m => m === "paint" ? "arrange" : "paint"); setSelected(null); return; }
     if (mode === "paint") {
       if (k === "escape") { stop(); setMode("arrange"); return; }
       if (k === "e") { stop(); setBrush("erase"); return; }
@@ -290,10 +396,9 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
       if (!mod && i >= 0 && i < routine.categories.length) { stop(); setBrush(routine.categories[i].id); }
       return;
     }
-    if (layout === "day" && !mod && (k === "arrowleft" || k === "arrowright")) { stop(); pickDay((viewDay + (k === "arrowleft" ? 6 : 1)) % 7); return; }
     const r = live.current, b = selected ? r.blocks.find(x => x.id === selected) : undefined;
     if (!b) return;
-    const box = blockBox(b, r), place = (x: GridBox) => ({ ...b, ...boxTimes(x, r) });
+    const box = blockBox(b, r), place = (x: GridBox, mode: DragMode = "move") => placedBlock(b, x, r, mode);
     const arrows: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
     if (arrows[k]) {
       stop();
@@ -301,26 +406,27 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
       const next = !e.shiftKey ? dragBox("move", box, { col: 0, row: 0 }, { col: dx, row: dy }, n)
         : dy ? dragBox("s", box, { col: 0, row: 0 }, { col: 0, row: box.r1 + dy }, n)
         : dragBox("e", box, { col: 0, row: 0 }, { col: box.d1 + dx + .5, row: 0 }, n);
-      commit({ ...r, blocks: r.blocks.map(x => x.id === b.id ? place(next) : x) });
+      commit({ ...r, blocks: placeRoutineBlock(r.blocks, place(next, e.shiftKey ? (dy ? "s" : "e") : "move")) });
     } else if (k === "delete" || k === "backspace") {
       stop(); commit({ ...r, blocks: r.blocks.filter(x => x.id !== b.id) }); setSelected(null);
     } else if (mod && k === "d") {
       stop();
-      const span = box.d1 - box.d0 + 1, tall = box.r1 - box.r0;
-      const next = only === null && box.d1 + span <= 6 ? dragBox("move", box, { col: 0, row: 0 }, { col: span, row: 0 }, n)
-        : dragBox("move", box, { col: 0, row: 0 }, { col: 0, row: tall }, n);
-      const copy = { ...place(next), id: newId() };
-      commit({ ...r, blocks: [...r.blocks, copy] }); setSelected(copy.id);
+      // Duplicate on the next day, or directly below on Sunday. Never
+      // clamp the copy onto its own source at the end of the sheet.
+      const copy = b.day0 < 6
+        ? { ...b, day0: b.day0 + 1, day1: b.day0 + 1, id: newId() }
+        : { ...b, start: b.end, end: b.end + (b.end - b.start), id: newId() };
+      if (copy.end > r.to || twinOn(r.blocks, copy, copy.day0)) return;
+      commit({ ...r, blocks: placeRoutineBlock(r.blocks, copy) }); setSelected(copy.id);
     } else if (k === "enter") {
       stop();
-      const rect = sheet.current?.querySelector(`[data-block="${b.id}"]`)?.getBoundingClientRect();
-      openEditor(b.id, rect ? rect.left : 240, rect ? rect.bottom - 8 : 240);
+      openEditor(b.id);
     } else if (k === "escape") {
       stop(); setSelected(null);
     }
   };
   useEffect(() => {
-    const key = (e: KeyboardEvent) => keyRef.current(e);
+    const key = (e: KeyboardEvent) => ownsKeys(e) && keyRef.current(e);
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, []);
@@ -334,106 +440,152 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
   }, [routine.categories, brush]);
 
   // ---------- What to draw ----------
-  const editingBlock = editing ? routine.blocks.find(b => b.id === editing.id) : undefined;
-  const ghost = drag?.live && (drag.mode === "make" || drag.copy) ? drag.box : null;
+  const editingBlock = editing ? routine.blocks.find(b => b.id === editing) : undefined;
+  // Preview the same cuts as the eventual drop. Nothing is saved during a drag.
+  const original = drag?.id ? routine.blocks.find(b => b.id === drag.id) : undefined;
+  const preview = drag?.live ? (original
+    ? placedBlock(original, drag.box, routine, drag.mode)
+    : { ...boxTimes(drag.box, routine), category: lastCategory, id: "", label: "" }) : null;
+  const ghost = preview && (!original || drag?.copy) ? preview : null;
+  const visibleBlocks = preview
+    ? resolveRoutineBlocks(ghost ? routine.blocks : routine.blocks.filter(b => b.id !== original?.id), [preview])
+    : paint ? paintCells(routine, paint.cells, null, () => "") : routine.blocks;
+  if (preview && original && !ghost) visibleBlocks.push(original);
+  // Keep the pointer clear of the title and checkmark. In a very short
+  // appointment it sits beside the label, still at the exact minute.
+  const shownBlock = (b: RoutineBlock) => preview && !ghost && b === original ? preview : b;
+  const active = visibleBlocks.map(shownBlock).find(b =>
+    b.day0 <= todayIdx && b.day1 >= todayIdx && b.start <= nowMins && nowMins < b.end);
+  const elapsed = active ? pixels(nowMins - active.start) : 0;
+  const remaining = active ? pixels(active.end - nowMins) : 0;
+  const marker = !active || elapsed >= 46 ? "line" : remaining >= 31 ? "above" : elapsed >= 28 ? "below" : "beside";
   const ghostColor = drag?.mode === "make" ? catById.get(lastCategory)?.color
     : catById.get(routine.blocks.find(b => b.id === drag?.id)?.category ?? "")?.color;
-  const badge = drag?.live ? (() => {
-    const t = boxTimes(drag.box, routine);
-    const days = t.day0 === t.day1 ? DAY_NAMES[t.day0] : `${SHORT[t.day0]} – ${SHORT[t.day1]}`;
-    return `${days} · ${timeLabel(t.start, hour24)} – ${timeLabel(t.end, hour24)} · ${lengthText(t.end - t.start)}`;
+  const badge = preview ? (() => {
+    const { day0, day1, start, end } = preview;
+    const days = day0 === day1 ? DAY_NAMES[day0] : `${SHORT[day0]} – ${SHORT[day1]}`;
+    return `${days} · ${rangeText(preview, hour24)} · ${lengthText(end - start)}`;
   })() : "";
-  const area = (x: GridBox) => ({ gridRow: `${x.r0 + 2} / ${x.r1 + 2}`, gridColumn: only === null ? `${x.d0 + 2} / ${x.d1 + 3}` : "2" });
+  const percent = (minutes: number) => `${minutes / (routine.step * n) * 100}%`;
+  const position = (b: RoutineBlock) => ({
+    gridRow: "2 / -1", gridColumn: `${b.day0 + 2} / ${b.day1 + 3}`,
+    top: percent(b.start - routine.from), height: `calc(${percent(b.end - b.start)} - 2px)`,
+  });
   const nameOf = (b: RoutineBlock) => b.label || catById.get(b.category)?.name || "Untitled";
 
+  if (reviewOpen) return (
+    <RoutineDashboard routine={routine} hour24={hour24} onChange={commit} onClose={() => setReviewOpen(false)} />
+  );
+
   return (
-    <div className="rt-wrap" data-layout={layout} data-mode={mode} data-drag={drag?.live ? (drag.copy ? "copy" : drag.mode) : paint ? "paint" : undefined}>
+    <div className="rt-wrap" data-layout="week" data-mode={mode} data-drag={drag?.live ? (drag.copy ? "copy" : drag.mode) : paint ? "paint" : undefined}>
       <div className="rt-bar-top">
         <RoutineMenu active={routine} shelf={shelf} onSwitch={switchTo} onRename={title => onChange({ ...routine, title })}
-          onNew={() => addRoutine({ ...routine, id: newRoutineId(), title: "New routine", blocks: [], log: {}, targets: {} })}
-          onDuplicate={() => addRoutine({ ...routine, id: newRoutineId(), title: `${routine.title} copy`, log: {} })}
+          onNew={() => addRoutine({ ...routine, id: newRoutineId(), title: "New routine", from: 0, to: DAY_MIN, blocks: [], log: {}, completed: undefined, targets: {} })}
+          onDuplicate={() => addRoutine({ ...routine, id: newRoutineId(), title: `${routine.title} copy`, log: {}, completed: undefined })}
           onDelete={() => { const [first, ...rest] = shelf; if (first) onShelf(first, rest); }}
           onStarter={s => applyStarter(s, routine.blocks.length > 0)} />
 
         <RoutineCountdown routine={routine} hour24={hour24} />
 
         <div className="rt-actions">
-          <div className="rt-layout" role="radiogroup" aria-label="Show">
-            <button type="button" role="radio" aria-checked={layout === "day"} onClick={() => setLayout("day")}>Day</button>
-            <button type="button" role="radio" aria-checked={layout === "week"} onClick={() => setLayout("week")}>Week</button>
-          </div>
-          {mode === "paint" && (
-            <div className="rt-brushes" role="radiogroup" aria-label="Brush">
-              {routine.categories.map((c, i) => (
-                <button key={c.id} type="button" role="radio" aria-checked={brush === c.id} title={`${c.name} (${i + 1})`} onClick={() => setBrush(c.id)}>
-                  <i style={{ background: c.color }} />
-                </button>
-              ))}
-              <button type="button" role="radio" aria-checked={brush === "erase"} title="Rub out (E)" onClick={() => setBrush("erase")}><Eraser size={14} /></button>
-              <button type="button" aria-label="Stop painting" title="Stop painting (Esc)" onClick={() => setMode("arrange")}><X size={14} /></button>
-            </div>
-          )}
+          <button type="button" className="rt-dashboard" onClick={() => {
+            if (sheet.current) scroll.current = { x: sheet.current.scrollLeft, y: sheet.current.scrollTop };
+            setReviewOpen(true);
+          }}><ChartColumn size={15} />Dashboard</button>
           <SheetSettings routine={routine} hour24={hour24}
             onChange={change => {
               if (change.alerts) void ensureNotificationPermission();
-              const next = { ...routine, ...change };
-              commit({ ...next, blocks: change.from !== undefined || change.to !== undefined ? next.blocks.map(b => fitBlock(b, next)) : next.blocks });
+              const el = sheet.current;
+              if (change.step && el) intervalAnchor.current = (el.scrollTop + el.clientHeight / 2) / el.scrollHeight;
+              commit({ ...routine, ...change });
             }}
             onUndo={history.current.past.length ? undo : undefined} onRedo={history.current.future.length ? redo : undefined}
-            onReview={() => setReviewOpen(true)}
-            onPaint={() => { setLayout("week"); setMode("paint"); setSelected(null); }}
-            onClear={() => { commit({ ...routine, blocks: [] }); setSelected(null); }}>
-            <button type="button" className="rt-tool" aria-label="More" title="More"><MoreHorizontal size={17} /></button>
-          </SheetSettings>
+            onPaint={() => { setMode("paint"); setSelected(null); setShowStarter(false); }}
+            onClear={() => { commit({ ...routine, blocks: [] }); setSelected(null); setShowStarter(false); }} />
         </div>
       </div>
 
+      {mode === "paint" && (
+        <div className="rt-brushes" role="radiogroup" aria-label="Brush">
+          {routine.categories.map((c, i) => (
+            <button key={c.id} type="button" role="radio" aria-checked={brush === c.id} title={`${c.name} (${i + 1})`} onClick={() => setBrush(c.id)}>
+              <i style={{ background: c.color }} />
+            </button>
+          ))}
+          <button type="button" role="radio" aria-checked={brush === "erase"} title="Rub out (E)" onClick={() => setBrush("erase")}><Eraser size={14} /></button>
+          <button type="button" aria-label="Stop painting" title="Stop painting (Esc)" onClick={() => setMode("arrange")}><X size={14} /></button>
+        </div>
+      )}
+
       <div className="rt-body">
         <div className="rt-paper">
-          <div className="rt-sheet" ref={sheet} onPointerDown={onSheetDown} style={{ gridTemplateRows: `auto repeat(${n}, minmax(16px, 1fr))`, gridTemplateColumns: `76px repeat(${days.length}, minmax(0, 1fr))` }}>
-            <div className="rt-corner" />
-            {days.map((d, i) => <button type="button" key={d} className="rt-day" data-today={d === col || undefined} style={{ gridColumn: i + 2 }}
-              title={only === null ? `Open ${DAY_NAMES[d]}` : undefined} disabled={only !== null}
-              onClick={() => { setLayout("day"); pickDay(d); }}>{DAY_NAMES[d]}{only !== null && d === col && <small>Today</small>}</button>)}
+          <div className="rt-sheet" ref={sheet} onPointerDown={onSheetDown} data-step={routine.step}
+            role="region" aria-label="Weekly routine" tabIndex={0}
+            style={{ gridTemplateRows: `var(--rt-head) repeat(${n}, minmax(${rowHeight}px, 1fr))` }}>
+            <div className="rt-corner"><button type="button" title="Scroll to the current time" onClick={scrollToNow}>Now</button></div>
+            {days.map(d => <div key={d} className="rt-day" data-today={d === todayIdx || undefined} style={{ gridColumn: d + 2 }}>
+              {SHORT[d]} <time dateTime={dates[d]}>{Number(dates[d].slice(-2))}</time>
+            </div>)}
 
             {times.map((t, row) => (
               <div key={`t${t}`} className="rt-time" style={{ gridRow: row + 2 }} data-first={row === 0 || undefined}>
-                {(t % 60 === 0 || row === 0) && <span>{timeLabel(t, hour24)}</span>}
+                {(t % 60 === 0 || row === 0) && Math.abs(pixels(t - nowMins) + (row === 0 ? 9 : 0)) > 25 && <span>{timeLabel(t, hour24)}{t >= DAY_MIN && " +1"}</span>}
               </div>
             ))}
             {times.flatMap((t, row) => days.map((day, i) => (
-              <div key={`c${day}-${row}`} className="rt-cell" data-hour={t % 60 === 0 || undefined} data-cell={`${day},${row}`} style={{ gridRow: row + 2, gridColumn: i + 2 }} />
+              <div key={`c${day}-${row}`} className="rt-cell" data-spill={t === DAY_MIN || undefined} data-hour={t % 60 === 0 || undefined} data-cell={`${day},${row}`} style={{ gridRow: row + 2, gridColumn: i + 2 }} />
             )))}
 
-            {only === null && <div className="rt-todaycol" style={{ gridRow: `2 / ${n + 2}`, gridColumn: col + 2 }} />}
+            <div className="rt-todaycol" style={{ gridRow: `2 / ${n + 2}`, gridColumn: todayIdx + 2 }} />
 
-            {routine.blocks.map(b => {
-              if (b.end <= routine.from || b.start >= routine.to || (only !== null && (only < b.day0 || only > b.day1))) return null;
-              const moving = !!drag?.live && drag.id === b.id && !drag.copy;
-              const box = moving ? drag!.box : blockBox(b, routine);
-              const cat = catById.get(b.category);
-              const tall = box.r1 - box.r0;
-              const isNow = current?.slot.block.id === b.id && (only === null || current.slot.day === only);
-              const past = only === col && b.end <= colMin;
-              const shown = moving ? boxTimes(box, routine) : b;
+            {visibleBlocks.map(b => {
+              if (b.end <= routine.from || b.start >= routine.to) return null;
+              const moving = !!preview && !ghost && b === original;
+              const shown = shownBlock(b);
+              const date = dates[b.day0];
+              const done = isBlockDone(routine, date, b);
+              const canCheck = date < today || (date === today && b.start < DAY_MIN);
+              const title = `${nameOf(b)} · ${rangeText(shown, hour24)}`;
+              const tall = (shown.end - shown.start) / routine.step;
               return (
-                <div key={b.id} data-block={b.id} className="rt-block" data-big={(only === null ? tall >= 6 : tall >= 3) || undefined}
-                  data-short={tall === 1 || undefined} data-selected={selected === b.id || undefined} data-moving={moving || undefined}
-                  data-now={isNow || undefined} data-past={past || undefined} style={{ ...area(box), "--k": cat?.color ?? "#999" } as CSSProperties}
-                  onPointerDown={e => begin(e, "move", b)}
-                  title={`${nameOf(b)} · ${timeLabel(b.start, hour24)} – ${timeLabel(b.end, hour24)}`}>
-                  <span>{b.label || cat?.name}</span>
-                  {(only !== null || tall >= 2) && <small>{timeLabel(shown.start, hour24)} – {timeLabel(shown.end, hour24)}{isNow && only !== null && <b> · {lengthText(current!.left)} left</b>}</small>}
-                  {mode === "arrange" && (only === null ? EDGES : EDGES.slice(0, 2)).map(h => <i key={h} className={`rt-h is-${h}`} onPointerDown={e => begin(e, h, b)} />)}
+                <div key={b.id} data-block={b.id} className="rt-block" data-big={tall >= 5 || undefined}
+                  data-short={tall <= (routine.step === 60 ? .6 : 1) || undefined}
+                  data-selected={selected === b.id || undefined} data-moving={moving || undefined}
+                  data-now={shown === active ? marker : undefined} data-done={done || undefined}
+                  data-tiny={pixels(shown.end - shown.start) < 21 || undefined}
+                  style={{
+                    ...position(shown),
+                    "--marker": shown === active ? `${(nowMins - shown.start) / (shown.end - shown.start) * 100}%` : undefined,
+                    "--k": catById.get(b.category)?.color ?? "#999",
+                  } as CSSProperties}
+                  onPointerDown={e => begin(e, "move", b)} title={title}>
+                  <button type="button" className="rt-edit-block" aria-label={`Edit ${DAY_NAMES[b.day0]} ${title}`}
+                    onClick={e => { if (e.detail === 0) openEditor(b.id); }}>
+                    <span>{nameOf(b)}</span>
+                    {(tall >= 2 || (routine.step === 60 && tall >= 1)) &&
+                      (shown !== active || marker === "line" || (marker === "above" && remaining >= 48)) && <small>{rangeText(shown, hour24)}</small>}
+                  </button>
+                  {mode === "arrange" && canCheck && (
+                    <button type="button" className="rt-tick" aria-pressed={done} aria-label={`Complete ${nameOf(b)} on ${date}`}
+                      title={done ? "Mark incomplete" : "Mark complete"}
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={() => { setSelected(null); commit(setBlockDone(routine, date, b, !done)); }}>
+                      <Check size={12} strokeWidth={2.5} />
+                    </button>
+                  )}
+                  {mode === "arrange" && EDGES.map(h => <i key={h} className={`rt-h is-${h}`} onPointerDown={e => begin(e, h, b)} />)}
                 </div>
               );
             })}
 
-            {nowRow >= 0 && nowRow < n && days.includes(col) && (
-              <div className="rt-nowline" style={{ gridRow: Math.floor(nowRow) + 2, gridColumn: only === null ? col + 2 : 2 }} aria-hidden="true">
-                <i style={{ top: `${(nowRow % 1) * 100}%` }} />
-              </div>
-            )}
+            <div className="rt-nowclock" style={{ gridRow: "2 / -1", gridColumn: 1 }}>
+              <time style={{ top: `clamp(12px, ${percent(nowMins)}, 100% - 12px)` }}
+                aria-label={`Current time, ${timeLabel(nowMins, hour24)}`}>{timeLabel(nowMins, hour24)}</time>
+            </div>
+            <div className="rt-nowline" data-mode={marker} style={{ gridRow: "2 / -1", gridColumn: todayIdx + 2 }} aria-hidden="true">
+              <i style={{ top: percent(nowMins) }} />
+            </div>
 
             {paint && [...paint.cells].map(k => {
               const [d, r] = k.split(",").map(Number);
@@ -441,60 +593,52 @@ export function RoutineView({ routine: saved, shelf, hour24, onChange: save, onS
                 style={{ gridRow: r + 2, gridColumn: d + 2, "--k": catById.get(brush)?.color ?? "#999" } as CSSProperties} />;
             })}
 
-            {ghost && <div className="rt-ghost" style={{ ...area(ghost), "--k": ghostColor ?? "#999" } as CSSProperties} />}
+            {ghost && <div className="rt-ghost" style={{ ...position(ghost), "--k": ghostColor ?? "#999" } as CSSProperties} />}
 
-            {!routine.blocks.length && mode === "arrange" && <StarterPicker onStarter={s => applyStarter(s, false)} onPaint={() => { setLayout("week"); setMode("paint"); }} />}
           </div>
+          {showStarter && !routine.blocks.length && mode === "arrange" && (
+            <StarterPicker onStarter={s => applyStarter(s, false)} onBlank={() => setShowStarter(false)} />
+          )}
 
           <Legend categories={routine.categories} minutes={minutes} targets={routine.targets}
             onChange={categories => onChange({ ...routine, categories })}
             onRemove={id => commit({ ...routine, categories: routine.categories.filter(c => c.id !== id), blocks: routine.blocks.filter(b => b.category !== id) })} />
         </div>
 
-        {layout === "day" && !reviewOpen && <WeekStrip routine={routine} day={viewDay} today={col} onPick={pickDay} />}
-        {reviewOpen && <ReviewDrawer routine={routine} onTargets={targets => onChange({ ...routine, targets })} onClose={() => setReviewOpen(false)} />}
       </div>
 
       {mode === "paint" && <p className="rt-foot">Drag across squares to paint. 1–9 pick a colour, E rubs out, Esc stops.</p>}
 
-      {badge && <div className="rt-badge" style={{ left: Math.min(drag!.x + 16, window.innerWidth - 320), top: drag!.y + 18 }}>{badge}</div>}
+      {badge && <div className="rt-badge">{badge}</div>}
 
       {editingBlock && editing && (
         <BlockEditor block={editingBlock} categories={routine.categories} hour24={hour24} times={times} step={routine.step} to={routine.to}
-          at={editing} onDays={new Set(DAY_NAMES.map((_, d) => d).filter(d => d === editingBlock.day0 || !!twinOn(routine.blocks, editingBlock, d)))}
+          onDays={new Set(DAY_NAMES.map((_, d) => d).filter(d => d === editingBlock.day0 || !!twinOn(routine.blocks, editingBlock, d)))}
           onToggleDay={day => {
-            const r = live.current, b = r.blocks.find(x => x.id === editing.id), twin = b && twinOn(r.blocks, b, day);
-            if (!b || day === b.day0) return;
-            onChange({ ...r, blocks: twin ? r.blocks.filter(x => x.id !== twin.id) : copyToDay(r.blocks, b.id, day, newId) });
+            const r = live.current, b = r.blocks.find(x => x.id === editing), twin = b && twinOn(r.blocks, b, day);
+            const draft = editDraft.current;
+            if (!b || !draft || day === b.day0) return;
+            if (twin) {
+              draft.group.delete(twin.id);
+              updateDraft(draft.blocks.filter(x => x.id !== twin.id));
+            } else {
+              const id = newId();
+              draft.group.add(id);
+              updateDraft([...draft.blocks, { ...b, id, day0: day, day1: day }]);
+            }
           }}
-          onChange={change => { patchBlock(editingBlock.id, change); if (change.category) setLastCategory(change.category); }}
-          onDelete={() => { const r = live.current; editStart.current = null; commit({ ...r, blocks: r.blocks.filter(b => b.id !== editingBlock.id) }); setEditing(null); setSelected(null); }}
+          onChange={change => { patchBlock(change); if (change.category) setLastCategory(change.category); }}
+          onDelete={() => {
+            const r = live.current;
+            const draft = editDraft.current;
+            if (!draft) return;
+            const blocks = draft.blocks.filter(b => !draft.group.has(b.id));
+            editStart.current = null; editDraft.current = null;
+            commit({ ...r, blocks }); setEditing(null); setSelected(null);
+          }}
           onClose={stableClose} />
       )}
     </div>
-  );
-}
-
-/** All seven days as slim columns beside Day: see the shape of the week and pick a day. */
-function WeekStrip({ routine, day, today, onPick }: { routine: Routine; day: number; today: number; onPick: (d: number) => void }) {
-  const color = new Map(routine.categories.map(c => [c.id, c.color]));
-  const span = routine.to - routine.from;
-  return (
-    <aside className="rt-strip" aria-label="Pick a day">
-      <div className="rt-strip-days">
-        {SHORT.map((name, d) => (
-          <button key={name} type="button" aria-pressed={d === day} data-today={d === today || undefined} aria-label={DAY_NAMES[d]} title={DAY_NAMES[d]} onClick={() => onPick(d)}>
-            <span>{name.slice(0, 1)}</span>
-            <i>
-              {routine.blocks.map(b => d < b.day0 || d > b.day1 || b.end <= routine.from || b.start >= routine.to ? null : (
-                <u key={b.id} style={{ top: `${Math.max(0, b.start - routine.from) / span * 100}%`, height: `${(Math.min(b.end, routine.to) - Math.max(b.start, routine.from)) / span * 100}%`,
-                  background: `color-mix(in oklab, ${color.get(b.category) ?? "#999"} 60%, var(--bg-surface))` }} />
-              ))}
-            </i>
-          </button>
-        ))}
-      </div>
-    </aside>
   );
 }
 
@@ -520,16 +664,16 @@ function Legend({ categories, minutes, targets, onChange, onRemove }: {
           </div>
         );
       })}
-      <button type="button" className="rt-key-add" title="Add a category"
+      <button type="button" className="rt-key-add" aria-label="Add a category" title="Add a category"
         onClick={() => onChange([...categories, { id: newId(), name: "New", color: ["#e5cb6e", "#ec9cab", "#7fbbe8", "#b59de8", "#95c9a2"][categories.length % 5] }])}>
         <Plus size={12} /></button>
     </div>
   );
 }
 
-function BlockEditor({ block, categories, hour24, times, step, to, at, onDays, onToggleDay, onChange, onDelete, onClose }: {
+function BlockEditor({ block, categories, hour24, times, step, to, onDays, onToggleDay, onChange, onDelete, onClose }: {
   block: RoutineBlock; categories: RoutineCategory[]; hour24: boolean; times: number[]; step: number; to: number;
-  at: { x: number; y: number }; /** The days that have this same block. */ onDays: ReadonlySet<number>; onToggleDay: (day: number) => void; onChange: (c: Partial<RoutineBlock>) => void; onDelete: () => void; onClose: () => void;
+  /** The days that have this same block. */ onDays: ReadonlySet<number>; onToggleDay: (day: number) => void; onChange: (c: Partial<RoutineBlock>) => void; onDelete: () => void; onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -539,10 +683,11 @@ function BlockEditor({ block, categories, hour24, times, step, to, at, onDays, o
     const t = window.setTimeout(() => window.addEventListener("pointerdown", away, true), 0);
     return () => { window.clearTimeout(t); window.removeEventListener("pointerdown", away, true); };
   }, [onClose]);
-  const left = Math.min(at.x + 12, window.innerWidth - 300), top = Math.min(at.y + 12, window.innerHeight - 410);
-  const ends = [...times.slice(1), to];
+  const starts = [...new Set([...times, block.start])].sort((a, b) => a - b);
+  const ends = [...new Set([...times.slice(1), block.end, to])].sort((a, b) => a - b);
+  const label = (t: number) => timeLabel(t, hour24) + (t >= DAY_MIN ? " +1" : "");
   return (
-    <div className="rt-editor" ref={box} style={{ left, top }} role="dialog" aria-label="Edit block" onKeyDown={e => e.stopPropagation()}>
+    <div className="rt-editor" ref={box} role="dialog" aria-label="Edit block" onKeyDown={e => e.stopPropagation()}>
       <input ref={input} className="rt-editor-label" value={block.label} placeholder="What happens here?" onChange={e => onChange({ label: e.target.value })}
         onKeyDown={e => { if (e.key === "Enter") onClose(); }} />
       <div className="rt-editor-cats">
@@ -560,12 +705,12 @@ function BlockEditor({ block, categories, hour24, times, step, to, at, onDays, o
         ))}
       </div>
       <div className="rt-editor-row">
-        <select aria-label="Starts" value={block.start} onChange={e => { const s = Number(e.target.value); onChange({ start: s, end: Math.max(block.end, s + step) }); }}>
-          {times.map(t => <option key={t} value={t}>{timeLabel(t, hour24)}</option>)}
+        <select aria-label="Starts" value={block.start} onChange={e => { const s = Number(e.target.value); onChange({ start: s, end: block.end > s ? block.end : Math.min(to, s + step) }); }}>
+          {starts.map(t => <option key={t} value={t}>{label(t)}</option>)}
         </select>
         <span>to</span>
         <select aria-label="Ends" value={block.end} onChange={e => onChange({ end: Number(e.target.value) })}>
-          {ends.filter(t => t > block.start).map(t => <option key={t} value={t}>{t === 24 * 60 ? "Midnight" : timeLabel(t, hour24)}</option>)}
+          {ends.filter(t => t > block.start).map(t => <option key={t} value={t}>{label(t)}</option>)}
         </select>
       </div>
       <footer>

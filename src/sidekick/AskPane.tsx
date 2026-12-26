@@ -3,16 +3,16 @@
 import { makeTreeBoard } from "../board/tree";
 import { addSkillTree } from "../mods/skillsAi";
 import { BOARD_OPEN } from "../board/BoardHost";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUp, Eye, EyeOff, Settings as Gear, Square, Trash2, X } from "lucide-react";
 import {
-  PROVIDERS, choices, failureText, maskKey, openReply, readStream, splitPick,
+  PROVIDERS, choices, failureText, maskKey, openReply, providerHost, readStream, splitPick,
   type AgentSettings, type Effort, type Provider, type Turn,
 } from "../agent/agentModel";
 import { applyEdit, buildContext, describeAction, keywords, splitEdits, takePointers, type Action, type Edit, type LibraryView, type Quiz } from "../agent/assist";
 import { getTemplates, newTemplateId, saveTemplates } from "../lib/templates";
 import { checkKey } from "../agent/keys";
-import { getAgentSettings, saveAgentSettings } from "../agent/settingsStore";
+import { getAgentSettings, saveAgentSettings, subscribeAgentSettings } from "../agent/settingsStore";
 import { getBookContext, subscribeBookContext } from "../agent/liveContext";
 import { getNote, searchNotes } from "../lib/api";
 import { markdownToHtml } from "../lib/markdown";
@@ -41,7 +41,7 @@ function loadChat(noteId: string): Line[] {
   } catch { return []; }
 }
 
-const EFFORTS: { value: Effort; label: string }[] = [
+export const EFFORTS: { value: Effort; label: string }[] = [
   { value: "off", label: "No thinking" }, { value: "low", label: "Think low" }, { value: "medium", label: "Think medium" }, { value: "high", label: "Think high" },
 ];
 
@@ -50,8 +50,11 @@ function selectedForAi(range: Range): string {
   const inside = (n: Node) => (n.nodeType === Node.ELEMENT_NODE ? (n as Element) : n.parentElement)?.closest("[data-private]");
   if (inside(range.commonAncestorContainer)) return PRIVATE_TOKEN;
   const frag = range.cloneContents();
+  // The buttons on a chosen picture or gallery are not words of the note.
+  const controls = frag.querySelectorAll("[role=toolbar], .note-pic-readout");
+  controls.forEach(el => el.remove());
   // A partly selected private span comes along whole as an element, so this catches it too.
-  if (!frag.querySelector("[data-private]") && !inside(range.startContainer) && !inside(range.endContainer)) return range.toString();
+  if (!controls.length && !frag.querySelector("[data-private]") && !inside(range.startContainer) && !inside(range.endContainer)) return range.toString();
   frag.querySelectorAll("[data-private]").forEach(el => el.replaceWith(PRIVATE_TOKEN));
   frag.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, tr, br").forEach(el => el.after("\n"));
   return frag.textContent ?? "";
@@ -78,18 +81,19 @@ function useNoteSelection(noteId: string) {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** A reply's words as the notes show them, with pointers turned into buttons. */
-function Prose({ text, onPoint }: { text: string; onPoint: (kind: "note" | "book", id: string) => void }) {
+export function Prose({ text, onPoint }: { text: string; onPoint?: (kind: "note" | "book", id: string) => void }) {
   const html = useMemo(() => {
+    if (!onPoint) return cleanClip(markdownToHtml(text).replace(/<img\b[^>]*>/gi, ""));
     const { text: marked, pointers } = takePointers(text);
     return cleanClip(markdownToHtml(marked)).replace(/⟦(\d+)⟧/g, (_all, n: string) => {
       const p = pointers[Number(n)];
       return p ? `<a class="ask-point" data-kind="${p.kind}" data-id="${esc(p.id)}" role="button" tabindex="0">${esc(p.title)}</a>` : "";
     });
-  }, [text]);
+  }, [text, !!onPoint]);
   const click = (e: React.MouseEvent | React.KeyboardEvent) => {
     if ("key" in e && e.key !== "Enter" && e.key !== " ") return;
     const el = (e.target as HTMLElement).closest<HTMLElement>(".ask-point");
-    if (el) { e.preventDefault(); onPoint(el.dataset.kind as "note" | "book", el.dataset.id!); }
+    if (el) { e.preventDefault(); onPoint?.(el.dataset.kind as "note" | "book", el.dataset.id!); }
   };
   return <div className="ask-prose folio-prose" onClick={click} onKeyDown={click}><div className="ProseMirror" dangerouslySetInnerHTML={{ __html: html }} /></div>;
 }
@@ -108,7 +112,7 @@ export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, a
   /** Does an action that needs the rest of the app (notes, folders, theme). It throws with a reason if it cannot. */
   onAction: (action: Action) => Promise<void>;
 }) {
-  const [settings, setSettings] = useState<AgentSettings>(getAgentSettings);
+  const settings = useSyncExternalStore(subscribeAgentSettings, getAgentSettings);
   const [lines, setLines] = useState<Line[]>(() => loadChat(noteId));
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -131,9 +135,8 @@ export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, a
   }, [lines, noteId]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [lines]);
   useEffect(() => () => stop.current?.abort(), []);
-  useEffect(() => { const again = () => setSettings(getAgentSettings()); window.addEventListener("focus", again); again(); return () => window.removeEventListener("focus", again); }, []);
 
-  const save = useCallback((next: AgentSettings) => { setSettings(next); saveAgentSettings(next); }, []);
+  const save = saveAgentSettings;
   const flip = () => setEverything(v => { const n = !v; try { localStorage.setItem(ALL_KEY, n ? "1" : "0"); } catch { /* not saved */ } return n; });
   const options = useMemo(() => choices(settings), [settings]);
   const current = options.find(o => o.value === settings.pick) ?? options[0];
@@ -453,7 +456,7 @@ export function AskPane({ onRoom, noteId, noteTitle, getMarkdown, setMarkdown, a
 }
 
 /** One box per provider to paste an API key. Saving checks the key and loads the models it can use. */
-function KeySettings({ settings, onSave, onDone }: { settings: AgentSettings; onSave: (s: AgentSettings) => void; onDone: () => void }) {
+export function KeySettings({ settings, onSave, onDone }: { settings: AgentSettings; onSave: (s: AgentSettings) => void; onDone: () => void }) {
   return (
     <section className="ask" aria-label="AI settings">
       <div className="ask-top">
@@ -461,7 +464,7 @@ function KeySettings({ settings, onSave, onDone }: { settings: AgentSettings; on
         <button type="button" className="ask-done" onClick={onDone}>Done</button>
       </div>
       <div className="ask-scroll">
-        <p className="ask-hint">Paste a key, then Save. Keys are encrypted and stay on this computer; they go only to the company they belong to. Choose the model and thinking level at the bottom of the chat.</p>
+        <p className="ask-hint">Save checks your key with the server shown below. Keys are encrypted on this computer and shared across Notes, Agent, PDF and Writer.</p>
         {PROVIDERS.map(p => <KeyBox key={p.id} provider={p.id} name={p.name} hint={p.keyHint} settings={settings} onSave={onSave} />)}
       </div>
     </section>
@@ -477,14 +480,20 @@ function KeyBox({ provider, name, hint, settings, onSave }: { provider: Provider
 
   async function saveKey() {
     const k = typed.trim();
-    if (!k) return;
+    if (!k || busy) return;
     setBusy(true); setNote(null);
     const next: AgentSettings = { ...settings, keys: { ...settings.keys, [provider]: k } };
     const result = await checkKey(provider, k, next);
-    const models = result.ok ? result.models : next.models[provider];
-    const saved: AgentSettings = { ...next, models: { ...next.models, [provider]: models } };
+    const latest = getAgentSettings();
+    if (latest.keys[provider] !== key || latest.settings[provider].endpoint !== settings.settings[provider].endpoint) {
+      setBusy(false);
+      setNote({ good: false, text: "The key or server changed elsewhere. Review it before saving again." });
+      return;
+    }
+    const models = result.ok ? result.models : latest.models[provider];
+    const saved: AgentSettings = { ...latest, keys: { ...latest.keys, [provider]: k }, models: { ...latest.models, [provider]: models } };
     // Make the first model of a newly added key the one in use, if nothing is picked yet.
-    if (!choices(settings).some(o => o.value === settings.pick)) saved.pick = `${provider}:${models[0]}`;
+    if (!choices(saved).some(o => o.value === saved.pick)) saved.pick = `${provider}:${models[0]}`;
     onSave(saved);
     setTyped(""); setShow(false); setBusy(false);
     setNote(result.ok ? { good: true, text: `Saved. The key works: ${result.models.length} models found.` } : { good: false, text: `Saved, but it could not be checked. ${result.why}` });
@@ -495,7 +504,7 @@ function KeyBox({ provider, name, hint, settings, onSave }: { provider: Provider
   }
   return (
     <div className="ask-key" data-provider={provider}>
-      <label htmlFor={`ask-key-${provider}`}>{name}</label>
+      <label htmlFor={`ask-key-${provider}`}>{name} · {providerHost(provider, settings.settings[provider])}</label>
       {key && <div className="ask-key-saved"><code>{maskKey(key)}</code><button type="button" onClick={remove}>Remove</button></div>}
       <div className="ask-key-row">
         <input id={`ask-key-${provider}`} type={show ? "text" : "password"} value={typed} autoComplete="off" spellCheck={false}

@@ -6,6 +6,7 @@
  * - Headings (# .. ######), Bold (**), Italic (*), Strikethrough (~~), Underline (<u>)
  * - Inline Code (`) & Fenced Code Blocks (```lang)
  * - Highlights: ==text== <-> <mark data-color="#FEF08A">, custom <mark data-color="...">
+ * - Words with their own colour, size or font: <font data-look="" color="red" data-size="1.6" data-font="book"> (see textLook.ts)
  * - Private text: <span data-private="true">...</span> (kept as is both ways; AI only sees [private], see privateText.ts)
  * - Bullet lists, Ordered lists, Interactive Checklists (- [ ] / - [x]) with nesting
  * - GFM Tables (| Col | Col |) with column alignment & escaped pipes
@@ -16,6 +17,8 @@
  */
 
 import { highlightStyle } from "./highlight.ts";
+import { penOf, penStyle } from "./pens.ts";
+import { wordAttributes, wordStyle } from "./textLook.ts";
 
 const DEFAULT_HIGHLIGHT_COLOR = "#FEF08A";
 
@@ -106,6 +109,9 @@ function serializeImageElement(img: Element, fallbackCaption = ""): string {
   const offsetX = Number(img.getAttribute("data-offset-x") || 0) || 0;
   const offsetY = Number(img.getAttribute("data-offset-y") || 0) || 0;
   const caption = img.getAttribute("data-caption") || fallbackCaption || "";
+  const z = Number(img.getAttribute("data-z") || 0) || 0;
+  const over = img.getAttribute("data-over") === "true";
+  const rotate = Number(img.getAttribute("data-rotate") || 0) || 0;
 
   const hasCustomMeta =
     width !== null ||
@@ -114,6 +120,9 @@ function serializeImageElement(img: Element, fallbackCaption = ""): string {
     frame !== "clean" ||
     offsetX !== 0 ||
     offsetY !== 0 ||
+    z !== 0 ||
+    over ||
+    rotate !== 0 ||
     caption.length > 0;
 
   const baseMd = `![${alt}](${src})`;
@@ -128,9 +137,27 @@ function serializeImageElement(img: Element, fallbackCaption = ""): string {
   if (frame !== "clean") meta.frame = frame;
   if (offsetX !== 0) meta.offsetX = offsetX;
   if (offsetY !== 0) meta.offsetY = offsetY;
+  if (z !== 0) meta.z = z;
+  if (over) meta.over = true;
+  if (rotate !== 0) meta.rotate = rotate;
   if (caption.length > 0) meta.caption = caption;
 
   return `${baseMd} <!-- folio-img:${JSON.stringify(meta)} -->`;
+}
+
+type RawWords = { colour?: unknown; size?: unknown; font?: unknown };
+const wordTag = (attributes: Record<string, string>) =>
+  "<font" + Object.entries(attributes).map(([name, value]) => ` ${name}="${escapeAttr(value)}"`).join("");
+
+/** Words with a look of their own, as Markdown. A <font> tag, not a <span>, so it can never be mistaken for private text. */
+export function wordLookMarkdown(look: RawWords, inner: string): string {
+  const attributes = wordAttributes(look);
+  return attributes && inner ? `${wordTag(attributes)}>${inner}</font>` : inner;
+}
+
+/** The look written in a <font data-look> tag's attributes. */
+function readWords(attribute: (name: string) => string | null | undefined): RawWords {
+  return { colour: attribute("color"), size: Number(attribute("data-size") || NaN), font: attribute("data-font") };
 }
 
 function serializeInlineChildren(parent: Node, ctx: SerializeContext = {}): string {
@@ -193,11 +220,15 @@ function serializeInlineNode(node: Node, ctx: SerializeContext = {}): string {
     case "MARK": {
       if (!inner) return "";
       const rawColor = (el.getAttribute("data-color") || "").trim();
+      const pen = penOf(el.getAttribute("data-pen"));
+      if (pen !== "marker") return `<mark data-color="${escapeAttr(rawColor || DEFAULT_HIGHLIGHT_COLOR)}" data-pen="${pen}">${inner}</mark>`;
       if (!rawColor || rawColor.toUpperCase() === DEFAULT_HIGHLIGHT_COLOR) {
         return wrapSymmetricMarker(inner, "==");
       }
       return `<mark data-color="${escapeAttr(rawColor)}">${inner}</mark>`;
     }
+    case "FONT":
+      return el.hasAttribute("data-look") ? wordLookMarkdown(readWords((name) => el.getAttribute(name)), inner) : inner;
     case "SPAN":
       if (el.hasAttribute("data-private")) return inner ? `<span data-private="true">${inner}</span>` : "";
       return inner;
@@ -601,6 +632,15 @@ function buildImageHtml(
   if (typeof meta.offsetY === "number" && meta.offsetY !== 0) {
     attrs.push(`data-offset-y="${meta.offsetY}"`);
   }
+  if (typeof meta.z === "number" && meta.z !== 0) {
+    attrs.push(`data-z="${meta.z}"`);
+  }
+  if (typeof meta.rotate === "number" && meta.rotate !== 0) {
+    attrs.push(`data-rotate="${meta.rotate}"`);
+  }
+  if (meta.over === true) {
+    attrs.push('data-over="true"');
+  }
   if (typeof meta.caption === "string" && meta.caption.length > 0) {
     attrs.push(`data-caption="${escapeAttr(meta.caption)}"`);
   }
@@ -659,14 +699,24 @@ function parseInlineFormatting(raw: string): string {
     putStash(`<u>${parseInlineFormatting(inner)}</u>`)
   );
   s = s.replace(
-    /<mark(?:\s+data-color="([^"]*)")?[^>]*>([\s\S]*?)<\/mark>/gi,
-    (_, colorAttr: string | undefined, inner: string) => {
+    /<mark(?:\s+data-color="([^"]*)")?([^>]*)>([\s\S]*?)<\/mark>/gi,
+    (_, colorAttr: string | undefined, rest: string, inner: string) => {
       const color = (colorAttr || DEFAULT_HIGHLIGHT_COLOR).trim();
+      const pen = penOf(/\sdata-pen="([a-z]+)"/i.exec(rest)?.[1]);
+      if (pen !== "marker" && /^#[0-9a-f]{6}$/i.test(color)) {
+        return putStash(`<mark data-color="${color}" data-pen="${pen}" style="${penStyle(pen, color)}">${parseInlineFormatting(inner)}</mark>`);
+      }
       return putStash(
         `<mark data-color="${escapeAttr(color)}" style="${escapeAttr(highlightStyle(color))}">${parseInlineFormatting(inner)}</mark>`
       );
     }
   );
+  s = s.replace(/<font\b([^>]*\sdata-look(?=[\s=>])[^>]*)>([\s\S]*?)<\/font>/gi, (_, tag: string, inner: string) => {
+    const look = readWords((name) => new RegExp(`\\s${name}="([^"]*)"`, "i").exec(tag)?.[1]);
+    const attributes = wordAttributes(look);
+    const words = parseInlineFormatting(inner);
+    return putStash(attributes ? `${wordTag(attributes)} style="${escapeAttr(wordStyle(look))}">${words}</font>` : words);
+  });
 
   // 6. Escape remaining plain text HTML characters
   s = escapeHtml(s);

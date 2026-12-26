@@ -1,0 +1,197 @@
+/* Keep all sizes local to the window. Only the notes workspace decides whether
+   the navigation panels dock, so resizing a neighbouring pane never edits preferences. */
+@media screen {
+  .split-main > :is(.spaces-library, .app-shell, .app-loading) { width: 100%; height: 100%; }
+  .app-shell {
+    --tabs-height: 46px;
+    position: relative;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .app-shell[data-compact] { --tabs-height: 40px; }
+  .app-shell .note-bar { height: var(--tabs-height); }
+  .app-shell[data-compact] > :is(.workspace-rail, .note-index) {
+    position: absolute;
+    inset: var(--tabs-height) auto 0 0;
+    width: min(320px, 100%);
+    height: auto;
+    z-index: 20;
+    box-shadow: 6px 8px 24px rgb(0 0 0 / 0.13), 0 0 0 1px var(--border-hairline);
+  }
+  .app-shell[data-compact] > .workspace-rail { width: min(266px, 100%); }
+  .app-shell[data-compact] .rail-collapse { opacity: 1; }
+
+  /* Size Sidekick against the space remaining after the navigation columns.
+     It becomes a drawer when there isn't room to read two pages side by side. */
+  .editor-workspace-area { position: relative; container: work-area / inline-size; }
+  .editor-stack { container: tab-strip / inline-size; }
+  .editor-workspace-area > :is(.sidekick, .link-preview-sidebar) {
+    max-width: calc(100% - 360px);
+  }
+  .editor-workspace-area .sk-bar { max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: thin; }
+  .editor-workspace-area .sk-bar button { flex: none; }
+  .editor-workspace-area:has(> .sidekick) > .link-preview-sidebar {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 10;
+    max-width: 100%;
+  }
+  @container work-area (width < 700px) {
+    .editor-workspace-area > :is(.sidekick, .link-preview-sidebar) {
+      position: absolute;
+      inset: var(--tabs-height) 0 0 auto;
+      height: auto;
+      min-width: 0;
+      max-width: 100%;
+      z-index: 10;
+      box-shadow: var(--shadow-popover);
+    }
+    .editor-workspace-area .sidekick-divider { display: none; }
+    .editor-workspace-area .sidekick-head { gap: 5px; padding-inline-start: 10px; }
+  }
+  @container work-area (width < 420px) {
+    .editor-workspace-area .sidekick-head span { display: none; }
+    .editor-workspace-area .sidekick-close { margin-left: auto; }
+  }
+  @container tab-strip (width < 600px) {
+    .app-shell .note-bar { gap: 4px; padding-inline: 5px; }
+    .note-bar .note-bar-sidekick { padding-inline: 7px; }
+    .note-bar-sidekick span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+    .note-bar-space { display: none; }
+    .note-bar-tabs .note-bar-tab { max-width: min(100%, 185px); }
+    .note-bar .note-bar-palette { inset: 38px 8px auto auto !important; }
+  }
+
+  /* Use a single scrollable row per toolbar in a narrow note. Menus are
+     positioned against the page so the scrolling rows do not crop them. */
+  :is(.editor-stack, .item-window-note) > .editor-pane { container-type: size; }
+  @container editor-pane (width < 820px) or (height < 410px) {
+    .editor-pane :is(.editor-topbar, .editor-toolbar, .table-controls-bar) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      padding: 4px 8px;
+      gap: 3px;
+    }
+    .editor-pane :is(.editor-topbar-right, .toolbar-group, .toolbar-divider, .table-ctrl-btn) {
+      flex: none;
+      max-width: none;
+      flex-wrap: nowrap;
+    }
+    .editor-topbar .editor-topbar-right { gap: 2px; }
+    .editor-pane :is(.editor-breadcrumb, .editor-topbar-btn-label) { display: none; }
+    .editor-pane .ghost-btn { padding-inline: 7px; }
+    .editor-pane .editor-mode-btn { padding-inline: 7px; }
+    .editor-pane :is(.nt-anchor, .export-menu-anchor, .highlight-menu-anchor) { position: static; }
+    .editor-pane :is(.nt-menu, .export-popover, .highlight-popover) {
+      inset: 40px 8px auto auto;
+      max-height: calc(100% - 48px);
+      max-width: calc(100% - 16px);
+      overflow: auto;
+      transform: none;
+    }
+    .editor-pane .highlight-popover {
+      inset: 74px auto auto 50%;
+      transform: translateX(-50%);
+      max-height: calc(100% - 80px);
+    }
+    .editor-pane .editor-scroll { padding: 16px clamp(12px, 4cqw, 28px) 44px; }
+    .editor-pane .editor-title-input { margin-bottom: 14px; padding-bottom: 10px; font-size: clamp(21px, 5cqw, 29px); }
+    .editor-pane .editor-empty-state { justify-content: safe center; padding: 12px; overflow-y: auto; }
+    .editor-pane .editor-status-footer { padding: 5px 12px; gap: 6px; }
+    .editor-pane .folio-prose .ProseMirror { overflow-wrap: anywhere; }
+    .editor-pane .tpl-panel { max-width: 100%; }
+  }
+  @container editor-pane (width < 610px) {
+    .editor-pane .editor-split-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .editor-pane .editor-markdown-textarea { min-height: clamp(120px, 36cqh, 300px); }
+    .editor-pane .editor-footer-synced { display: none; }
+  }
+
+  /* The room name, filter and actions share one line when they fit. */
+  @container pane (width < 900px) {
+    .spaces-library[data-room="spaces"] .library-frame { padding: 10px 12px 40px; }
+    .spaces-library[data-room="spaces"] .library-masthead { gap: 8px; padding-block-end: 8px; }
+    .spaces-library[data-room="spaces"] .library-filter { flex: 1 1 150px; min-width: 0; margin: 0; }
+    html[data-theme] .spaces-library[data-room="spaces"] .library-filter input {
+      min-height: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    .spaces-library[data-room="spaces"] .library-quiet { padding-inline: 8px; }
+    .spaces-library[data-room="spaces"] .library-room-stage { padding-top: 14px; }
+    .space-grid, .space-grid[data-columns] {
+      grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
+      gap: 16px;
+      padding-top: 16px;
+    }
+    .space-tile-open > :is(strong, .space-tile-meta) { max-width: 100%; }
+    .spaces-library .folio-dial .room-options { max-height: calc(100cqh - 60px); overflow-y: auto; }
+    .folio-settings .library-bar-inner { min-height: 40px; padding-inline: 16px; }
+    .folio-settings .fs-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 8px 16px 40px; }
+    .folio-settings .fs-nav h1 { font-size: 26px; margin-bottom: 10px; }
+    .folio-settings .fs-nav nav { display: flex; flex-wrap: wrap; }
+    .folio-settings .fs-nav nav button { padding: 8px; gap: 6px; }
+    .folio-settings .fs-content h2 { font-size: 28px; }
+    .folio-settings .fs-rooms li { gap: 10px; padding: 14px 0; }
+    .folio-settings .fs-rooms h3 { font-size: 20px; }
+    .folio-settings :is(.fs-glass, .fs-lamp-row, .fs-lamp-pair, .fs-updates-row, .fs-updates-buttons) {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  }
+  @container pane (width < 680px) {
+    .spaces-library[data-room="spaces"] .library-masthead {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 6px 4px;
+    }
+    .spaces-library[data-room="spaces"] .folio-dial { grid-column: 1 / 6; }
+    .spaces-library[data-room="spaces"] .library-actions { display: contents; }
+    .spaces-library[data-room="spaces"] .library-filter { grid-column: 6 / 12; width: 100%; }
+    .spaces-library[data-room="spaces"] .library-quiet.is-icon { grid-area: 1 / 12; justify-self: end; }
+    .spaces-library[data-room="spaces"] .library-quiet:not(.is-icon) {
+      grid-row: 2;
+      grid-column: span 4;
+      gap: 4px;
+      min-width: 0;
+      padding-inline: 4px;
+      font-size: 12px;
+    }
+    .spaces-library[data-room="spaces"] .library-actions:not(:has(.library-quiet:nth-of-type(4))) .library-quiet:not(.is-icon) {
+      grid-column: span 6;
+    }
+  }
+  @container pane (width < 475px) {
+    .spaces-library[data-room="spaces"] .library-filter { grid-column-end: 11; }
+    .spaces-library[data-room="spaces"] .library-quiet.is-icon { grid-column: 11 / -1; }
+    .spaces-library[data-room="spaces"] .library-masthead .dial-name { font-size: 22px; }
+    .space-grid, .space-grid[data-columns] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .space-tile-page { padding: 12px 12px 0; }
+    .space-tile-page b { font-size: 14px; }
+    .folio-settings :is(.ph-field, .ph-pending) { grid-template-columns: minmax(0, 1fr); }
+    .folio-settings .ph-steps { padding: 0; }
+    .folio-settings .ph-actions { flex-wrap: wrap; }
+  }
+  @container pane (height < 410px) {
+    .app-shell, .app-shell[data-compact] { --tabs-height: 36px; }
+    .app-shell .note-bar-tab { height: 28px; }
+    .editor-workspace-area .sk-empty { bottom: 54px; }
+    .editor-workspace-area .sk-rail { bottom: 8px; }
+    .editor-workspace-area .sk-empty strong { margin-bottom: 1px; font-size: 16px; }
+    .editor-workspace-area .sk-empty p { font-size: 12px; line-height: 1.3; }
+    .workspace-rail .workspace-wordmark { display: none; }
+    .workspace-rail .space-menu-popover { max-height: calc(100cqh - 88px); }
+    .workspace-rail .folders-header { padding-block: 0; }
+    .workspace-rail .rail-footer { padding-block: 1px; }
+    .note-index .index-header { padding: 5px 10px; }
+    .note-index .index-heading { font-size: 20px; }
+    .note-index .index-scope, .note-index .index-search { margin-top: 3px; }
+    .note-index .index-scope button { min-height: 24px; padding-bottom: 4px; }
+    .editor-pane .editor-scroll { padding-top: 10px; }
+    .editor-pane .editor-status-footer { padding-block: 4px; }
+    .editor-pane .tpl-form { overflow-y: auto; }
+    .editor-pane .tpl-form textarea { min-height: 70px; }
+    .editor-pane .editor-toolbar-wrap { max-height: 65px; overflow-y: auto; }
+  }
+}

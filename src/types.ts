@@ -1,4 +1,4 @@
-export type ThemeMode = "stone" | "linen" | "studio" | "vellum" | "dusk" | "graphite" | "obsidian";
+export type ThemeMode = "stone" | "linen" | "studio" | "vellum" | "dusk" | "graphite" | "obsidian" | "picture";
 export type EditorMode = "rich" | "markdown" | "split";
 
 export interface Space {
@@ -159,6 +159,14 @@ export interface NoteRevisionSummary {
   preview: string;
   word_count: number;
   created_at: string;
+}
+
+/** One saved version of a note, with its words. */
+export interface NoteRevision {
+  id: string;
+  title: string;
+  content_json: string;
+  content_html: string;
 }
 
 /** A note open in the editor's tab strip. */

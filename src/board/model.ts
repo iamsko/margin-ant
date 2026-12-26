@@ -26,15 +26,21 @@ export const cleanPaper = (value: unknown): Paper =>
 /** A point on a board: x, y, and how wide the pen was there, from 0 to 1 (1 when not known). */
 export type Pt = [number, number, number?];
 
-export interface Stroke { id: string; t: "stroke"; pen: Pen; color: string; size: number; pts: Pt[] }
-export interface Shape { id: string; t: "shape"; kind: ShapeKind; color: string; size: number; x: number; y: number; w: number; h: number; /** older boards: true meant a tint */ fill?: boolean; paint?: Paint; dash?: "solid" | "dashed" | "dotted" }
+export interface Stroke { id: string; t: "stroke"; pen: Pen; color: string; size: number; pts: Pt[]; /** how much to scale its width by, for writing done zoomed in or out */ k?: number }
+export interface Shape { id: string; t: "shape"; kind: ShapeKind; color: string; size: number; x: number; y: number; w: number; h: number; /** older boards: true meant a tint */ fill?: boolean; paint?: Paint; dash?: "solid" | "dashed" | "dotted"; /** scales the line width */ k?: number }
 /** How a shape is painted, for new and older shapes alike. */
 export const paintOf = (s: Shape): Paint => s.paint ?? (s.fill ? "tint" : "outline");
-export interface Label { id: string; t: "text"; color: string; x: number; y: number; w: number; text: string; size: number; bold?: boolean; italic?: boolean; font?: TextFont; align?: TextAlign; /** measured height */ h?: number; /** width set by hand, otherwise it follows the words */ fixed?: boolean }
-export interface Sticky { id: string; t: "sticky"; color: string; x: number; y: number; w: number; h: number; text: string; size?: number; bold?: boolean; italic?: boolean; font?: TextFont; align?: TextAlign }
+export interface Label { id: string; t: "text"; color: string; x: number; y: number; w: number; text: string; size: number; bold?: boolean; italic?: boolean; font?: TextFont; align?: TextAlign; /** measured height */ h?: number; /** width set by hand, otherwise it follows the words */ fixed?: boolean; /** scales the width it may grow to */ k?: number }
+export interface Sticky { id: string; t: "sticky"; color: string; x: number; y: number; w: number; h: number; text: string; size?: number; bold?: boolean; italic?: boolean; font?: TextFont; align?: TextAlign; /** scales its margins */ k?: number }
 
 /** The sizes text steps through with the bigger and smaller buttons. */
 export const TEXT_STEPS = [14, 16, 20, 26, 34, 46, 64, 90];
+/** The next text size up or down. Past the set sizes, for text written zoomed in or out, it goes by a quarter. */
+export function stepSize(size: number, dir: 1 | -1): number {
+  const first = TEXT_STEPS[0], last = TEXT_STEPS[TEXT_STEPS.length - 1];
+  if (dir > 0) return size < first * 0.8 || size >= last ? size * 1.25 : TEXT_STEPS.find(s => s > size)!;
+  return size <= first || size > last * 1.25 ? size / 1.25 : [...TEXT_STEPS].reverse().find(s => s < size)!;
+}
 /** An arrow: a line that joins two places. An end can be tied to a note, text or shape, and then follows it. */
 export type Head = "none" | "arrow" | "open" | "dot" | "bar";
 export type Route = "straight" | "curve" | "elbow";
@@ -57,6 +63,10 @@ export const MAX_Z = 6;
 export const penWidth = (pen: Pen, size: number) =>
   pen === "pen" ? 1.2 + size * 0.9 : pen === "pencil" ? 0.8 + size * 0.35 : pen === "marker" ? 2 + size * 1.3 : pen === "highlighter" ? 8 + size * 2.2 : pen === "brush" ? size * 1.5 : size * 2.2;
 export const shapeWidth = (size: number) => Math.max(1.6, size * 0.55);
+/** What new ink and words are scaled by, so they come out the same size on screen at any zoom. Near 100% nothing is scaled. */
+export const inkScale = (z: number) => (z >= 0.8 && z <= 1.25 ? 1 : Math.round(1000 / z) / 1000);
+/** How wide a stroke is on the board. */
+export const scaledWidth = (s: Stroke) => penWidth(s.pen, s.size) * (s.k ?? 1);
 export const DEFAULT_SIZES: Record<Pen, number> = { pen: 4, pencil: 4, marker: 6, highlighter: 6, brush: 8, stars: 8 };
 export const textSize = (size: number) => 14 + size * 1.4;
 
@@ -64,7 +74,15 @@ export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().to
 export const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 
 export function newBoard(title = "Untitled board"): Board {
-  return { id: uid(), title, items: [], view: { x: 0, y: 0, z: 1 }, updated: Date.now() };
+  return { id: uid(), title, items: [], view: { x: 0, y: 0, z: 1 }, updated: Date.now(), paper: "dots" };
+}
+
+/** The name for a new board: "Board" and the first number past the boards there are. */
+export function nextBoardTitle(list: BoardMeta[]): string {
+  const taken = new Set(list.map(m => m.title.trim().toLowerCase()));
+  let n = list.length + 1;
+  while (taken.has(`board ${n}`)) n++;
+  return `Board ${n}`;
 }
 
 /** Screen point to board point, for a view that pans by (x, y) and zooms by z. */
@@ -93,13 +111,13 @@ export function thin(pts: Pt[], gap: number): Pt[] {
 export function smoothPath(pts: Pt[]): string {
   if (!pts.length) return "";
   if (pts.length === 1) { const [x, y] = pts[0]; return `M${x} ${y}l0.01 0`; }
-  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  let d = `M${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`;
   for (let i = 1; i < pts.length - 1; i++) {
     const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
-    d += `Q${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+    d += `Q${pts[i][0].toFixed(2)} ${pts[i][1].toFixed(2)} ${mx.toFixed(2)} ${my.toFixed(2)}`;
   }
   const l = pts[pts.length - 1];
-  return d + `L${l[0].toFixed(1)} ${l[1].toFixed(1)}`;
+  return d + `L${l[0].toFixed(2)} ${l[1].toFixed(2)}`;
 }
 
 /** The brush swells in the middle of a stroke and tapers at both ends: a filled outline. */
@@ -119,9 +137,9 @@ export function brushOutline(pts: Pt[], size: number): string {
 }
 
 /** A pen line whose width follows the pen's pressure and speed, thin at both ends: a filled outline. */
-export function inkOutline(pts: Pt[], maxWidth: number): string {
+export function inkOutline(pts: Pt[], maxWidth: number, k = 1): string {
   const R = maxWidth / 2;
-  if (pts.length === 1) { const [x, y] = pts[0]; const r = R * (pts[0][2] ?? 1); return `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(r * 2).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(-r * 2).toFixed(1)} 0Z`; }
+  if (pts.length === 1) { const [x, y] = pts[0]; const r = R * (pts[0][2] ?? 1); return `M${(x - r).toFixed(2)} ${y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(r * 2).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-r * 2).toFixed(2)} 0Z`; }
   const n = pts.length;
   const sm: Pt[] = pts.map((p, i) => {
     if (i === 0 || i === n - 1) return p;
@@ -135,7 +153,7 @@ export function inkOutline(pts: Pt[], maxWidth: number): string {
     const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
     const edge = Math.min(i, n - 1 - i);
     const taper = Math.min(1, 0.28 + (edge / 5) * 0.72);
-    const r = Math.max(0.35, R * (sm[i][2] ?? 1) * taper);
+    const r = Math.max(0.35 * k, R * (sm[i][2] ?? 1) * taper);
     const nx = -dy / len, ny = dx / len;
     left.push([sm[i][0] + nx * r, sm[i][1] + ny * r]);
     right.push([sm[i][0] - nx * r, sm[i][1] - ny * r]);
@@ -179,13 +197,24 @@ export function stampPoints(pts: Pt[], gap: number): Pt[] {
 
 export interface Box { x: number; y: number; w: number; h: number }
 
+const EXTENT = new WeakMap<Pt[], [number, number, number, number]>();
+/** The box around a stroke's points. Points are never changed in place, so it is worked out once. */
+function extentOf(pts: Pt[]): [number, number, number, number] {
+  const kept = EXTENT.get(pts);
+  if (kept) return kept;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+  const made: [number, number, number, number] = [x0, y0, x1, y1];
+  EXTENT.set(pts, made);
+  return made;
+}
+
 export function boundsOf(it: Item, items: Item[] = []): Box {
   switch (it.t) {
     case "link": return linkBounds(it, items);
     case "stroke": {
-      const pad = penWidth(it.pen, it.size) / 2 + 2;
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const [x, y] of it.pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const pad = scaledWidth(it) / 2 + 2 * (it.k ?? 1);
+      const [x0, y0, x1, y1] = extentOf(it.pts);
       if (!isFinite(x0)) return { x: 0, y: 0, w: 0, h: 0 };
       return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 };
     }
@@ -213,17 +242,18 @@ function distSeg(px: number, py: number, a: Pt, b: Pt) {
 export function touches(it: Item, x: number, y: number, slack: number, items: Item[] = []): boolean {
   if (it.t === "link") return touchesLink(it, x, y, slack, items);
   if (it.t === "stroke") {
-    const reach = penWidth(it.pen, it.size) / 2 + slack;
+    const reach = scaledWidth(it) / 2 + slack;
+    if (!contains(boundsOf(it), x, y, slack + (it.pen === "stars" ? it.size : 0))) return false;
     if (it.pts.length === 1) return Math.hypot(x - it.pts[0][0], y - it.pts[0][1]) <= reach + (it.pen === "stars" ? it.size : 0);
     for (let i = 1; i < it.pts.length; i++) if (distSeg(x, y, it.pts[i - 1], it.pts[i]) <= reach + (it.pen === "stars" ? it.size : 0)) return true;
     return false;
   }
   if (it.t === "shape") {
     const b = boundsOf(it);
-    const sw = shapeWidth(it.size);
+    const sw = shapeWidth(it.size) * (it.k ?? 1);
     if (!contains(b, x, y, slack + sw)) return false;
     // A shape is picked by its outline, not by empty space inside it, unless it is small or filled.
-    if (b.w < 40 || b.h < 40 || (it.kind !== "arrow" && paintOf(it) !== "outline")) return true;
+    if (b.w < 40 * (it.k ?? 1) || b.h < 40 * (it.k ?? 1) || (it.kind !== "arrow" && paintOf(it) !== "outline")) return true;
     const inner = { x: b.x + slack + sw, y: b.y + slack + sw, w: b.w - 2 * (slack + sw), h: b.h - 2 * (slack + sw) };
     return it.kind === "arrow" ? true : !contains(inner, x, y);
   }
@@ -249,6 +279,23 @@ export function moveItem(it: Item, dx: number, dy: number): Item {
   if (it.t === "link") return { ...it, a: it.a.id ? it.a : { ...it.a, x: it.a.x + dx, y: it.a.y + dy }, b: it.b.id ? it.b : { ...it.b, x: it.b.x + dx, y: it.b.y + dy } };
   if (it.t === "stroke") return { ...it, pts: it.pts.map(([x, y, p]) => (p === undefined ? [x + dx, y + dy] : [x + dx, y + dy, p]) as Pt) };
   return { ...it, x: it.x + dx, y: it.y + dy } as Item;
+}
+
+/** Rounds a stroke's points to what can be seen, which keeps the saved board small. */
+export function tidyInk(s: Stroke): Stroke {
+  const n = (s.k ?? 1) < 0.5 ? 1000 : 100, r = (v: number) => Math.round(v * n) / n;
+  return { ...s, pts: s.pts.map(([x, y, p]) => (p === undefined ? [r(x), r(y)] : [r(x), r(y), p]) as Pt) };
+}
+
+/** Takes away everything the eraser passes on its way from one place to another. */
+export function eraseAlong(items: Item[], from: Pt, to: Pt, reach: number): Item[] {
+  const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / reach)), gone = new Set<string>();
+  for (const it of items) {
+    for (let i = 0; i <= steps; i++) {
+      if (touches(it, from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps, reach, items)) { gone.add(it.id); break; }
+    }
+  }
+  return gone.size ? removeItems(items, gone) : items;
 }
 
 /** Reads a saved board back safely: anything damaged is dropped, never thrown. */
@@ -288,6 +335,8 @@ const f1 = (p: Pt) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
 
 /** What an arrow can be tied to. */
 export const attachable = (it: Item) => it.t === "text" || it.t === "sticky" || (it.t === "shape" && it.kind !== "arrow");
+/** The two items an arrow is tied to, which is all its drawing needs. */
+export const linkEnds = (a?: Item, b?: Item): Item[] => [a, b].filter((i): i is Item => !!i);
 const targetOf = (a: Anchor, items: Item[]) => (a.id ? items.find(i => i.id === a.id && attachable(i)) : undefined);
 
 /** Where the line from a box's centre toward a point leaves the box, with a little air. */
@@ -345,7 +394,8 @@ export interface LinkGeo {
   d0: Pt; d1: Pt;
 }
 
-export const headLen = (size: number) => 7 + size * 2.3;
+/** A thin arrow has a head in proportion, so small arrows drawn zoomed in look right. */
+export const headLen = (size: number) => (size < 2.5 ? size * 5.1 : 7 + size * 2.3);
 
 function route(l: Link, s: Pt, e: Pt, axis: "h" | "v", axisEnd: "h" | "v" = axis): { path: string; pts: Pt[]; mid: Pt; d0: Pt; d1: Pt } {
   const dx = e[0] - s[0], dy = e[1] - s[1], dist = Math.hypot(dx, dy), chord = unit(dx, dy);

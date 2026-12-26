@@ -157,3 +157,5 @@
 }
 .shelf-save-toast button:hover { background: var(--library-hover); }
 .shelf-save-toast > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+.shelf-edit.shelf-window { top: 44px; }

@@ -18,6 +18,12 @@
 .fs-rooms li>svg {color:var(--library-muted);}
 .fs-rooms h3 {margin:0;font:400 24px/1.2 var(--library-serif);letter-spacing:-.035em;}
 .fs-rooms p {margin:4px 0 0;color:var(--library-muted);font-size:13px;line-height:1.5;}
+.fs-notices > button {margin-top:12px;padding:6px 0;border:0;background:none;color:var(--library-muted);cursor:pointer;font-size:13px;text-decoration:underline;text-underline-offset:3px;}
+.fs-notices > button:hover {color:var(--library-ink);}
+.fs-notices dialog.folio-dialog {width:min(760px,calc(100vw - 24px));max-height:min(80vh,calc(100vh - 32px));}
+.fs-notices .dialog-header {flex:none;}
+.fs-notices .dialog-body {min-height:0;min-width:0;}
+.fs-notices pre {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:12px/1.55 var(--font-mono);}
 .fs-mod-toggle {display:inline-flex;min-width:70px;min-height:44px;align-items:center;gap:8px;padding:4px;background:none;border:0;color:inherit;cursor:pointer;font-size:13px;}
 .fs-mod-toggle span {width:32px;height:18px;box-sizing:border-box;border:1px solid var(--library-muted);border-radius:12px;position:relative;}
 .fs-mod-toggle span::after {content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--library-muted);}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-unstack-space"
+description = "Enables the unstack_space command without any pre-configured scope."
+commands.allow = ["unstack_space"]
+
+[[permission]]
+identifier = "deny-unstack-space"
+description = "Denies the unstack_space command without any pre-configured scope."
+commands.deny = ["unstack_space"]

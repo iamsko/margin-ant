@@ -1,3 +1,4 @@
+import { usePaneKeys } from "../windows/paneScope";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, List, PanelLeft, PanelRight, X } from "lucide-react";
 import type { OpenTab, Space } from "../types";
@@ -38,6 +39,7 @@ export function NoteTabsBar({
   tabs, spaces, activeSpaceId, activeNoteId, canGoBack, canGoForward, sidekickOpen, onToggleSidekick, railOpen, listOpen, onToggleRail, onToggleList,
   onBack, onForward, onSelectTab, onCloseTab, onColorTab,
 }: NoteTabsBarProps) {
+  const ownsKeys = usePaneKeys();
   const [palette, setPalette] = useState<{ id: string; x: number; y: number } | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   const spaceName = (id: string) => spaces.find((s) => s.id === id)?.name ?? "";
@@ -45,7 +47,8 @@ export function NoteTabsBar({
   useEffect(() => {
     if (!palette) return;
     const away = (e: PointerEvent) => { if (!(e.target as Element).closest(".note-bar-palette")) setPalette(null); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setPalette(null); };
+    const key = (e: KeyboardEvent) => {
+      if (!ownsKeys(e)) return; if (e.key === "Escape") setPalette(null); };
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("pointerdown", away, true); window.removeEventListener("keydown", key); };

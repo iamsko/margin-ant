@@ -4,6 +4,8 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 import { openExternalUrl } from "./api";
+import { getAllWindows } from "@tauri-apps/api/window";
+import { flushEditors } from "./windowCloseSave";
 import { runUpdate, type InstallResult } from "./updateFlow";
 
 export const APP_VERSION = "0.1.0-beta.4";
@@ -184,7 +186,7 @@ export async function checkForReleaseUpdates(options?: {
           status: "up-to-date",
           info,
           error: "",
-          statusMessage: `You’re on the latest release (${info.currentVersion}).`,
+          statusMessage: `Youâ€™re on the latest release (${info.currentVersion}).`,
           lastCheckedAt: now,
         });
       }
@@ -228,7 +230,7 @@ export async function installAvailableUpdate(
     error: "",
     statusMessage: "",
     progress: {
-      stage: "Connecting to marginant.com…",
+      stage: "Connecting to marginant.comâ€¦",
       received: 0,
       total: info.assetSize ?? 0,
     },
@@ -241,7 +243,17 @@ export async function installAvailableUpdate(
     };
 
     const result = await runUpdate({
-      save: onBeforeRestart,
+      save: async () => {
+        // Updates can also start from Settings. The restart exits all windows
+        // without a close event, so check before download and again on restart.
+        if ((await getAllWindows()).some(w => /^item-room-(pdf|writer)$/.test(w.label))) {
+          throw new Error("Save and close separate PDF and Writer windows before updating.");
+        }
+        await onBeforeRestart?.();
+        if (!await flushEditors()) {
+          throw new Error("Save your open documents and finish any pending edits before updating.");
+        }
+      },
       install: () =>
         invoke<InstallResult>("install_release_update", {
           downloadUrl: info.downloadUrl,

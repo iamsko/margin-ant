@@ -1,7 +1,10 @@
+import { usePaneKeys } from "../windows/paneScope";
 import { AppSelect } from "../components/AppSelect";
 import { OPEN_BOOK, clearPendingBook, pendingBookId } from "../agent/liveContext";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, BookPlus, LibraryBig, Pencil, Search, Star, Upload, X } from "lucide-react";
+import { AppWindow, ArrowRight, BookOpen, BookPlus, LibraryBig, Pencil, Search, Star, Upload, X } from "lucide-react";
+import { isTauri } from "@tauri-apps/api/core";
+import { openItemWindow } from "../windows/itemWindows";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { BookDetailsDialog } from "./BookDetailsDialog";
@@ -28,10 +31,11 @@ function ReadingStatus({ book }: { book: Book }) {
   </span>;
 }
 
-interface Props { active?: boolean; onReaderOpenChange?: (open: boolean) => void }
+interface Props { active?: boolean; onReaderOpenChange?: (open: boolean) => void; onExcerpt?: (clip: { title: string; text: string }) => void }
 interface ImportFailure { path: string; message: string }
 
-export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
+export function ReadingRoom({ active = true, onReaderOpenChange, onExcerpt }: Props) {
+  const ownsKeys = usePaneKeys();
   const instance = useId();
   const shelf = useRef<HTMLElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -144,6 +148,13 @@ export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
       try {
         const detach = await getCurrentWebview().onDragDropEvent(({ payload }) => {
           if (disposed || !shelf.current?.isConnected || shelf.current.closest('[inert], [aria-hidden="true"]')) return;
+          if (payload.type !== "leave") {
+            const { x, y } = payload.position;
+            if (document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio)?.closest(".document-room")) {
+              setDragging(false);
+              return;
+            }
+          }
           if (payload.type === "enter" || payload.type === "over") {
             setDragging(true);
           } else {
@@ -159,6 +170,7 @@ export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
     }
     void subscribe();
     const searchKey = (event: KeyboardEvent) => {
+      if (!ownsKeys(event)) return;
       if (event.key.toLowerCase() !== "f" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey
         || document.querySelector("dialog[open]") || !searchInput.current) return;
       event.preventDefault(); event.stopPropagation();
@@ -244,7 +256,7 @@ export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
     .sort((a, b) => b.lastOpenedAt!.localeCompare(a.lastOpenedAt!))[0], [books]);
 
   if (reader) return <Suspense fallback={<div className="shelf-reader-loading" role="status">Opening {reader.title}…</div>}>
-    <BookReader key={reader.id} book={reader} onClose={closeBook} />
+    <BookReader key={reader.id} book={reader} onClose={closeBook} onExcerpt={onExcerpt} />
   </Suspense>;
 
   const importButton = <button type="button" className="library-create" onClick={() => void chooseFiles()} data-testid="reading-import">
@@ -310,6 +322,8 @@ export function ReadingRoom({ active = true, onReaderOpenChange }: Props) {
         </button>
         <button type="button" title="Edit book details" aria-label={"Edit details for " + book.title} data-testid={"reading-edit-" + book.id}
           className="shelf-edit" onClick={() => setEditing(book)}><Pencil size={14} /></button>
+        {isTauri() && <button type="button" title="Open in a new window" aria-label={"Open " + book.title + " in a new window"} data-testid={"reading-window-" + book.id}
+          className="shelf-edit shelf-window" onClick={() => void openItemWindow("book", book.id, book.title)}><AppWindow size={14} /></button>}
       </li>)}</ul> : query && <div className="shelf-no-results"><LibraryBig size={22} /><h3>No matching books</h3><p>Try another title, author, or file name.</p></div>}
     </>}
     {editing && <BookDetailsDialog key={editing.id} book={editing} onClose={() => setEditing(null)}

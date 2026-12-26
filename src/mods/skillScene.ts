@@ -276,10 +276,11 @@ export class Scene {
 }
 
 let shared: Scene | null | undefined;
-/** One surface for as long as the app is open: opening rooms and changing skills never makes another. */
+/** Keep one GPU surface. Concurrent trees use their own SVG fallback instead
+ * of taking the canvas (and context change listener) out of the first pane. */
 export function sharedScene(): Scene | null {
   if (shared === undefined) { try { shared = new Scene(); } catch { shared = null; } }
-  return shared;
+  return shared?.canvas.parentNode ? null : shared;
 }
 
 /** Reads a #hex or rgb() token value as 0..1 channels. */

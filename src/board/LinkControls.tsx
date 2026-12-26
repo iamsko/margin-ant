@@ -1,8 +1,7 @@
-// Everything about how an arrow looks: its route, both ends, its dashes, its width and its colour.
+// Everything about how an arrow looks: its route, both ends, its dashes and its width.
 // The same controls serve the arrow tool's defaults and a single arrow that is picked.
 import { CornerDownRight, Minus, Plus, Spline } from "lucide-react";
 import type { Dash, Head, Route } from "./model";
-import { Swatches } from "./Swatches";
 
 export interface LinkStyle { route: Route; head: Head; tail: Head; dash: Dash; size: number; color: string }
 
@@ -70,8 +69,6 @@ export function LinkControls({ value, onChange }: { value: LinkStyle; onChange: 
           <output className="wb-lc-out">{value.size % 1 ? value.size.toFixed(1) : value.size} px</output>
         </div>
       </div>
-
-      <Swatches color={value.color} onColor={color => onChange({ color })} />
     </div>
   );
 }

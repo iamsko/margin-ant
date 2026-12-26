@@ -1,6 +1,11 @@
+import { usePaneKeys } from "./windows/paneScope";
+import { activate, displayDesk, MAIN, maximize } from "./windows/desk";
+import { changeDesk } from "./windows/deskStore";
+import { publishDestination, registerNavigator, type Destination } from "./windows/navigation";
+import { flushEditors } from "./lib/windowCloseSave";
 import { clearGlassWindow } from "./lib/glass";
 import { PaneCreateMenu } from "./components/PaneCreateMenu";
-import { useMemo, useCallback, useEffect, useRef, useState } from "react";
+import { Activity, useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./styles/safety.css";
 import "./styles/notes-plain.css";
 import {
@@ -69,11 +74,11 @@ import { startReleaseUpdateWatcher } from "./lib/updater";
 import { CommandPalette } from "./components/CommandPalette";
 import { BoardHost } from "./board/BoardHost";
 import { DeskLamp } from "./components/DeskLamp";
-import { PullChain } from "./components/PullChain";
+import { LampButton } from "./components/LampButton";
+import { openItemWindow } from "./windows/itemWindows";
 import { useDeskLamp } from "./lib/useDeskLamp";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { HistoryModal } from "./components/HistoryModal";
 import {
   LinkPreviewSidebar,
   type ReferenceTarget,
@@ -84,7 +89,7 @@ import { NoteTabsBar } from "./components/NoteTabsBar";
 import { SidekickPane, SIDEKICK_OPEN } from "./sidekick/SidekickPane";
 import { markdownToHtml } from "./lib/markdown";
 import { keepPrivate, PRIVATE_REFUSAL } from "./lib/privateText";
-import { applyTheme, savedTheme, themeFrom } from "./lib/themes";
+import { applyTheme, onThemePicked, savedTheme, themeFrom } from "./lib/themes";
 import type { Action as AiAction } from "./agent/assist";
 import { findInNote } from "./sidekick/findInNote";
 import type { Clip } from "./sidekick/clip";
@@ -97,7 +102,8 @@ import { zoomBetween } from "./lib/spaceZoom";
 import { flushSync } from "react-dom";
 import { SpaceSidebar } from "./components/SpaceSidebar";
 import { SpacesView } from "./components/SpacesView";
-import { ROOM_OPEN, ROOM_PREFERENCE, SETTINGS_OPEN, type LibraryRoom } from "./components/LibraryRoomSwitch";
+import { ROOM_OPEN, SETTINGS_OPEN } from "./components/LibraryRoomSwitch";
+import { ROOM_ORDER, ROOM_PREFERENCE, isDocumentRoom, readEnabledRooms, savedLibraryRoom, type LibraryRoom } from "./components/libraryRooms";
 import { TextPromptModal } from "./components/TextPromptModal";
 import { TrashModal } from "./components/TrashModal";
 
@@ -116,6 +122,37 @@ type ConfirmState =
 
 const EDITOR_MODE_ORDER: EditorMode[] = ["rich", "markdown", "split"];
 const HOME_VIEW_KEY = "folio.home-view";
+const NAV_SAVE_ERROR = "Couldn’t save your changes. You’re still on the same page so you can retry.";
+type LibraryPage = {
+  room: LibraryRoom;
+  settingsFrom?: Exclude<Destination, "settings">;
+  revision: number;
+};
+
+function initialLibraryPage(): LibraryPage {
+  return { room: savedLibraryRoom(), revision: 0 };
+}
+
+// Activating a tab also restores a parked main pane. If a floating window
+// covers it, give it a temporary full view without discarding the layout.
+function revealMain() {
+  const host = document.querySelector<HTMLElement>(".split");
+  changeDesk(desk => {
+    if (!desk.wins.length) return desk;
+    const next = activate(desk, MAIN);
+    if (!host || next.zoom || !next.wins.some(w => w.floating)) return next;
+    const view = displayDesk(next, { width: host.clientWidth, height: host.clientHeight });
+    if (view.solo) return next;
+    const main = view.rect(MAIN)!;
+    const covered = next.wins.some(w => {
+      if (!w.floating) return false;
+      const other = view.rect(w.id);
+      return other && other.x < main.x + main.w && other.x + other.w > main.x
+        && other.y < main.y + main.h && other.y + other.h > main.y;
+    });
+    return covered ? maximize(next, MAIN) : next;
+  });
+}
 /** The note each space was last left on, so opening the space goes back there. */
 const LAST_PLACES_KEY = "marginant.space-last-note";
 type Place = { folder: string; note: string };
@@ -133,6 +170,7 @@ const MIN_NOTES_WIDTH = 240;
 const MAX_NOTES_WIDTH = 560;
 const MIN_EDITOR_WIDTH = 420;
 const PANE_RESIZER_WIDTH = 6;
+const DOCKED_WIDTH = MIN_SIDEBAR_WIDTH + MIN_NOTES_WIDTH + MIN_EDITOR_WIDTH + 2 * PANE_RESIZER_WIDTH;
 
 function loadPaneWidths(): { sidebar: number; notes: number } {
   try {
@@ -192,6 +230,7 @@ function loadSavedTabs(): OpenTab[] {
 }
 
 export default function App() {
+  const ownsKeys = usePaneKeys();
   const [loading, setLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [statusToast, setStatusToast] = useState<{
@@ -206,6 +245,9 @@ export default function App() {
       return "spaces";
     }
   });
+  const [library, setLibrary] = useState(initialLibraryPage);
+  const navigation = useRef(0);
+  const [boardVisit, setBoardVisit] = useState(0);
 
   const [theme, setTheme] = useState<ThemeMode>(() => savedTheme() ?? "linen");
   const [editorMode, setEditorMode] = useState<EditorMode>("rich");
@@ -224,7 +266,13 @@ export default function App() {
   const [notesWidth, setNotesWidth] = useState(
     () => loadPaneWidths().notes
   );
+  const workspace = useRef<HTMLDivElement>(null);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  // Keep drawer visibility local. Shrinking a split must never overwrite the user's docked panels.
+  const compact = viewportWidth < DOCKED_WIDTH;
+  const [drawer, setDrawer] = useState<"rail" | "list" | "sidekick" | null>(null);
+  const showRail = !focusMode && (compact ? drawer === "rail" : railOpen);
+  const showList = !focusMode && (compact ? drawer === "list" : listOpen);
 
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
@@ -290,16 +338,29 @@ export default function App() {
   const editorRef = useRef<NoteEditorHandle | null>(null);
   // The Sidekick: a canvas beside the open note for excerpts, pictures and notes.
   const [sidekickOpen, setSidekickOpen] = useState(() => { try { return localStorage.getItem("marginant.sidekick.open") === "1"; } catch { return false; } });
+  const showSidekick = compact ? drawer === "sidekick" : sidekickOpen;
+  const togglePanel = (panel: NonNullable<typeof drawer>) => {
+    const open = panel === "rail" ? showRail : panel === "list" ? showList : showSidekick;
+    if (panel !== "sidekick") setFocusMode(false);
+    if (compact) setDrawer(open ? null : panel);
+    else if (panel === "rail") setRailOpen(!showRail);
+    else if (panel === "list") setListOpen(!showList);
+    else setSidekickOpen(v => !v);
+  };
   const [sidekickWidth, setSidekickWidth] = useState(() => { try { return Number(localStorage.getItem("marginant.sidekick.width")) || 520; } catch { return 520; } });
   const [sidekickIncoming, setSidekickIncoming] = useState<Clip | null>(null);
   useEffect(() => {
     try { localStorage.setItem("marginant.sidekick.open", sidekickOpen ? "1" : "0"); localStorage.setItem("marginant.sidekick.width", String(Math.round(sidekickWidth))); } catch { /* session only */ }
   }, [sidekickOpen, sidekickWidth]);
   useEffect(() => {
-    const open = (e: Event) => { setSidekickOpen(true); setSidekickIncoming((e as CustomEvent<Clip>).detail || null); };
+    const open = (e: Event) => {
+      if (compact) setDrawer("sidekick");
+      else setSidekickOpen(true);
+      setSidekickIncoming((e as CustomEvent<Clip>).detail || null);
+    };
     window.addEventListener(SIDEKICK_OPEN, open);
     return () => window.removeEventListener(SIDEKICK_OPEN, open);
-  }, []);
+  }, [compact]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const hydratedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
@@ -362,15 +423,34 @@ export default function App() {
   useEffect(() => {
     applyTheme(document.documentElement, theme);
   }, [theme]);
+  // The Text panel in a note can change the theme too.
+  useEffect(() => onThemePicked(setTheme), []);
   // The old Glass theme made the window see-through; make sure it is solid now.
   useEffect(() => { clearGlassWindow(); }, []);
 
-  // Track the window width so panes never squeeze the editor out of view.
+  // A split divider can move independently of the operating system window. Once the
+  // panels float, CSS handles every pixel of the drag without re-rendering the app.
+  useLayoutEffect(() => {
+    const shell = workspace.current;
+    if (!shell) return;
+    const measure = () => {
+      const width = shell.clientWidth;
+      if (width) setViewportWidth(width < DOCKED_WIDTH ? 0 : width);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, [loading, viewMode]);
   useEffect(() => {
-    const handleWindowResize = () => setViewportWidth(window.innerWidth);
-    window.addEventListener("resize", handleWindowResize);
-    return () => window.removeEventListener("resize", handleWindowResize);
-  }, []);
+    if (!compact || viewMode !== "workspace") setDrawer(null);
+  }, [compact, viewMode]);
+  useLayoutEffect(() => {
+    if (!drawer || !document.activeElement?.matches(".note-bar button:focus-visible")) return;
+    const first = drawer === "rail" ? ".space-switcher-trigger"
+      : drawer === "list" ? ".index-search input" : '.sidekick-tabs [aria-selected="true"]';
+    workspace.current?.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
+  }, [drawer]);
 
   // Remember the user's pane widths between launches.
   useEffect(() => {
@@ -673,6 +753,7 @@ export default function App() {
       if (activeSpaceId) setFolders(updatedFolders);
       setActiveNoteId(created.id);
       setActiveNote(created);
+      setDrawer(null);
       setSearchQuery("");
       void refreshGlobalCaches();
     } catch (err) {
@@ -683,6 +764,7 @@ export default function App() {
   // Global keyboard shortcuts: Ctrl+P, Ctrl+K (outside editor), Ctrl+\, Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+F, Ctrl+N
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!ownsKeys(e)) return;
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
         if (e.isComposing) return;
@@ -691,7 +773,8 @@ export default function App() {
         window.dispatchEvent(new CustomEvent("marginant:lamp-toggle"));
         return;
       }
-      if (document.querySelector(".calendar-room, .focus-room") || document.querySelector('[data-library-room="reading"]')) return;
+      if (viewMode === "spaces" && isDocumentRoom(library.room)) return;
+      if (document.querySelector('.split-main :is(.calendar-room, .focus-room, [data-library-room="reading"])')) return;
       const key = e.key.toLowerCase();
 
       if (key === "p") {
@@ -730,7 +813,8 @@ export default function App() {
       if (key === "f" && viewMode === "workspace") {
         e.preventDefault();
         if (focusMode) setFocusMode(false);
-        setListOpen(true);
+        if (compact) setDrawer("list");
+        else setListOpen(true);
         window.setTimeout(() => {
           searchInputRef.current?.focus();
           searchInputRef.current?.select();
@@ -753,43 +837,87 @@ export default function App() {
     handleCreateNote,
     refreshGlobalCaches,
     viewMode,
+    library.room,
     focusMode,
-    railOpen,
-    listOpen,
+    compact,
     spaceDialog,
     promptState,
     confirmState,
     commandPaletteOpen,
   ]);
 
-  // Open Spaces gallery
-  const handleOpenSpacesView = async () => {
-    await editorRef.current?.flushSave();
-    await refreshGlobalCaches();
-    setReferenceTarget(null);
-    setFocusMode(false);
-    // The notes shrink back into the square of the space they came from.
-    await zoomBetween(
-      document.querySelector<HTMLElement>(".app-shell"),
-      () => flushSync(() => setViewMode("spaces")),
-      () => document.querySelector<HTMLElement>(`[data-space-id="${activeSpaceId}"] .space-tile-art`),
-    );
-  };
-
-  // The command palette's room and Settings jumps: switch to the Spaces view, then steer it.
-  const handleOpenLibraryRoom = async (room: Exclude<LibraryRoom, "spaces">) => {
-    try { localStorage.setItem(ROOM_PREFERENCE, room); } catch { /* the event still steers an open view */ }
-    if (viewMode === "spaces") {
-      window.dispatchEvent(new CustomEvent(ROOM_OPEN, { detail: { room } }));
+  // The title bar, gallery, room switchers and command palette share a route.
+  // Change both parts of the destination together, including on the first mount.
+  const navigate = useCallback(async (to: Destination) => {
+    if (loading) return;
+    const request = ++navigation.current;
+    revealMain();
+    if (to === "notes" && !activeSpaceId) {
+      to = "spaces";
+      showToast("Open or create a space to use Notes.");
+    }
+    if (to !== "settings" && to !== "notes" && to !== "spaces" && !readEnabledRooms()[to]) to = "spaces";
+    const current = viewMode === "workspace" ? "notes" : library.settingsFrom ? "settings" : library.room;
+    if (to === current && to !== "spaces" && !document.querySelector(".split-main .wb")) {
+      if (to === "notes") { setDrawer(null); setReferenceTarget(null); }
       return;
     }
-    await handleOpenSpacesView();
-  };
+    if (document.querySelector(".split-main .cal-card[data-dirty]")) {
+      showToast("Save or cancel your event before leaving Calendar.");
+      return;
+    }
+    const saved = await flushEditors(false, MAIN);
+    if (request !== navigation.current) return;
+    if (!saved) {
+      showError(NAV_SAVE_ERROR);
+      return;
+    }
+    const visit = () => {
+      if (request !== navigation.current) return;
+      // A board overlays the current room. Its close-save handler has completed at this point.
+      setBoardVisit(v => v + 1);
+      setErrorBanner(previous => previous === NAV_SAVE_ERROR ? null : previous);
+      if (document.activeElement?.closest(".main-nav")) (document.activeElement as HTMLElement).blur();
+      setDrawer(null);
+      setReferenceTarget(null);
+      setFocusMode(false);
+      if (to === "notes") {
+        setViewMode("workspace");
+        return;
+      }
+      const room = to === "settings" ? (current === "reading" ? "reading" : "spaces") : to;
+      const settingsFrom = to === "settings" && current !== "settings" ? current : undefined;
+      // Home always starts at the unfiltered gallery, even when already there.
+      setLibrary({ room, settingsFrom, revision: library.revision + (to === "spaces" ? 1 : 0) });
+      setViewMode("spaces");
+      if (to !== "settings") {
+        try { localStorage.setItem(ROOM_PREFERENCE, room); } catch { /* session only */ }
+      }
+      if (to === "spaces") void refreshGlobalCaches();
+    };
+    if (current === "notes" && to === "spaces") {
+      await zoomBetween(workspace.current, () => flushSync(visit),
+        () => document.querySelector<HTMLElement>(`[data-space-id="${activeSpaceId}"] .space-tile-art`));
+    } else visit();
+  }, [loading, activeSpaceId, viewMode, library, refreshGlobalCaches, showError, showToast]);
 
-  const handleOpenSettings = async () => {
-    if (viewMode !== "spaces") await handleOpenSpacesView();
-    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(SETTINGS_OPEN)));
-  };
+  useLayoutEffect(() => registerNavigator(navigate), [navigate]);
+  useLayoutEffect(() => {
+    if (!loading && viewMode === "workspace") publishDestination("notes", !!activeSpaceId);
+  }, [loading, viewMode, activeSpaceId]);
+  useEffect(() => {
+    const openRoom = (event: Event) => {
+      const room = (event as CustomEvent<{ room?: LibraryRoom }>).detail?.room;
+      if (room && ROOM_ORDER.includes(room)) void navigate(room);
+    };
+    const settings = () => void navigate("settings");
+    window.addEventListener(ROOM_OPEN, openRoom);
+    window.addEventListener(SETTINGS_OPEN, settings);
+    return () => {
+      window.removeEventListener(ROOM_OPEN, openRoom);
+      window.removeEventListener(SETTINGS_OPEN, settings);
+    };
+  }, [navigate]);
 
   // Space handlers
   const handleSelectSpace = async (spaceId: string) => {
@@ -1573,7 +1701,7 @@ export default function App() {
       }
       void refreshGlobalCaches();
       setHistoryOpen(false);
-      showToast("Version restored — the replaced version is in History");
+      showToast("Version restored — the one it replaced is in the time machine");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to restore version");
     }
@@ -1632,7 +1760,8 @@ export default function App() {
 
   useEffect(() => {
     const handleNavigationKeys = (e: KeyboardEvent) => {
-      if (document.querySelector(".calendar-room, .focus-room")) return;
+      if (!ownsKeys(e)) return;
+      if (document.querySelector(".split-main :is(.calendar-room, .focus-room)")) return;
       if (
         commandPaletteOpen ||
         confirmState !== null ||
@@ -1715,6 +1844,10 @@ export default function App() {
     <>
       {viewMode === "spaces" ? (
         <SpacesView
+          key={library.revision}
+          room={library.room}
+          settingsFrom={library.settingsFrom}
+          onNavigate={navigate}
           spaces={spaces}
           allFolders={allFolders}
           allNotes={allNotes}
@@ -1735,7 +1868,6 @@ export default function App() {
           onSetSpaceBig={handleSetSpaceBig}
           onQuickCover={handleQuickCover}
           onError={showError}
-          onBackToNotes={() => setViewMode("workspace")}
           onOpenCreateSpace={() => setSpaceDialog({ space: null })}
           onEditSpace={(space) => setSpaceDialog({ space })}
           onReorderSpaces={handleReorderSpaces}
@@ -1750,9 +1882,20 @@ export default function App() {
         />
       ) : (
         <div
+          ref={workspace}
           className={`app-shell${focusMode ? " is-focus-mode" : ""}`}
+          data-compact={compact || undefined}
+          onKeyDown={e => {
+            if (drawer && e.key === "Escape" && !e.defaultPrevented) {
+              if (e.target === searchInputRef.current && searchQuery) return;
+              if ((e.target as Element).closest('[role="menu"], [role="dialog"], .space-menu-popover, .sidekick textarea')) return;
+              const toggle = drawer === "sidekick" ? ".note-bar-sidekick" : '.note-bar-panes [aria-pressed="true"]';
+              workspace.current?.querySelector<HTMLElement>(toggle)?.focus({ preventScroll: true });
+              setDrawer(null);
+            }
+          }}
           style={
-            focusMode
+            compact ? { gridTemplateColumns: "minmax(0, 1fr)" } : focusMode
               ? undefined
               : {
                   gridTemplateColumns: `${railOpen ? `${clampedSidebarWidth}px ${PANE_RESIZER_WIDTH}px ` : ""}${listOpen ? `${clampedNotesWidth}px ${PANE_RESIZER_WIDTH}px ` : ""}minmax(0, 1fr)`,
@@ -1760,16 +1903,19 @@ export default function App() {
           }
         >
 
-          {!focusMode && railOpen ? (
+          {showRail ? (
             <SpaceSidebar
               spaces={spaces}
               activeSpace={activeSpace}
               folders={folders}
               activeFolderId={activeFolderId}
               onSelectSpace={(id) => void handleSelectSpace(id)}
-              onOpenSpacesView={() => void handleOpenSpacesView()}
+              onOpenSpacesView={() => void navigate("spaces")}
               onOpenCreateSpace={() => setSpaceDialog({ space: null })}
-              onSelectFolder={(id) => void handleSelectFolder(id)}
+              onSelectFolder={(id) => {
+                if (compact) { setSearchScope("space"); setDrawer("list"); }
+                void handleSelectFolder(id);
+              }}
               onOpenCreateFolder={() => setPromptState({ kind: "create-folder" })}
               onOpenRenameFolder={(folder) =>
                 setPromptState({ kind: "rename-folder", folder })
@@ -1779,11 +1925,11 @@ export default function App() {
                 setConfirmState({ kind: "delete-folder", folder })
               }
               onOpenTrash={() => void openTrash()}
-              onCollapse={() => setRailOpen(false)}
+              onCollapse={() => togglePanel("rail")}
             />
           ) : null}
 
-          {!focusMode && railOpen ? (
+          {showRail && !compact ? (
             <PaneResizer
               label="Resize Spaces sidebar"
               value={clampedSidebarWidth}
@@ -1794,7 +1940,7 @@ export default function App() {
             />
           ) : null}
 
-          {!focusMode && listOpen ? (
+          {showList ? (
             <NotesListPane
               onMoveWithinFolder={reorderNote}
               activeFolder={activeFolder}
@@ -1808,12 +1954,14 @@ export default function App() {
               searchInputRef={searchInputRef}
               onSearchQueryChange={setSearchQuery}
               onSearchScopeChange={setSearchScope}
-              onSelectNote={(id, options) =>
-                void handleSelectNote(id, options)
-              }
-              onSelectSearchResult={(result, options) =>
-                void handleSelectSearchResult(result, options)
-              }
+              onSelectNote={(id, options) => {
+                setDrawer(null);
+                void handleSelectNote(id, options);
+              }}
+              onSelectSearchResult={(result, options) => {
+                setDrawer(null);
+                void handleSelectSearchResult(result, options);
+              }}
               onCreateNote={() => void handleCreateNote()}
               onTogglePinNote={(n) => void handleTogglePinNote(n)}
               onOpenRenameNote={(note) =>
@@ -1835,7 +1983,7 @@ export default function App() {
             />
           ) : null}
 
-          {!focusMode && listOpen ? (
+          {showList && !compact ? (
             <PaneResizer
               label="Resize notes list"
               value={clampedNotesWidth}
@@ -1847,17 +1995,19 @@ export default function App() {
           ) : null}
 
           <div className="editor-workspace-area">
-            <div className="editor-stack">
+            <div className="editor-stack" onPointerDownCapture={e => {
+              if ((showRail || showList) && compact && !(e.target as Element).closest(".note-bar-panes, .note-bar-sidekick")) setDrawer(null);
+            }}>
               <NoteTabsBar
                 tabs={tabs}
                 spaces={spaces}
                 activeSpaceId={activeSpaceId}
-                sidekickOpen={sidekickOpen}
-                onToggleSidekick={() => setSidekickOpen((v) => !v)}
-                railOpen={railOpen}
-                listOpen={listOpen}
-                onToggleRail={() => setRailOpen((v) => !v)}
-                onToggleList={() => setListOpen((v) => !v)}
+                sidekickOpen={showSidekick}
+                onToggleSidekick={() => togglePanel("sidekick")}
+                railOpen={showRail}
+                listOpen={showList}
+                onToggleRail={() => togglePanel("rail")}
+                onToggleList={() => togglePanel("list")}
                 onColorTab={(tab, color) => setTabs((prev) => prev.map((t) => t.id === tab.id ? { ...t, color } : t))}
                 activeNoteId={activeNoteId}
                 canGoBack={navIndex > 0}
@@ -1881,6 +2031,13 @@ export default function App() {
                 onToggleFocusMode={() => setFocusMode((v) => !v)}
                 onSaveNote={handleSaveNote}
                 onCreateNote={() => void handleCreateNote()}
+                onOpenSettings={() => void navigate("settings")}
+                onOpenInWindow={activeNote ? async () => {
+                  if (!await flushEditors(false, MAIN)) { showError(NAV_SAVE_ERROR); return; }
+                  if (!await openItemWindow("note", activeNote.id, activeNote.title)) {
+                    showError("The note couldn’t open in a separate window.");
+                  }
+                } : undefined}
                 onMoveNote={() => {
                   if (!activeNote) return;
                   void openMoveNoteModal({
@@ -1904,16 +2061,19 @@ export default function App() {
                   setReferenceTarget({ kind: "web-link", url, title })
                 }
                 onOpenHistory={() => void openNoteHistory()}
+                timeMachine={historyOpen ? { items: historyItems, loading: historyLoading, onClose: () => setHistoryOpen(false), onRestore: (revision) => void handleRestoreRevision(revision) } : undefined}
                 onError={showError}
               />
             </div>
 
-            {sidekickOpen ? (
-              <SidekickPane noteId={activeNote?.id ?? ""} noteTitle={activeNote?.title ?? ""} width={sidekickWidth} onWidth={setSidekickWidth}
-                onClose={() => setSidekickOpen(false)} onFind={openExcerptSource}
-                getMarkdown={() => editorRef.current?.getMarkdown() ?? null} setMarkdown={(md) => editorRef.current?.setMarkdown(md)}
-                allNotes={allNotes} onOpenNote={(id) => void openNoteByIdAsMain(id)} folders={folderChoices} onCreateNote={createNoteFromAi} onAction={runAiAction}
-                incoming={sidekickIncoming} onIncomingDone={() => setSidekickIncoming(null)} />
+            {sidekickOpen || showSidekick ? (
+              <Activity mode={showSidekick ? "visible" : "hidden"}>
+                <SidekickPane noteId={activeNote?.id ?? ""} noteTitle={activeNote?.title ?? ""} width={sidekickWidth} onWidth={setSidekickWidth}
+                  onClose={() => togglePanel("sidekick")} onFind={item => { setDrawer(null); void openExcerptSource(item); }}
+                  getMarkdown={() => editorRef.current?.getMarkdown() ?? null} setMarkdown={(md) => editorRef.current?.setMarkdown(md)}
+                  allNotes={allNotes} onOpenNote={(id) => void openNoteByIdAsMain(id)} folders={folderChoices} onCreateNote={createNoteFromAi} onAction={runAiAction}
+                  incoming={sidekickIncoming} onIncomingDone={() => setSidekickIncoming(null)} />
+              </Activity>
             ) : null}
 
             {referenceTarget ? (
@@ -1928,9 +2088,9 @@ export default function App() {
         </div>
       )}
 
-      <BoardHost />
+      <BoardHost key={boardVisit} />
       <DeskLamp on={lamp.on && !focusMode} strength={lamp.settings.strength} />
-      {!focusMode ? <PullChain on={lamp.on} /> : null}
+      {!focusMode ? <LampButton on={lamp.on} /> : null}
       {/* Command Palette (Ctrl+P) */}
       <PaneCreateMenu activeFolderId={activeFolderId} folders={folders} canCreateFolder={!!activeSpaceId} onNote={id => void handleCreateNote(id)} onFolder={() => setPromptState({kind:"create-folder"})} />
       <CommandPalette
@@ -1961,14 +2121,14 @@ export default function App() {
         onSetTheme={setTheme}
         onExportNoteMarkdown={() => void handleExportActiveNoteMarkdown()}
         onPrintNote={() => window.print()}
-        onOpenSpacesGallery={() => void handleOpenSpacesView()}
+        onOpenSpacesGallery={() => void navigate("spaces")}
         onBackupVault={() => void handleBackupVault()}
         onOpenVaultFolder={() => void handleOpenVaultFolder()}
-        onOpenRoom={(room) => void handleOpenLibraryRoom(room)}
-        onOpenSettings={() => void handleOpenSettings()}
+        onOpenRoom={room => void navigate(room)}
+        onOpenSettings={() => void navigate("settings")}
         onOpenTrash={() => void openTrash()}
         onOpenNoteHistory={() => void openNoteHistory()}
-        ambienceAvailable={viewMode === "workspace" && !focusMode && railOpen}
+        ambienceAvailable={viewMode === "workspace" && showRail}
       />
 
       {/* Modals */}
@@ -2053,15 +2213,6 @@ export default function App() {
         onRestore={(item) => void handleRestoreTrashed(item)}
         onPurge={(item) => void handlePurgeTrashed(item)}
         onEmpty={() => void handleEmptyTrash()}
-      />
-
-      <HistoryModal
-        open={historyOpen}
-        noteTitle={activeNote?.title ?? ""}
-        items={historyItems}
-        loading={historyLoading}
-        onClose={() => setHistoryOpen(false)}
-        onRestore={(revision) => void handleRestoreRevision(revision)}
       />
 
       <ConfirmDialog

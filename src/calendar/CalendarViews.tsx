@@ -1,453 +1,395 @@
-// The Calendar room's five views. They draw what the room hands them and report what the
-// person does; the room owns the data and every change.
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Bell, CalendarDays, Check, Plus, Repeat as RepeatIcon, MapPin } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { Check, ChevronRight, Plus, X } from "lucide-react";
 import {
-  MONTHS, addDays, formatRange, formatTime, fromKey, isWeekend, isoWeek, layoutDay, monthGrid,
+  MONTHS, formatRange, formatTime, fromKey, isWeekend, isoWeek, layoutDay, monthGrid, weekDays,
   type CalEvent, type CalendarPrefs, type ColorId, type Occurrence,
 } from "./calendarModel";
+import { dragTimes, inAllDayRow, monthCapacity, shiftTimes, visibleMonth } from "./plannerModel";
 
-export type NewDraft = { date: string; endDate?: string; allDay: boolean; start?: number | null; end?: number | null };
+export type NewDraft = { kind?: "reminder"; date: string; endDate?: string; allDay: boolean; start?: number | null; end?: number | null };
 
-export type ViewProps = {
+type ViewProps = {
   occ: Map<string, Occurrence[]>;
   prefs: CalendarPrefs;
   today: string;
   cursor: string;
+  selected: string;
   colorOf: (event: CalEvent) => ColorId;
-  /** Id of an event that was just added or changed. */
   fresh?: string | null;
   onSelectDay: (day: string) => void;
-  onOpenDay: (day: string) => void;
+  onOpenWeek: (day: string) => void;
   onNew: (draft: NewDraft) => void;
   onOpen: (occ: Occurrence) => void;
   onMove: (occ: Occurrence, date: string, start?: number | null, end?: number | null) => void;
   onToggleDone: (occ: Occurrence) => void;
 };
 
-const WEEKDAY_SHORT = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const dayAt = (x: number, y: number) =>
-  (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-day]")?.dataset.day ?? null;
+const dayLabel = (day: string) => fromKey(day).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+const caption = (o: Occurrence, hour24: boolean) => `${o.event.title} · ${formatRange(o.event, hour24)}${o.event.location ? " · " + o.event.location : ""}`;
 
-// ---------- Event chip ----------
-
-/** All-day events are pills with a round icon. Timed ones are blocks: the words, then the time.
- *  `lines` is the room a timed block has for its words; 0 is one short row without the time. */
-function Chip({ o, color, hour24, onPointerDown, dragging, weekStart = 1, fresh, lines = 0, named }: {
-  o: Occurrence; color: ColorId; hour24: boolean; dragging?: boolean; weekStart?: 0 | 1; fresh?: string | null; lines?: 0 | 1 | 2;
-  /** Always show the name, also on the later days of a long event. */
-  named?: boolean;
-  onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => void;
-}) {
-  const e = o.event;
-  const pill = isPill(o);
-  return (
-    <button type="button" className="cal-chip" data-kind={pill ? "pill" : "block"} data-lines={pill ? undefined : lines} data-color={color} data-done={o.done}
-      data-open-start={!o.first} data-open-end={!o.last} data-dragging={dragging || undefined} data-fresh={fresh === e.id || undefined}
-      onPointerDown={onPointerDown} onClick={ev => ev.stopPropagation()}
-      title={`${e.title} · ${formatRange(e, hour24)}`}>
-      {pill && (named || o.first) && <span className="cal-chip-icon" aria-hidden="true">{o.done ? <Check size={10} strokeWidth={3.5} /> : <CalendarDays size={10} strokeWidth={2.5} />}</span>}
-      <span className="cal-chip-title">{named || o.first || fromKey(o.date).getDay() === weekStart ? e.title : "\u00a0"}</span>
-      {!pill && lines > 0 && e.start !== null && <time>{formatTime(e.start, hour24)}</time>}
-    </button>
-  );
-}
-const isPill = (o: Occurrence) => o.event.allDay || o.event.date !== o.event.endDate;
-
-/** Which of a day's events fit in this much height, and how tall each timed one may be. */
-const ROW = 24, TIME_LINE = 15, WORD_LINE = 15, MORE = 20;
-function fitChips(list: Occurrence[], height: number, compact: boolean): { shown: Occurrence[]; lines: (0 | 1 | 2)[] } {
-  const row = compact ? 21 : ROW;
-  const room = Math.max(1, Math.floor(height / row));
-  const shown = list.length > room ? list.slice(0, Math.max(1, Math.floor((height - MORE) / row))) : list;
-  const lines = shown.map((): 0 | 1 | 2 => 0);
-  if (compact) return { shown, lines };
-  let spare = height - shown.length * row - (shown.length < list.length ? MORE : 0);
-  shown.forEach((o, i) => { if (!isPill(o) && spare >= TIME_LINE) { lines[i] = 1; spare -= TIME_LINE; } });
-  shown.forEach((o, i) => { if (lines[i] === 1 && o.event.title.length > 12 && spare >= WORD_LINE) { lines[i] = 2; spare -= WORD_LINE; } });
-  return { shown, lines };
-}
-
-/** Press, then either a click (open) or a drag to another day (move). */
-function useChipDrag(onOpen: (o: Occurrence) => void, onDrop: (o: Occurrence, day: string) => void) {
-  const [drag, setDrag] = useState<{ key: string; over: string | null } | null>(null);
-  function start(e: ReactPointerEvent<HTMLElement>, o: Occurrence) {
-    if (e.button !== 0) return;
+// Keep gestures inside the originating planner, even when several are tiled together.
+function useGesture() {
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  return (e: ReactPointerEvent, move: (ev: PointerEvent, day: string | null) => void, finish: (moved: boolean, day: string | null) => void, reset: () => void) => {
+    if (e.button || !e.isPrimary || active.current) return;
     e.stopPropagation();
-    const x0 = e.clientX, y0 = e.clientY;
-    let moving = false;
-    const move = (ev: PointerEvent) => {
-      if (!moving && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
-      moving = true;
-      setDrag({ key: o.key, over: dayAt(ev.clientX, ev.clientY) });
+    const sheet = e.currentTarget.closest(".cal-sheet");
+    const abort = new AbortController();
+    active.current = abort;
+    const options = { signal: abort.signal };
+    let moved = false;
+    const over = (ev: PointerEvent) => {
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-day]");
+      return hit && sheet?.contains(hit) ? hit.dataset.day ?? null : null;
     };
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      setDrag(null);
-      if (!moving) { onOpen(o); return; }
-      const day = dayAt(ev.clientX, ev.clientY);
-      if (day && day !== o.date) onDrop(o, day);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  }
-  return { drag, start };
+    const cancel = () => { abort.abort(); active.current = null; reset(); };
+    window.addEventListener("pointermove", ev => {
+      if (ev.pointerId !== e.pointerId || (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4)) return;
+      moved = true;
+      move(ev, over(ev));
+    }, options);
+    window.addEventListener("pointerup", ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      cancel();
+      finish(moved, over(ev));
+    }, options);
+    window.addEventListener("keydown", ev => { if (ev.key === "Escape") cancel(); }, options);
+    window.addEventListener("pointercancel", cancel, options);
+    window.addEventListener("blur", cancel, options);
+  };
 }
 
-// ---------- Month ----------
+function useChips(p: ViewProps) {
+  const gesture = useGesture();
+  const [drag, setDrag] = useState<{ key: string; over: string | null } | null>(null);
+  const chip = (o: Occurrence, fullTime = false, stacked = false) => (
+    <div key={o.key} className="cal-chip" data-stacked={stacked || undefined} data-color={p.colorOf(o.event)} data-kind={o.event.kind ?? "event"}
+      data-done={o.done} data-dragging={drag?.key === o.key || undefined} data-fresh={p.fresh === o.event.id || undefined}>
+      {o.event.kind === "reminder" && <button type="button" className="cal-task-check" role="checkbox"
+        aria-label={`Done: ${o.event.title}`} aria-checked={o.done} title={o.done ? "Mark incomplete" : "Mark complete"}
+        onClick={() => p.onToggleDone(o)}><i>{o.done && <Check size={12} strokeWidth={3} />}</i></button>}
+      <button type="button" className="cal-chip-body"
+        aria-label={caption(o, p.prefs.hour24)} title={caption(o, p.prefs.hour24)}
+        onPointerDown={e => gesture(e, (_, over) => setDrag({ key: o.key, over }), (moved, day) => {
+          if (!moved) p.onOpen(o);
+          else if (day && day !== o.date) p.onMove(o, day);
+        }, () => setDrag(null))}
+        onClick={ev => { if (ev.detail === 0) p.onOpen(o); }}>
+        <strong>{o.event.title}</strong>
+        {!o.event.allDay && o.event.start !== null && <time>{fullTime ? formatRange(o.event, p.prefs.hour24) : formatTime(o.event.start, p.prefs.hour24)}</time>}
+        {o.event.location && <small>{o.event.location}</small>}
+      </button>
+    </div>
+  );
+  return { chip, over: drag?.over };
+}
 
-export function MonthView(p: ViewProps & { selected: string }) {
+function DayEvents({ p, day, close }: { p: ViewProps; day: string; close: () => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  const events = p.occ.get(day) ?? [];
+  useEffect(() => {
+    el.current?.focus({ preventScroll: true });
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, []);
+  return <div className="cal-peek-shade" onPointerDown={e => { if (e.target === e.currentTarget) close(); }}>
+    <div className="cal-peek" ref={el} tabIndex={-1} role="dialog" aria-label={dayLabel(day)}>
+      <header><strong>{dayLabel(day)}</strong>
+        <button type="button" className="cal-icon" aria-label="Close events" onClick={close}><X size={15} /></button>
+      </header>
+      {events.map(o => <div key={o.key} data-color={p.colorOf(o.event)} data-done={o.done}>
+        {!o.event.id.startsWith("mod:") && <button type="button" role="checkbox" aria-label={`Done: ${o.event.title}`}
+          aria-checked={o.done} onClick={() => p.onToggleDone(o)}>{o.done && <Check size={12} />}</button>}
+        <button type="button" className="cal-peek-title" onClick={() => { close(); p.onOpen(o); }}>
+          {o.event.title}<small>{formatRange(o.event, p.prefs.hour24)} {o.event.location}</small>
+        </button>
+      </div>)}
+      <button type="button" className="cal-peek-add" onClick={() => { close(); p.onNew({ date: day, allDay: true, kind: "reminder" }); }}>
+        <Plus size={14} />New reminder
+      </button>
+    </div>
+  </div>;
+}
+
+export function MonthView(p: ViewProps) {
   const c = fromKey(p.cursor);
-  const days = monthGrid(c.getFullYear(), c.getMonth(), p.prefs.weekStart);
+  const days = visibleMonth(p.cursor, p.prefs.weekStart);
+  const weeks = days.length / 7;
   const body = useRef<HTMLDivElement>(null);
-  const [bodyHeight, setBodyHeight] = useState(720);
-  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const [overflow, setOverflow] = useState<{ day: string; x: number; y: number } | null>(null);
-  const chips = useChipDrag(p.onOpen, (o, day) => p.onMove(o, day));
+  const [size, setSize] = useState({ height: 0, width: 0 });
+  const [range, setRange] = useState<[string, string] | null>(null);
+  const [moreDay, setMoreDay] = useState<string | null>(null);
+  const chips = useChips(p);
+  const gesture = useGesture();
 
   useLayoutEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setBodyHeight(el.clientHeight));
+    const el = body.current!;
+    const ro = new ResizeObserver(() => setSize({ height: el.clientHeight, width: el.clientWidth }));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => {
-    if (!overflow) return;
-    const close = (e: PointerEvent) => { if (!(e.target as Element).closest(".cal-overflow")) setOverflow(null); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOverflow(null); } };
-    window.addEventListener("pointerdown", close, true);
-    window.addEventListener("keydown", key, true);
-    return () => { window.removeEventListener("pointerdown", close, true); window.removeEventListener("keydown", key, true); };
-  }, [overflow]);
-
-  // A last week that is all next month is left out, so the others are taller.
-  const weeks = fromKey(days[35]).getMonth() === c.getMonth() ? 6 : 5;
+  useEffect(() => setMoreDay(null), [p.cursor]);
   const headers = Array.from({ length: 7 }, (_, i) => (i + p.prefs.weekStart) % 7);
-  const lo = range && (range.from < range.to ? range.from : range.to);
-  const hi = range && (range.from < range.to ? range.to : range.from);
+  const compact = p.prefs.density === "compact";
+  const rowHeight = size.height / weeks;
+  const dots = size.width < 535 || rowHeight < 58;
 
   function pressCell(e: ReactPointerEvent<HTMLDivElement>, day: string) {
-    if (e.button !== 0 || (e.target as Element).closest("button")) return;
-    setRange({ from: day, to: day });
-    let to = day;
-    const move = (ev: PointerEvent) => { const d = dayAt(ev.clientX, ev.clientY); if (d) { to = d; setRange({ from: day, to: d }); } };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      setRange(null);
-      if (to === day) p.onSelectDay(day);
-      else p.onNew({ date: day < to ? day : to, endDate: day < to ? to : day, allDay: true });
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    if ((e.target as Element).closest("button, .cal-chip")) return;
+    gesture(e, (_, over) => setRange(over ? (day < over ? [day, over] : [over, day]) : null),
+      (moved, to) => {
+        if (!moved) p.onNew({ date: day, allDay: true, kind: "reminder" });
+        else if (to && to !== day) p.onNew({ date: day < to ? day : to, endDate: day < to ? to : day, allDay: true });
+      }, () => setRange(null));
   }
 
-  const thisWeek = new Set(Array.from({ length: 7 }, (_, i) => addDays(p.today, i - ((fromKey(p.today).getDay() - p.prefs.weekStart + 7) % 7))));
-
   return (
-    <div className="cal-month" data-density={p.prefs.density} data-weeknumbers={p.prefs.weekNumbers}>
+    <div className="cal-month" data-compact={compact} data-dots={dots} data-weeknumbers={p.prefs.weekNumbers}>
       <div className="cal-month-head" aria-hidden="true">
-        {p.prefs.weekNumbers && <span className="cal-wk-head">Wk</span>}
+        {p.prefs.weekNumbers && <span>Wk</span>}
         {headers.map(d => <span key={d} data-weekend={d === 0 || d === 6}>{WEEKDAY[d]}</span>)}
       </div>
-      <div className="cal-month-body" ref={body} style={{ gridTemplateRows: `repeat(${weeks}, minmax(0, 1fr))`, maxHeight: weeks * 118 }} role="grid" aria-label={`${MONTHS[c.getMonth()]} ${c.getFullYear()}`}>
+      <div className="cal-month-body" ref={body} style={{ gridTemplateRows: `repeat(${weeks}, minmax(42px, 1fr))` }}
+        role="grid" aria-label={`${MONTHS[c.getMonth()]} ${c.getFullYear()}`}>
         {Array.from({ length: weeks }, (_, row) => (
           <div className="cal-month-row" role="row" key={row}>
             {p.prefs.weekNumbers && <span className="cal-wk">{isoWeek(days[row * 7 + (p.prefs.weekStart ? 0 : 1)])}</span>}
             {days.slice(row * 7, row * 7 + 7).map(day => {
-              const list = fromKey(day).getMonth() === c.getMonth() ? p.occ.get(day) ?? [] : [];
-              const { shown, lines } = fitChips(list, bodyHeight / weeks - 41, p.prefs.density === "compact");
-              const more = list.length - shown.length;
+              const list = p.occ.get(day) ?? [];
+              const { shown, more } = monthCapacity(list.length, rowHeight - 34, compact);
+              // Use spare height for due times before truncating a reminder's title.
+              const spare = rowHeight - 34 - shown * 25 - (more ? 19 : 0);
+              const stacked = compact ? [] : list.slice(0, shown)
+                .filter(o => !o.event.allDay && o.event.start !== null)
+                .sort((a, b) => b.event.title.length - a.event.title.length)
+                .slice(0, Math.max(0, Math.floor(spare / 14)));
               const d = fromKey(day);
               return (
                 <div key={day} role="gridcell" data-day={day} className="cal-cell"
                   data-outside={d.getMonth() !== c.getMonth()} data-today={day === p.today}
-                  data-selected={day === p.selected} data-weekend={isWeekend(day)} data-this-week={thisWeek.has(day)}
-                  data-in-range={!!lo && day >= lo && day <= hi!} data-drop={chips.drag?.over === day}
+                  data-selected={day === p.selected} data-weekend={isWeekend(day)}
+                  data-in-range={!!range && day >= range[0] && day <= range[1]} data-drop={chips.over === day}
                   aria-selected={day === p.selected}
                   onPointerDown={e => pressCell(e, day)}
-                  onDoubleClick={e => { if (!(e.target as Element).closest("button")) p.onNew({ date: day, allDay: true }); }}>
+                  >
                   <div className="cal-cell-head">
-                    <button type="button" className="cal-daynum" title="Open day" onClick={() => p.onOpenDay(day)}>{d.getDate() === 1 ? `${MONTHS[d.getMonth()].slice(0, 3)} 1` : d.getDate()}</button>
-                    <span className="cal-cell-tools">
-                      <button type="button" aria-label={`New event on ${day}`} title="New event" onClick={() => p.onNew({ date: day, allDay: true })}><Plus size={13} /></button>
-                    </span>
+                    <button type="button" className="cal-daynum" aria-label={`Week of ${dayLabel(day)}`}
+                      title="Open week" onClick={() => p.onOpenWeek(day)}>{d.getDate()}</button>
+                    {!dots && <button type="button" className="cal-cell-add" aria-label={`New reminder on ${day}`}
+                      title="New reminder" onClick={() => p.onNew({ date: day, allDay: true, kind: "reminder" })}><Plus size={14} /></button>}
                   </div>
-                  <div className="cal-cell-events">
-                    {shown.map((o, i) => <Chip key={o.key} o={o} lines={lines[i]} color={p.colorOf(o.event)} hour24={p.prefs.hour24} weekStart={p.prefs.weekStart} fresh={p.fresh}
-                      dragging={chips.drag?.key === o.key} onPointerDown={e => chips.start(e, o)} />)}
-                    {more > 0 && <button type="button" className="cal-more"
-                      onClick={e => { const r = (e.currentTarget.closest(".cal-cell") as HTMLElement).getBoundingClientRect(); setOverflow({ day, x: r.left, y: r.top }); }}>
-                      {more} more</button>}
-                  </div>
+                  {dots ? list.length > 0 && <button type="button" className="cal-dots"
+                    aria-label={`${list.length} events on ${day}`} onClick={() => setMoreDay(day)}>
+                    {list.slice(0, 3).map(o => <i key={o.key} data-color={p.colorOf(o.event)} />)}
+                    {list.length > 3 && <span>+</span>}
+                  </button> : <>
+                    {list.slice(0, shown).map(o => chips.chip(o, false, stacked.includes(o)))}
+                    {more > 0 && <button type="button" className="cal-more" onClick={() => setMoreDay(day)}>+{more} more</button>}
+                  </>}
                 </div>
               );
             })}
           </div>
         ))}
       </div>
-      {overflow && (
-        <div className="cal-overflow" style={{ left: Math.min(overflow.x - 8, window.innerWidth - 300), top: Math.min(overflow.y - 8, window.innerHeight - 380) }}>
-          <header>
-            <strong>{fromKey(overflow.day).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</strong>
-            <button type="button" onClick={() => { setOverflow(null); p.onOpenDay(overflow.day); }}>Open day</button>
-          </header>
-          <div>
-            {(p.occ.get(overflow.day) ?? []).map(o => <Chip key={o.key} o={o} lines={2} color={p.colorOf(o.event)} hour24={p.prefs.hour24} weekStart={p.prefs.weekStart} fresh={p.fresh}
-              onPointerDown={e => { e.stopPropagation(); setOverflow(null); p.onOpen(o); }} />)}
-          </div>
-        </div>
-      )}
+      {moreDay && <DayEvents p={p} day={moreDay} close={() => setMoreDay(null)} />}
     </div>
   );
 }
 
-// ---------- Week ----------
-
-/** The week as a short list: one row a day, with its events side by side. */
-export function WeekList(p: ViewProps & { days: string[] }) {
-  const chips = useChipDrag(p.onOpen, (o, day) => p.onMove(o, day));
-  return (
-    <div className="cal-weeklist">
-      {p.days.map(day => {
-        const d = fromKey(day);
-        return (
-          <section key={day} className="cal-weekrow" data-day={day} data-today={day === p.today} data-drop={chips.drag?.over === day}
-            onDoubleClick={e => { if (!(e.target as Element).closest("button")) p.onNew({ date: day, allDay: true }); }}>
-            <button type="button" className="cal-weekrow-day" onClick={() => p.onOpenDay(day)} title="Open day">
-              <strong>{d.getDate()}</strong><span>{WEEKDAY[d.getDay()]}</span>
-            </button>
-            <div className="cal-weekrow-events">
-              {(p.occ.get(day) ?? []).map(o => <Chip key={o.key} o={o} lines={1} named color={p.colorOf(o.event)} hour24={p.prefs.hour24} weekStart={p.prefs.weekStart} fresh={p.fresh}
-                dragging={chips.drag?.key === o.key} onPointerDown={e => chips.start(e, o)} />)}
-            </div>
-            <button type="button" className="cal-weekrow-add" aria-label={`New event on ${day}`} title="New event" onClick={() => p.onNew({ date: day, allDay: true })}><Plus size={15} /></button>
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-// ---------- Day ----------
-
-const HOUR = 52;
-const SNAP = 15;
-const snap = (m: number) => Math.max(0, Math.min(24 * 60, Math.round(m / SNAP) * SNAP));
-
-export function TimeGrid(p: ViewProps & { days: string[] }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [now, setNow] = useState(() => new Date());
-  const [ghost, setGhost] = useState<{ day: string; start: number; end: number; key?: string } | null>(null);
-  const chips = useChipDrag(p.onOpen, (o, day) => p.onMove(o, day));
-
-  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(t); }, []);
+/** Dated tasks stay together even when no times have been assigned. */
+export function WeekCards(p: ViewProps & { days: string[] }) {
+  const chips = useChips(p);
+  const strip = useRef<HTMLDivElement>(null);
+  const [peek, setPeek] = useState<string | null>(null);
   const first = p.days[0];
   useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const earliest = Math.min(...p.days.flatMap(d => (p.occ.get(d) ?? []).filter(o => !o.event.allDay).map(o => o.event.start ?? 1440)), 8 * 60);
-    const target = p.days.includes(p.today) ? Math.min(now.getHours() * 60 - 90, earliest - 30) : earliest - 30;
-    el.scrollTop = Math.max(0, target) / 60 * HOUR;
-    // Only when the shown days change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [first, p.days.length]);
+    setPeek(null);
+    const el = strip.current!;
+    const col = el.querySelector<HTMLElement>("[data-selected=true]");
+    if (col) el.scrollLeft = col.offsetLeft - (el.clientWidth - col.offsetWidth) / 2;
+  }, [first, p.selected]);
+  return <div className="cal-week-cards" ref={strip}>
+    {p.days.map(day => {
+      const d = fromKey(day);
+      const list = p.occ.get(day) ?? [];
+      return <section key={day} className="cal-week-column" data-day={day} data-today={p.today === day}
+        aria-label={dayLabel(day)} data-selected={p.selected === day} data-drop={chips.over === day}>
+        <header>
+          <button type="button" className="cal-week-label" onClick={() => setPeek(day)} title={dayLabel(day)}>
+            <span>{WEEKDAY[d.getDay()]}</span><strong>{d.getDate()}</strong>
+          </button>
+          <button type="button" className="cal-icon" aria-label={`New reminder on ${day}`} title="Add reminder"
+            onClick={() => p.onNew({ date: day, allDay: true, kind: "reminder" })}><Plus size={15} /></button>
+        </header>
+        <div className="cal-week-stack">
+          {list.map(o => chips.chip(o, true))}
+          <button type="button" className="cal-week-add" aria-label={`Add to ${dayLabel(day)}`}
+            onClick={() => p.onNew({ date: day, allDay: true, kind: "reminder" })}><Plus size={13} /> Add</button>
+        </div>
+      </section>;
+    })}
+    {peek && <DayEvents p={p} day={peek} close={() => setPeek(null)} />}
+  </div>;
+}
 
-  const minuteAt = (col: HTMLElement, y: number) => (y - col.getBoundingClientRect().top) / HOUR * 60;
+// The main scroll area owns both axes so headers and the time scale never drift.
+const HOUR = 72;
+type Ghost = { day: string; start: number; end: number; key?: string };
+export function WeekView(p: ViewProps & { days: string[] }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [ghost, setGhost] = useState<Ghost | null>(null);
+  const [peek, setPeek] = useState<string | null>(null);
+  const chips = useChips(p);
+  const gesture = useGesture();
+  const first = p.days[0];
+  const hour24 = p.prefs.hour24;
+  const grouped = p.days.map(day => {
+    const items = p.occ.get(day) ?? [];
+    const placed = layoutDay(items.filter(o => !inAllDayRow(o)));
+    return { day, placed, allDay: items.filter(inAllDayRow) };
+  });
+
+  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(t); }, []);
+  useLayoutEffect(() => {
+    setPeek(null);
+    const el = scroller.current!;
+    const earliest = Math.min(...grouped.flatMap(g => g.placed.map(o => o.top)), 8 * 60);
+    el.scrollTop = Math.max(0, (earliest - 30) / 60 * HOUR);
+    const col = el.querySelector<HTMLElement>(".cal-col[data-selected=true]");
+    if (col) el.scrollLeft = Math.max(0, col.offsetLeft - (el.clientWidth - col.offsetWidth) / 2);
+  }, [first]);
+  useLayoutEffect(() => {
+    if (!p.fresh) return;
+    scroller.current?.querySelector<HTMLElement>(".cal-block[data-fresh]")?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [p.fresh]);
 
   function pressColumn(e: ReactPointerEvent<HTMLDivElement>, day: string) {
-    if (e.button !== 0 || (e.target as Element).closest(".cal-block")) return;
+    if (e.button || !e.isPrimary || (e.target as Element).closest("button")) return;
     const col = e.currentTarget;
-    const anchor = Math.min(snap(minuteAt(col, e.clientY) - SNAP / 2), 24 * 60 - SNAP);
-    let end = anchor + 60, moved = false;
-    setGhost({ day, start: anchor, end });
-    const move = (ev: PointerEvent) => {
-      moved = true;
-      end = Math.max(anchor + SNAP, snap(minuteAt(col, ev.clientY)));
-      setGhost({ day, start: anchor, end });
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      setGhost(null);
-      p.onNew({ date: day, allDay: false, start: anchor, end: moved ? end : Math.min(anchor + 60, 24 * 60 - 1) });
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    const at = (y: number) => (y - col.getBoundingClientRect().top) / HOUR * 60;
+    const anchor = at(e.clientY);
+    let times = dragTimes(anchor);
+    setGhost({ day, ...times });
+    gesture(e, ev => {
+      times = dragTimes(anchor, at(ev.clientY));
+      setGhost({ day, ...times });
+    }, () => p.onNew({ date: day, allDay: false, ...times }), () => setGhost(null));
   }
 
-  function pressBlock(e: ReactPointerEvent<HTMLElement>, o: Occurrence, mode: "move" | "resize") {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    const ev0 = o.event, x0 = e.clientX, y0 = e.clientY;
-    const length = (ev0.end ?? ev0.start! + 60) - ev0.start!;
-    let moved = false, day = o.date, start = ev0.start!, end = ev0.start! + length;
-    const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
-      moved = true;
-      const delta = snap((ev.clientY - y0) / HOUR * 60 + 600) - 600;
-      if (mode === "resize") { end = Math.max(ev0.start! + SNAP, Math.min(24 * 60, ev0.start! + length + delta)); }
-      else {
-        start = Math.max(0, Math.min(24 * 60 - length, ev0.start! + delta)); end = start + length;
-        day = dayAt(ev.clientX, Math.min(ev.clientY, window.innerHeight - 4)) ?? day;
-      }
-      setGhost({ day, start, end, key: o.key });
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      setGhost(null);
-      if (!moved) { p.onOpen(o); return; }
-      p.onMove(o, day, start, Math.min(end, 24 * 60 - 1));
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+  function pressBlock(e: ReactPointerEvent, o: Occurrence, resize: boolean) {
+    const ev = o.event, start = ev.start!, end = ev.end ?? start + 60;
+    const scrollerY = scroller.current!.scrollTop;
+    let times = { start, end };
+    gesture(e, (pointer, over) => {
+      const offset = pointer.clientY - e.clientY + scroller.current!.scrollTop - scrollerY;
+      times = shiftTimes(start, end, offset / HOUR * 60, resize);
+      setGhost({ day: resize ? o.date : over ?? o.date, ...times, key: o.key });
+    }, (moved, over) => {
+      if (!moved) p.onOpen(o);
+      else if (resize || over) p.onMove(o, resize ? o.date : over!, times.start, times.end);
+    }, () => setGhost(null));
   }
 
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const hours = Array.from({ length: 24 }, (_, h) => h);
-  const single = p.days.length === 1;
-
   return (
-    <div className="cal-time" data-single={single} style={{ ["--cols" as string]: p.days.length }}>
-      {!single && <div className="cal-time-head">
-        <span className="cal-gutter">{p.prefs.weekNumbers ? `W${isoWeek(p.days[0])}` : ""}</span>
-        {p.days.map(day => {
-          const d = fromKey(day);
-          return (
-            <button type="button" key={day} className="cal-time-day" data-today={day === p.today} data-weekend={isWeekend(day)}
-              onClick={() => p.onOpenDay(day)}>
-              <span>{single ? d.toLocaleDateString(undefined, { weekday: "long" }) : WEEKDAY[d.getDay()]}</span>
-              <strong>{d.getDate()}</strong>
-            </button>
-          );
-        })}
-      </div>}
-      <div className="cal-allday">
-        <span className="cal-gutter" />
-        {p.days.map(day => (
-          <div key={day} className="cal-allday-cell" data-day={day} data-drop={chips.drag?.over === day}
-            onDoubleClick={e => { if (!(e.target as Element).closest("button")) p.onNew({ date: day, allDay: true }); }}>
-            {(p.occ.get(day) ?? []).filter(o => o.event.allDay).map(o => <Chip key={o.key} o={o} color={p.colorOf(o.event)}
-              hour24={p.prefs.hour24} weekStart={p.prefs.weekStart} fresh={p.fresh} dragging={chips.drag?.key === o.key} onPointerDown={e => chips.start(e, o)} />)}
-          </div>
-        ))}
-      </div>
-      <div className="cal-time-scroll" ref={scroller}>
-        <div className="cal-time-body" style={{ height: 24 * HOUR }}>
-          <div className="cal-hours" aria-hidden="true">
-            {hours.map(h => <span key={h} style={{ top: h * HOUR }}>{h ? formatTime(h * 60, p.prefs.hour24) : ""}</span>)}
-          </div>
+    <div className="cal-time" ref={scroller} style={{ "--hour": `${HOUR}px` } as CSSProperties}>
+      <div className="cal-time-grid">
+        <div className="cal-time-head">
+          <span className="cal-gutter">{p.prefs.weekNumbers ? `W${isoWeek(p.days[p.prefs.weekStart ? 0 : 1])}` : ""}</span>
           {p.days.map(day => {
-            const placed = layoutDay(p.occ.get(day) ?? []);
-            return (
-              <div key={day} className="cal-col" data-day={day} data-today={day === p.today} data-weekend={isWeekend(day)}
-                onPointerDown={e => pressColumn(e, day)}>
-                {placed.map(({ occ: o, top, bottom, column, columns }) => {
-                  const moving = ghost?.key === o.key;
-                  const color = p.colorOf(o.event);
-                  const height = Math.max(18, (bottom - top) / 60 * HOUR - 2);
-                  return (
-                    <div key={o.key} className="cal-block" data-color={color} data-done={o.done} data-moving={moving || undefined} data-fresh={p.fresh === o.event.id || undefined}
-                      data-short={height < 38}
-                      style={{ top: top / 60 * HOUR + 1, height, left: `calc(${column / columns * 100}% + 2px)`, width: `calc(${100 / columns}% - 5px)` }}
-                      onPointerDown={e => pressBlock(e, o, "move")}>
-                      <strong>{o.event.title}</strong>
-                      <span>{formatRange(o.event, p.prefs.hour24)}{o.event.location ? ` · ${o.event.location}` : ""}</span>
-                      <i className="cal-block-resize" onPointerDown={e => pressBlock(e, o, "resize")} />
-                    </div>
-                  );
-                })}
-                {ghost && ghost.day === day && (
-                  <div className="cal-ghost" style={{ top: ghost.start / 60 * HOUR, height: Math.max(12, (ghost.end - ghost.start) / 60 * HOUR) }}>
-                    {formatTime(ghost.start, p.prefs.hour24)} – {formatTime(ghost.end, p.prefs.hour24)}
-                  </div>
-                )}
-                {day === p.today && <div className="cal-now" style={{ top: nowMin / 60 * HOUR }} aria-hidden="true" />}
-              </div>
-            );
+            const d = fromKey(day);
+            return <button type="button" key={day} className="cal-time-day" data-day={day} data-today={day === p.today}
+              data-selected={day === p.selected} aria-label={dayLabel(day)} title="Show events"
+              onClick={() => { p.onSelectDay(day); setPeek(day); }}>
+              <span>{WEEKDAY[d.getDay()]}</span><strong>{d.getDate()}</strong>
+            </button>;
           })}
+          <span className="cal-gutter cal-all-label">Tasks<br />All day</span>
+          {grouped.map(({ day, allDay }) => (
+            <div key={"all-" + day} className="cal-allday-cell" data-day={day} data-drop={chips.over === day}
+              onDoubleClick={e => { if (!(e.target as Element).closest("button")) p.onNew({ date: day, allDay: true, kind: "reminder" }); }}>
+              {allDay.slice(0, 2).map(o => chips.chip(o))}
+              {allDay.length > 2 && <button type="button" className="cal-more" onClick={() => setPeek(day)}>+{allDay.length - 2} more</button>}
+              {!allDay.length && <button type="button" className="cal-all-add" aria-label={`New reminder on ${day}`}
+                onClick={() => p.onNew({ date: day, allDay: true, kind: "reminder" })}><Plus size={13} /></button>}
+            </div>
+          ))}
+        </div>
+        <div className="cal-time-body">
+          <div className="cal-hours" aria-hidden="true">
+            {Array.from({ length: 24 }, (_, h) => <span key={h} style={{ top: h * HOUR }}>{formatTime(h * 60, hour24)}</span>)}
+          </div>
+          {grouped.map(({ day, placed }) => (
+            <div key={day} className="cal-col" data-day={day} data-selected={day === p.selected}
+              data-today={day === p.today} data-weekend={isWeekend(day)} onPointerDown={e => pressColumn(e, day)}>
+              {placed.map(({ occ: o, top, bottom, column, columns }) => {
+                const height = (bottom - top) / 60 * HOUR - 2;
+                return (
+                  <button type="button" key={o.key} className="cal-block" data-color={p.colorOf(o.event)}
+                    data-done={o.done} data-moving={ghost?.key === o.key || undefined} data-fresh={p.fresh === o.event.id || undefined}
+                    data-short={height < 41} data-medium={height < 70} title={caption(o, hour24)} aria-label={caption(o, hour24)}
+                    style={{ top: Math.min(top / 60 * HOUR + 1, HOUR * 24 - 16), height: Math.max(15, height),
+                      left: `calc(${column / columns * 100}% + 1px)`, width: `calc(${100 / columns}% - 2px)` }}
+                    onPointerDown={e => pressBlock(e, o, false)} onClick={e => { if (!e.detail) p.onOpen(o); }}>
+                    <strong>{o.event.title}</strong>
+                    <span>{formatRange(o.event, hour24)}</span>
+                    {height > 60 && o.event.location && <small>{o.event.location}</small>}
+                    <i className="cal-block-resize" title="Drag to resize" onPointerDown={e => pressBlock(e, o, true)} />
+                  </button>
+                );
+              })}
+              {ghost?.day === day && <div className="cal-ghost" style={{ top: ghost.start / 60 * HOUR, height: (ghost.end - ghost.start) / 60 * HOUR }}>
+                {formatTime(ghost.start, hour24)} – {formatTime(ghost.end, hour24)}
+              </div>}
+              {day === p.today && <div className="cal-now" style={{ top: nowMin / 60 * HOUR }} aria-hidden="true" />}
+            </div>
+          ))}
         </div>
       </div>
+      {peek && <DayEvents p={p} day={peek} close={() => setPeek(null)} />}
     </div>
   );
 }
 
-// ---------- Year ----------
-
 export function YearView(p: ViewProps & { onOpenMonth: (key: string) => void }) {
   const year = fromKey(p.cursor).getFullYear();
-  const heads = Array.from({ length: 7 }, (_, i) => WEEKDAY_SHORT[(i + p.prefs.weekStart) % 7]);
+  const [peek, setPeek] = useState<string | null>(null);
+  useEffect(() => setPeek(null), [year]);
+  const heads = weekDays(p.cursor, p.prefs.weekStart).map(d => WEEKDAY[fromKey(d).getDay()].slice(0, 2));
   return (
     <div className="cal-year">
       {MONTHS.map((name, m) => {
         const days = monthGrid(year, m, p.prefs.weekStart);
-        const monthKey = `${year}-${String(m + 1).padStart(2, "0")}-01`;
+        const key = `${year}-${String(m + 1).padStart(2, "0")}`;
+        const active = new Set(days.filter(day => day.startsWith(key))
+          .flatMap(day => (p.occ.get(day) ?? []).map(o => o.event.id + "@" + o.startDate))).size;
         return (
-          <section key={name} className="cal-year-month" data-current={fromKey(p.today).getFullYear() === year && fromKey(p.today).getMonth() === m}>
-            <button type="button" className="cal-year-name" onClick={() => p.onOpenMonth(monthKey)}>{name}</button>
+          <section key={name} className="cal-year-month" data-current={p.today.startsWith(key)}>
+            <button type="button" className="cal-year-name" onClick={() => p.onOpenMonth(key + "-01")}>
+              {name}{active > 0 && <small>{active} {active === 1 ? "item" : "items"}</small>}<ChevronRight size={13} />
+            </button>
             <div className="cal-year-grid">
-              {heads.map((h, i) => <span key={i} className="cal-year-head">{h}</span>)}
+              {heads.map(h => <span key={h} className="cal-year-head">{h}</span>)}
               {days.map(day => {
-                const inMonth = fromKey(day).getMonth() === m;
-                const count = inMonth ? (p.occ.get(day)?.length ?? 0) : 0;
-                return inMonth ? (
-                  <button type="button" key={day} className="cal-year-day" data-today={day === p.today} data-weekend={isWeekend(day)}
-                    data-load={Math.min(count, 3)} onClick={() => p.onOpenDay(day)}
-                    aria-label={`${day}${count ? `, ${count} event${count > 1 ? "s" : ""}` : ""}`}>
-                    {fromKey(day).getDate()}
-                  </button>
-                ) : <span key={day} />;
+                if (!day.startsWith(key)) return <span key={day} />;
+                const list = p.occ.get(day) ?? [];
+                const label = `${dayLabel(day)}${list.length ? " · " + list.map(o => o.event.title).join(", ") : ""}`;
+                return <button type="button" key={day} className="cal-year-day" data-today={day === p.today} data-weekend={isWeekend(day)}
+                  data-color={list.length ? p.colorOf(list[0].event) : undefined} data-load={Math.min(list.length, 3)}
+                  onClick={() => { p.onSelectDay(day); setPeek(day); }} aria-label={label} title={label}>
+                  {fromKey(day).getDate()}
+                </button>;
               })}
             </div>
           </section>
         );
       })}
-    </div>
-  );
-}
-
-// ---------- Agenda ----------
-
-export function AgendaView(p: ViewProps & { from: string; days: number }) {
-  const list = Array.from({ length: p.days }, (_, i) => addDays(p.from, i)).filter(d => (p.occ.get(d) ?? []).length);
-  if (!list.length) {
-    return <div className="cal-agenda-empty"><p>Nothing planned for the next {p.days} days.</p>
-      <button type="button" onClick={() => p.onNew({ date: p.from, allDay: true })}><Plus size={14} /> New event</button></div>;
-  }
-  return (
-    <div className="cal-agenda">
-      {list.map(day => {
-        const d = fromKey(day);
-        return (
-          <section key={day} className="cal-agenda-day" data-today={day === p.today}>
-            <button type="button" className="cal-agenda-date" onClick={() => p.onOpenDay(day)}>
-              <strong>{d.getDate()}</strong>
-              <span>{d.toLocaleDateString(undefined, { weekday: "long" })}<small>{d.toLocaleDateString(undefined, { month: "short" })}</small></span>
-            </button>
-            <ul>
-              {(p.occ.get(day) ?? []).map(o => (
-                <li key={o.key} data-color={p.colorOf(o.event)} data-done={o.done}>
-                  <button type="button" className="cal-check" role="checkbox" style={o.event.id.startsWith("mod:") ? { visibility: "hidden" } : undefined} aria-checked={o.done} aria-label={`Done: ${o.event.title}`}
-                    onClick={() => p.onToggleDone(o)}>{o.done && <Check size={11} strokeWidth={3} />}</button>
-                  <button type="button" className="cal-agenda-item" onClick={() => p.onOpen(o)}>
-                    <time>{o.event.allDay ? "" : formatRange(o.event, p.prefs.hour24)}</time>
-                    <span className="cal-agenda-title">{o.event.title}</span>
-                    <span className="cal-agenda-meta">
-                      {o.event.location && <><MapPin size={12} />{o.event.location}</>}
-                      {o.event.repeat !== "none" && <RepeatIcon size={12} aria-label="Repeats" />}
-                      {o.event.remind !== null && <Bell size={12} aria-label="Reminder" />}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      {peek && <DayEvents p={p} day={peek} close={() => setPeek(null)} />}
     </div>
   );
 }

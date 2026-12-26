@@ -24,6 +24,8 @@ export type Routine = {
   targets: Record<string, number>;
   /** The blocks ticked off, by date ("2026-12-01") as block ids. */
   log: Record<string, string[]>;
+  /** A copy of each finished block, preserved even when its schedule changes. */
+  completed?: Record<string, RoutineBlock[]>;
   /** A desktop notification when a block starts. */
   alerts: boolean;
 };
@@ -37,17 +39,23 @@ export const newRoutineId = () => `r${Date.now().toString(36)}${Math.random().to
 export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export const DEFAULT_CATEGORIES: RoutineCategory[] = [
-  { id: "work", name: "Work", color: "#ff3333" },
-  { id: "meals", name: "Meals", color: "#00cc33" },
-  { id: "physical", name: "Physical", color: "#ffff99" },
-  { id: "fun", name: "Fun", color: "#ccffff" },
-  { id: "social", name: "Social", color: "#9999ff" },
-  { id: "rest", name: "Rest", color: "#c0c0c0" },
+  { id: "work", name: "Work", color: "#7294c7" },
+  { id: "meals", name: "Meals", color: "#70a186" },
+  { id: "physical", name: "Physical", color: "#de9c5d" },
+  { id: "fun", name: "Fun", color: "#65abb4" },
+  { id: "social", name: "Social", color: "#a28acd" },
+  { id: "rest", name: "Rest", color: "#c78d97" },
 ];
 
 export function emptyRoutine(): Routine {
-  return { id: "main", title: "My Weekly Routine", from: 7 * 60 + 30, to: 22 * 60, step: 30, categories: DEFAULT_CATEGORIES.map(c => ({ ...c })), blocks: [],
+  return { id: "main", title: "My Weekly Routine", from: 0, to: DAY_MIN, step: 30, categories: DEFAULT_CATEGORIES.map(c => ({ ...c })), blocks: [],
     targets: {}, log: {}, alerts: false };
+}
+
+/** The routine stretched to the whole day, midnight to midnight. Blocks stay where they are. */
+export function fullDay(r: Routine): Routine {
+  const end = r.blocks.reduce((latest, b) => Number.isFinite(b.end) ? Math.max(latest, b.end) : latest, r.to);
+  return { ...r, from: 0, to: Math.min(LATEST, Math.max(DAY_MIN, end)) };
 }
 
 /** Accepts a saved routine, filling in anything missing. */
@@ -56,19 +64,19 @@ export function readRoutine(raw: unknown): Routine {
   if (!raw || typeof raw !== "object") return base;
   const r = raw as Partial<Routine>;
   const plain = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
-  const from = Number.isFinite(r.from) ? Math.max(0, Math.min(DAY_MIN - 60, r.from!)) : base.from;
-  return {
+  return fullDay({
     id: typeof r.id === "string" && r.id ? r.id : base.id,
     title: typeof r.title === "string" ? r.title : base.title,
-    from,
-    to: Number.isFinite(r.to) ? Math.max(from + 60, Math.min(LATEST, r.to!)) : base.to,
+    from: 0,
+    to: Number.isFinite(r.to) ? r.to! : base.to,
     step: r.step === 15 || r.step === 60 ? r.step : 30,
     categories: Array.isArray(r.categories) && r.categories.length ? r.categories : base.categories,
     blocks: Array.isArray(r.blocks) ? r.blocks.filter(b => b && typeof b.id === "string") : [],
     targets: plain(r.targets) ? r.targets! : {},
     log: plain(r.log) ? r.log! : {},
+    ...(plain(r.completed) ? { completed: r.completed } : {}),
     alerts: r.alerts === true,
-  };
+  });
 }
 
 /** The rows of the timetable, as start times. */
@@ -154,22 +162,22 @@ export function exampleBlocks(): RoutineBlock[] {
   };
   return [
     b(0, 4, "7:30", "8:00", "Wake up, get ready", "work"),
-    b(0, 4, "8:00", "8:30", "- - - - - - Commute - - - - - -", "work"),
-    b(0, 4, "8:30", "12:00", "WORK", "work"),
-    b(5, 6, "7:30", "8:30", "zzz", "rest"),
+    b(0, 4, "8:00", "8:30", "Commute", "work"),
+    b(0, 4, "8:30", "12:00", "Work", "work"),
+    b(5, 6, "7:30", "8:30", "Sleep in", "rest"),
     b(5, 6, "8:30", "9:00", "Wake up", "work"),
     b(5, 5, "9:00", "10:30", "Laundry, clean house", "work"),
     b(5, 5, "10:30", "12:00", "Fix things around the house", "work"),
     b(6, 6, "9:00", "10:00", "Personal finance", "work"),
-    b(6, 6, "10:00", "12:00", "Relax; read", "fun"),
+    b(6, 6, "10:00", "12:00", "Relax and read", "fun"),
     ...[0, 1, 2, 3, 4, 5, 6].map(d => b(d, d, "12:00", "13:00", "Lunch", "meals")),
-    b(0, 4, "13:00", "17:00", "WORK", "work"),
+    b(0, 4, "13:00", "17:00", "Work", "work"),
     b(5, 5, "13:00", "16:00", "Adventure time", "physical"),
     b(6, 6, "13:00", "16:30", "Hang out with family or friends", "social"),
-    b(0, 4, "17:00", "17:30", "- - - - - - Commute - - - - - -", "work"),
+    b(0, 4, "17:00", "17:30", "Commute", "work"),
     ...[0, 1, 2, 3, 4].map(d => b(d, d, "17:30", "19:00", "Dinner", "meals")),
     b(5, 6, "16:30", "17:30", "Dinner", "meals"),
-    b(0, 0, "19:00", "20:00", "Dishes; clean", "work"),
+    b(0, 0, "19:00", "20:00", "Dishes and cleaning", "work"),
     b(1, 1, "19:00", "20:00", "Grocery shopping", "work"),
     b(2, 2, "19:00", "20:00", "Run errands", "work"),
     b(3, 3, "19:00", "20:00", "Online chores", "work"),
@@ -177,7 +185,7 @@ export function exampleBlocks(): RoutineBlock[] {
     b(5, 5, "17:30", "20:00", "Yardwork", "work"),
     b(6, 6, "17:30", "18:30", "Relax outside", "fun"),
     b(6, 6, "18:30", "20:00", "Work around house", "work"),
-    ...[0, 1, 2, 3, 4, 5, 6].map(d => b(d, d, "20:00", "22:00", d % 2 ? "Netflix; relax" : "Games, Netflix", "fun")),
+    ...[0, 1, 2, 3, 4, 5, 6].map(d => b(d, d, "20:00", "22:00", d % 2 ? "Netflix and relax" : "Games, Netflix", "fun")),
   ];
 }
 
@@ -202,18 +210,61 @@ export function twinOn(blocks: readonly RoutineBlock[], b: RoutineBlock, day: nu
   return blocks.find(x => x.day0 === day && x.day1 === day && x.start === b.start && x.end === b.end && x.label === b.label && x.category === b.category);
 }
 
-/** Copies a one-day block to another day. What was there at that time makes room: shortened, split or removed. */
+/** Resolve in drawing order, so an older save has the same visible schedule it
+ * had before. Work in minutes, independent of the editor's current row size.
+ * Each day also needs the previous day's spill and the next day's early hours. */
+export function resolveRoutineBlocks(blocks: readonly RoutineBlock[], erase: readonly RoutineBlock[] = []): RoutineBlock[] {
+  const days = explodeDays(blocks);
+  const cuts = Array.from({ length: 7 }, () => [] as { start: number; end: number; index: number }[]);
+  const covered = erase.length ? days.concat(explodeDays(erase)) : days;
+  covered.forEach(({ day0, start, end }, index) => {
+    if (end <= start || !cuts[day0]) return;
+    cuts[day0].push({ start, end, index });
+    if (end > DAY_MIN) cuts[(day0 + 1) % 7].push({ start: start - DAY_MIN, end: end - DAY_MIN, index });
+    if (start < LATEST - DAY_MIN) cuts[(day0 + 6) % 7].push({ start: start + DAY_MIN, end: end + DAY_MIN, index });
+  });
+  for (const list of cuts) list.sort((a, b) => a.start - b.start);
+
+  const used = new Set(days.map(b => b.id));
+  const out: RoutineBlock[] = [];
+  days.forEach((b, i) => {
+    if (!cuts[b.day0] || b.end <= b.start) return;
+    let cursor = b.start;
+    const first = out.length;
+    function keep(end: number) {
+      if (end <= cursor) return;
+      if (cursor === b.start && end === b.end) { out.push(b); return; }
+      // Preserve the first surviving piece's identity. Stable suffixes keep
+      // the others selectable across previews, undo and reloading old saves.
+      let id = b.id;
+      if (out.length > first) {
+        id += `@${cursor}`;
+        while (used.has(id)) id += "x";
+        used.add(id);
+      }
+      out.push({ ...b, id, start: cursor, end });
+    }
+    for (const cut of cuts[b.day0]) {
+      if (cut.start >= b.end || cursor >= b.end) break;
+      if (cut.index <= i || cut.end <= cursor) continue;
+      keep(cut.start);
+      cursor = cut.end;
+    }
+    keep(b.end);
+  });
+  return out;
+}
+
+/** Moving or resizing gives the edited block priority even if it was created first. */
+export function placeRoutineBlock(blocks: readonly RoutineBlock[], block: RoutineBlock): RoutineBlock[] {
+  return resolveRoutineBlocks([...blocks.filter(b => b.id !== block.id), block]);
+}
+
+/** Copies a one-day block to another day, making room for its exact time range. */
 export function copyToDay(blocks: readonly RoutineBlock[], id: string, day: number, makeId: () => string): RoutineBlock[] {
   const b = blocks.find(x => x.id === id);
   if (!b || b.day0 === day) return [...blocks];
-  const out = blocks.flatMap(x => {
-    if (x.day0 !== day || x.end <= b.start || x.start >= b.end) return [x];
-    const parts: RoutineBlock[] = [];
-    if (x.start < b.start) parts.push({ ...x, end: b.start });
-    if (x.end > b.end) parts.push({ ...x, id: parts.length ? makeId() : x.id, start: b.end });
-    return parts;
-  });
-  return [...out, { ...b, id: makeId(), day0: day, day1: day }];
+  return placeRoutineBlock(blocks, { ...b, id: makeId(), day0: day, day1: day });
 }
 
 // ---------- Where the week is now ----------
@@ -346,14 +397,12 @@ export function cellsToBoxes(cells: Iterable<string>): GridBox[] {
  * lose those squares (splitting if they must); untouched blocks keep their exact times.
  */
 export function paintCells(r: Routine, cells: ReadonlySet<string>, category: string | null, makeId: () => string): RoutineBlock[] {
-  const out: RoutineBlock[] = [];
-  for (const b of r.blocks) {
-    const own = boxCells(blockBox(b, r));
-    if (!own.some(c => cells.has(c))) { out.push(b); continue; }
-    cellsToBoxes(own.filter(c => !cells.has(c))).forEach((x, i) => out.push({ ...b, id: i ? makeId() : b.id, ...boxTimes(x, r) }));
-  }
-  if (category) for (const x of cellsToBoxes(cells)) out.push({ id: makeId(), ...boxTimes(x, r), label: "", category });
-  return out;
+  const strokes = cellsToBoxes(cells).map(x => ({
+    id: makeId(), ...boxTimes(x, r), label: "", category: category ?? "",
+  }));
+  return category === null
+    ? resolveRoutineBlocks(r.blocks, strokes)
+    : resolveRoutineBlocks([...r.blocks, ...strokes]);
 }
 
 // ---------- Ready-made weeks ----------
@@ -369,15 +418,15 @@ const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 export type Starter = { id: string; name: string; blurb: string; build: () => Pick<Routine, "from" | "to" | "step" | "blocks"> };
 
 export const STARTERS: Starter[] = [
-  { id: "office", name: "Office week", blurb: "Nine to five, chores after dinner, free weekends.",
-    build: () => ({ from: 7 * 60 + 30, to: 22 * 60, step: 30, blocks: exampleBlocks() }) },
+  { id: "office", name: "Office week", blurb: "Workdays, shared meals and weekend plans.",
+    build: () => ({ from: 0, to: DAY_MIN, step: 30, blocks: exampleBlocks() }) },
   { id: "student", name: "Student week", blurb: "Classes, study blocks, sport and a night off.",
     build: () => {
       const b = maker();
-      return { from: 7 * 60, to: 23 * 60, step: 30, blocks: [
+      return { from: 0, to: DAY_MIN, step: 30, blocks: [
         b(0, 4, "7:00", "7:30", "Wake up", "rest"),
         b(0, 4, "7:30", "8:00", "Breakfast", "meals"),
-        b(0, 4, "8:00", "12:00", "CLASSES", "work"),
+        b(0, 4, "8:00", "12:00", "Classes", "work"),
         ...ALL_DAYS.map(d => b(d, d, "12:00", "13:00", "Lunch", "meals")),
         b(0, 4, "13:00", "15:00", "Classes", "work"),
         b(0, 4, "15:00", "16:30", "Study", "work"),
@@ -398,10 +447,10 @@ export const STARTERS: Starter[] = [
   { id: "deep", name: "Deep work week", blurb: "Hard thinking in the morning, shallow work after lunch.",
     build: () => {
       const b = maker();
-      return { from: 6 * 60 + 30, to: 22 * 60, step: 30, blocks: [
+      return { from: 0, to: DAY_MIN, step: 30, blocks: [
         b(0, 4, "6:30", "7:00", "Wake, water, walk", "physical"),
         b(0, 4, "7:00", "7:30", "Breakfast", "meals"),
-        b(0, 4, "7:30", "10:30", "DEEP WORK", "work"),
+        b(0, 4, "7:30", "10:30", "Deep work", "work"),
         b(0, 4, "10:30", "11:00", "Walk", "physical"),
         b(0, 4, "11:00", "12:30", "Email, meetings", "work"),
         ...ALL_DAYS.map(d => b(d, d, "12:30", "13:30", "Lunch", "meals")),
@@ -419,19 +468,19 @@ export const STARTERS: Starter[] = [
         b(5, 6, "13:30", "18:00", "Friends and family", "social"),
       ] };
     } },
-  { id: "night", name: "Night shift", blurb: "Evening shifts to 2 AM; rows run past midnight.",
+  { id: "night", name: "Night shift", blurb: "Evening shifts with time to unwind after midnight.",
     build: () => {
       const b = maker();
-      return { from: 12 * 60, to: 28 * 60, step: 30, blocks: [
+      return { from: 0, to: LATEST, step: 30, blocks: [
         b(0, 6, "12:00", "13:00", "Wake, breakfast", "meals"),
         b(0, 4, "13:00", "15:00", "Errands", "work"),
         b(0, 4, "15:00", "16:00", "Gym", "physical"),
         b(0, 4, "16:00", "17:00", "Dinner", "meals"),
-        b(0, 4, "17:00", "17:30", "- - - Commute - - -", "work"),
-        b(0, 4, "17:30", "21:30", "NIGHT SHIFT", "work"),
+        b(0, 4, "17:00", "17:30", "Commute", "work"),
+        b(0, 4, "17:30", "21:30", "Night shift", "work"),
         b(0, 4, "21:30", "22:00", "Meal break", "meals"),
-        b(0, 4, "22:00", "26:00", "NIGHT SHIFT", "work"),
-        b(0, 4, "26:00", "26:30", "- - - Commute - - -", "work"),
+        b(0, 4, "22:00", "26:00", "Night shift", "work"),
+        b(0, 4, "26:00", "26:30", "Commute", "work"),
         b(0, 4, "26:30", "28:00", "Wind down", "rest"),
         b(5, 6, "13:00", "18:00", "Friends, family", "social"),
         b(5, 6, "18:00", "19:00", "Dinner", "meals"),

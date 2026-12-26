@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-sketch-spread"
+description = "Enables the save_sketch_spread command without any pre-configured scope."
+commands.allow = ["save_sketch_spread"]
+
+[[permission]]
+identifier = "deny-save-sketch-spread"
+description = "Denies the save_sketch_spread command without any pre-configured scope."
+commands.deny = ["save_sketch_spread"]

@@ -1,0 +1,8 @@
+.qfollow{background:var(--nf-paper);color:var(--nf-ink);border:1px solid var(--nf-line);padding:16px;border-radius:12px;margin:14px 0 24px;overflow-wrap:anywhere}
+.qfollow small,.qfollow p{font-size:13px;color:var(--nf-muted);line-height:1.55}
+.qfollow .nf-row,.qfollow .nf-tools{flex-wrap:wrap;gap:8px}
+.qfollow article,.qfollow .nf-filters{margin-top:12px}
+.qfollow article{border-top:1px solid var(--nf-line);padding-top:14px}
+.qfollow article strong{color:var(--nf-blue);font-size:12px}
+.qfollow blockquote{background:var(--nf-bg);margin:12px 0;padding:14px;border-radius:8px;font-size:14px;line-height:1.5}
+.qfollow .nf-tools{margin-top:10px}

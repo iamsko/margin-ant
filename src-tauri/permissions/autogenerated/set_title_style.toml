@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-title-style"
+description = "Enables the set_title_style command without any pre-configured scope."
+commands.allow = ["set_title_style"]
+
+[[permission]]
+identifier = "deny-set-title-style"
+description = "Denies the set_title_style command without any pre-configured scope."
+commands.deny = ["set_title_style"]

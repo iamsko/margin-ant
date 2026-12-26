@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discard-backdrop"
+description = "Enables the discard_backdrop command without any pre-configured scope."
+commands.allow = ["discard_backdrop"]
+
+[[permission]]
+identifier = "deny-discard-backdrop"
+description = "Denies the discard_backdrop command without any pre-configured scope."
+commands.deny = ["discard_backdrop"]

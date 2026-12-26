@@ -55,6 +55,11 @@ export const DEFAULT_ENDPOINT: Record<Provider, string> = { anthropic: "https://
 /** The address requests go to: the one typed in Settings if it is valid, otherwise the provider's own. */
 export const endpointFor = (provider: Provider, s: ProviderSettings) => cleanEndpoint(s.endpoint) || DEFAULT_ENDPOINT[provider];
 
+export function providerHost(provider: Provider, s: ProviderSettings) {
+  try { return new URL(endpointFor(provider, s)).host || "your AI provider"; }
+  catch { return "your AI provider"; }
+}
+
 const isEffort = (v: unknown): v is Effort => v === "off" || v === "low" || v === "medium" || v === "high";
 const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback);
 
@@ -196,12 +201,25 @@ export function readModelList(provider: Provider, raw: unknown): string[] {
 export const maskKey = (key: string) => (key.length <= 10 ? "••••••" : `${key.slice(0, 6)}…${key.slice(-4)}`);
 
 /** Reads a streamed reply to the end, calling `onPiece` for each bit of text or thinking. Returns whether anything arrived. */
-export async function readStream(provider: Provider, body: ReadableStream<Uint8Array>, onPiece: (p: Piece) => void): Promise<boolean> {
+export async function readStream(provider: Provider, body: ReadableStream<Uint8Array>, onPiece: (p: Piece) => void, requireComplete = false): Promise<boolean> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let got = false;
+  let complete = false, cut = false;
   const handle = (data: string) => {
+    if (requireComplete) {
+      if (data === "[DONE]") complete = true;
+      else {
+        try {
+          const msg = JSON.parse(data);
+          const reason = provider === "openai" ? msg.choices?.[0]?.finish_reason : msg.delta?.stop_reason;
+          if (reason && reason !== "stop" && reason !== "end_turn" && reason !== "stop_sequence") cut = true;
+          if (msg.type === "message_stop" || reason === "stop" || reason === "end_turn") complete = true;
+          if (msg.error) cut = true;
+        } catch { if (data.trim()) cut = true; }
+      }
+    }
     const piece = readEvent(provider, data);
     if (piece) { got = true; onPiece(piece); return; }
     // A stream can report its own failure after it has started.
@@ -222,6 +240,7 @@ export async function readStream(provider: Provider, body: ReadableStream<Uint8A
   // A final event with no blank line after it.
   buffer += decoder.decode();
   if (buffer.trim()) takeEvents(buffer + "\n\n").events.forEach(handle);
+  if (requireComplete && (cut || !complete)) throw new Error("The reply was cut short. No edits were applied.");
   return got;
 }
 

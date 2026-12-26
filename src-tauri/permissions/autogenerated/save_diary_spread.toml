@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-diary-spread"
+description = "Enables the save_diary_spread command without any pre-configured scope."
+commands.allow = ["save_diary_spread"]
+
+[[permission]]
+identifier = "deny-save-diary-spread"
+description = "Denies the save_diary_spread command without any pre-configured scope."
+commands.deny = ["save_diary_spread"]

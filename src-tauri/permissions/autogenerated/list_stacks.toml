@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-stacks"
+description = "Enables the list_stacks command without any pre-configured scope."
+commands.allow = ["list_stacks"]
+
+[[permission]]
+identifier = "deny-list-stacks"
+description = "Denies the list_stacks command without any pre-configured scope."
+commands.deny = ["list_stacks"]

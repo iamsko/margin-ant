@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "noEmit": true, "noUnusedParameters": false },
+  "include": ["./**/*.tsx", "./marginant-mod.d.ts"]
+}

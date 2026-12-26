@@ -1,0 +1,78 @@
+/* The floating controls for "Your picture". Always solid and calm, whatever is behind it. */
+.bdc { position: fixed; z-index: 9500; top: 56px; right: 16px; display: flex; flex-direction: column; width: 340px; max-width: calc(100vw - 16px); max-height: min(780px, calc(100vh - 72px)); overflow: hidden;
+  border-radius: 16px; background: var(--bdc-paper); color: var(--ink-primary); font: 13px/1.45 var(--font-sans); user-select: none;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.42), 0 2px 8px rgb(0 0 0 / 0.24), 0 0 0 1px var(--bdc-line);
+  --bdc-paper: #1c1c1f; --bdc-line: rgb(255 255 255 / 0.11); }
+html[data-scheme="light"] .bdc { --bdc-paper: #fbfaf8; --bdc-line: rgb(0 0 0 / 0.12); box-shadow: 0 24px 60px rgb(20 20 22 / 0.26), 0 0 0 1px var(--bdc-line); }
+.bdc[data-hidden] { opacity: 0; }
+.bdc button { font: inherit; color: inherit; cursor: pointer; }
+.bdc :is(button, input, .bdc-dot):focus-visible, .bdc-dot:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bdc button:disabled { opacity: 0.4; cursor: default; }
+
+.bdc > header { display: flex; align-items: center; gap: 2px; padding: 10px 10px 8px 18px; cursor: grab; touch-action: none; }
+.bdc > header:active { cursor: grabbing; }
+.bdc > header strong { flex: 1; font-size: 14px; font-weight: 600; }
+.bdc > header button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; }
+.bdc > header button:hover:not(:disabled) { background: var(--bdc-line); }
+
+.bdc-looks { display: flex; flex: none; gap: 10px; padding: 4px 18px 14px; overflow-x: auto; scrollbar-width: none; }
+.bdc-looks::-webkit-scrollbar { display: none; }
+.bdc-looks button { display: grid; flex: none; align-content: start; gap: 6px; width: 78px; padding: 0; border: 0; background: transparent; font-size: 12px; text-align: center; }
+.bdc-chip { position: relative; display: block; height: 52px; overflow: hidden; border-radius: 9px; box-shadow: 0 0 0 1px var(--bdc-line); }
+.bdc-chip img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bdc-chip i { position: absolute; inset: 0; mix-blend-mode: color; }
+.bdc-looks button:hover .bdc-chip { box-shadow: 0 0 0 2px var(--border-strong); }
+.bdc-looks button[aria-pressed="true"] { font-weight: 600; }
+.bdc-looks button[aria-pressed="true"] .bdc-chip { box-shadow: 0 0 0 2px var(--bdc-paper), 0 0 0 4px var(--ink-primary); }
+
+.bdc-tabs { display: flex; flex: none; padding: 0 12px; border-bottom: 1px solid var(--bdc-line); }
+.bdc-tabs button { flex: 1; height: 38px; padding: 0; border: 0; background: transparent; color: var(--ink-muted); box-shadow: inset 0 -2px transparent; }
+.bdc-tabs button:hover { color: var(--ink-primary); }
+.bdc-tabs button[aria-selected="true"] { color: var(--ink-primary); font-weight: 600; box-shadow: inset 0 -2px var(--ink-primary); }
+
+/* One height for every tab, so nothing jumps when changing between them. */
+.bdc-body { display: flex; flex: 1 1 404px; flex-direction: column; gap: 8px; min-height: 120px; padding: 14px 14px 16px; overflow-y: auto; scrollbar-width: thin; }
+.bdc-body > * { flex: none; }
+.bdc-body h3 { margin: 10px 4px 0; font: 600 13px/1.3 var(--font-sans); }
+.bdc-body p { margin: 2px 4px; color: var(--ink-secondary); font-size: 12.5px; }
+.bdc-row { display: flex; gap: 8px; }
+.bdc-button { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink-primary) 9%, transparent); font-weight: 500 !important; }
+.bdc-button:hover { background: color-mix(in srgb, var(--ink-primary) 15%, transparent); }
+.bdc-button[aria-pressed="true"] { background: var(--ink-primary); color: var(--bdc-paper); }
+.bdc-row .bdc-choice { flex: 1; }
+.bdc-choice { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--ink-primary) 9%, transparent); }
+.bdc-choice button { flex: 1; height: 30px; padding: 0 4px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-secondary); white-space: nowrap; }
+.bdc-choice button:hover { color: var(--ink-primary); }
+.bdc-choice button[aria-pressed="true"] { background: var(--ink-primary); color: var(--bdc-paper); font-weight: 500; }
+.bdc-switch { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 12px 0 14px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink-primary) 9%, transparent); font-weight: 500 !important; text-align: left; }
+.bdc-switch i { position: relative; width: 34px; height: 20px; border-radius: 10px; background: color-mix(in srgb, var(--ink-primary) 28%, transparent); }
+.bdc-switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink-primary); transition: transform 140ms ease-out; }
+.bdc-switch[aria-checked="true"] i { background: var(--ink-primary); }
+.bdc-switch[aria-checked="true"] i::after { background: var(--bdc-paper); transform: translateX(14px); }
+
+.bdc-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 4px; }
+.bdc-swatches .is-own { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 8px; border: 1px solid var(--bdc-line); border-radius: 15px; background: transparent; }
+.bdc-swatches .is-own::before { content: ""; width: 15px; height: 15px; border-radius: 50%; background: var(--dot); }
+.bdc-swatches .is-own[aria-pressed="true"] { border-color: var(--ink-primary); }
+.bdc-dot { position: relative; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--dot, conic-gradient(#d9574b, #d9b44b, #6fb76a, #4fb0b5, #5c86d6, #a96bcb, #d9574b)); box-shadow: 0 0 0 1px var(--bdc-line); cursor: pointer; }
+.bdc-dot[aria-pressed="true"], .bdc-dot[data-on] { box-shadow: 0 0 0 2px var(--bdc-paper), 0 0 0 4px var(--ink-primary); }
+.bdc-dot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+
+.bdc > footer { display: flex; flex: none; gap: 8px; padding: 12px 14px 14px; border-top: 1px solid var(--bdc-line); }
+.bdc > footer button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; font-weight: 500; white-space: nowrap; }
+.bdc > footer button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink-primary) 10%, transparent); }
+.bdc > footer .is-main { background: var(--ink-primary); color: var(--bdc-paper); }
+.bdc > footer .is-main:hover:not(:disabled) { background: var(--ink-secondary); }
+
+/* ---- moving the picture ---- */
+html[data-bare] :is(#root, .win-caption, .lamp-button) { visibility: hidden; }
+.bdc-move { position: fixed; inset: 0; z-index: 9600; cursor: grab; touch-action: none; outline: none; }
+.bdc-move:active { cursor: grabbing; }
+.bdc-move-bar { position: absolute; left: 50%; bottom: 32px; display: flex; align-items: center; gap: 6px; padding: 7px 7px 7px 18px; border-radius: 14px; background: #1c1c1f; color: #f3f2ef; font: 500 13px/1 var(--font-sans); box-shadow: 0 14px 40px rgb(0 0 0 / 0.45); transform: translateX(-50%); cursor: default; user-select: none; }
+.bdc-move-bar span { margin-right: 10px; white-space: nowrap; }
+.bdc-move-bar button { height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.bdc-move-bar button:hover { background: rgb(255 255 255 / 0.12); }
+.bdc-move-bar .is-main { background: #f3f2ef; color: #1c1c1f; }
+.bdc-move-bar .is-main:hover { background: #fff; }
+.bdc-move-bar button:focus-visible { outline: 2px solid #f3f2ef; outline-offset: 2px; }
+@media print { .bdc, .bdc-move { display: none; } }

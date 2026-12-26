@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-narrator-pack-clip"
+description = "Enables the narrator_pack_clip command without any pre-configured scope."
+commands.allow = ["narrator_pack_clip"]
+
+[[permission]]
+identifier = "deny-narrator-pack-clip"
+description = "Denies the narrator_pack_clip command without any pre-configured scope."
+commands.deny = ["narrator_pack_clip"]

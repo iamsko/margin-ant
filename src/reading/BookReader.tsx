@@ -54,11 +54,12 @@ function markId() {
   if(typeof crypto.randomUUID==="function") return crypto.randomUUID();
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
 }
-export function BookReader({book,onClose}:{book:Book;onClose:()=>void}) {
-  return <ReaderSession key={book.id} book={book} onClose={onClose} />;
+type ReaderProps = {book:Book;onClose:()=>void;onExcerpt?:(clip:{title:string;text:string})=>void};
+export function BookReader(props: ReaderProps) {
+  return <ReaderSession key={props.book.id} {...props} />;
 }
 
-function ReaderSession({book,onClose}:{book:Book;onClose:()=>void}) {
+function ReaderSession({book,onClose,onExcerpt}: ReaderProps) {
   const isPdf=book.format==="pdf";
   const [titles,setTitles]=useState<string[]>([]);
   const [reflow,setReflow]=useState<ReflowDocument|null>(null);
@@ -89,6 +90,7 @@ function ReaderSession({book,onClose}:{book:Book;onClose:()=>void}) {
   // Highlights and selections go to the Sidekick of the note you have open in Notes.
   const sendToSidekick=(quote:string)=>{
     const text=quote.trim();if(!text)return;
+    if(onExcerpt){onExcerpt({text,title:book.title});return;}
     const html="<p>"+text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+"</p>";
     window.dispatchEvent(new CustomEvent(SIDEKICK_OPEN,{detail:{text,html,width:Math.round(Math.min(440,Math.max(240,text.length*2.2)))}}));
   };
@@ -418,11 +420,12 @@ function ReaderSession({book,onClose}:{book:Book;onClose:()=>void}) {
   useEffect(()=>{keptWords.current="";},[section]);
   useEffect(()=>{if(choice)keptWords.current=choice.quote;},[choice]);
   useEffect(()=>{
+    if(onExcerpt)return;
     if(!currentPage){setBookContext(null);return;}
     setBookContext({title:book.title,place:titles[section]||"",selection:choice?.quote||keptWords.current,
       readText:()=>(article.current?.innerText||"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,40000)});
-  },[currentPage,choice,section,titles,book.title]);
-  useEffect(()=>()=>setBookContext(null),[]);
+  },[currentPage,choice,section,titles,book.title,onExcerpt]);
+  useEffect(()=>()=>{if(!onExcerpt)setBookContext(null);},[onExcerpt]);
   const addHighlight=(passage?:Passage)=>{const range=passage ?? choice ?? (article.current && selectedText(article.current));if(range)void add("highlight",{...here(),start:range.start,end:range.end},range.quote);};
   const bookmarks=marks.filter(m=>m.kind==="bookmark");
   const highlights=marks.filter(m=>m.kind==="highlight");
