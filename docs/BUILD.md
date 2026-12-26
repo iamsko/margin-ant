@@ -1,4 +1,4 @@
-# Building sko
+# Building Margin Ant
 
 ## Windows
 
@@ -11,7 +11,7 @@ npm ci
 npx tauri build --no-bundle
 ```
 
-The standalone application is written to `src-tauri/target/release/folio-notes.exe`. The internal binary and data identifiers are retained for vault compatibility. The downloadable release executable is named `sko-Windows-x64.exe`.
+The standalone application is written to `src-tauri/target/release/folio-notes.exe`. The internal binary and data identifiers are retained for vault compatibility. The downloadable release executable is named `Margin-Ant-Windows-x64.exe`.
 
 ## Linux (Ubuntu / Debian)
 
@@ -42,4 +42,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 NO_STRIP=true npx tauri build --bundles deb,appimage
 ```
 
-The packaged Linux builds are written under `src-tauri/target/release/bundle/appimage/` and `src-tauri/target/release/bundle/deb/` (distributed in releases as `sko-Linux-x64.AppImage` and `sko-Linux-x64.deb`). Setting `NO_STRIP=true` prevents `linuxdeploy` from failing on modern `.relr.dyn` ELF sections when packaging the AppImage.
+The packaged Linux builds are written under `src-tauri/target/release/bundle/appimage/` and `src-tauri/target/release/bundle/deb/` (distributed in releases as `Margin-Ant-Linux-x64.AppImage` and `Margin-Ant-Linux-x64.deb`). Setting `NO_STRIP=true` prevents `linuxdeploy` from failing on modern `.relr.dyn` ELF sections when packaging the AppImage.

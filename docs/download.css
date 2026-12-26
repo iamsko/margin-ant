@@ -1,0 +1,39 @@
+:root {
+  color-scheme: light;
+  color: #212032;
+  background: #edf0f4;
+  font: 16px/1.55 system-ui, sans-serif;
+  --line: #c9ceda;
+  --ink: #25223e;
+  --accent: #443977;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); text-underline-offset: .22em; }
+a:focus-visible { outline: 3px solid #6654a5; outline-offset: 5px; }
+.wrap { width: min(90%, 1280px); margin-inline: auto; }
+.masthead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 76px; border-bottom: 1px solid var(--line); }
+.brand { color: var(--ink); font: bold 1.6rem/1.1 Georgia, serif; text-decoration: none; }
+.hero { display: grid; grid-template-columns: 4fr 6fr; align-items: center; gap: clamp(2rem, 5vw, 5rem); padding: clamp(3rem, 8vw, 7rem) 0; }
+h1, h2 { margin: 0; color: var(--ink); font-family: Georgia, serif; font-weight: normal; }
+h1 { font-size: clamp(3.2rem, 6.1vw, 6rem); line-height: .99; letter-spacing: -.06em; }
+.hero-copy > p:first-of-type { max-width: 33ch; font-size: clamp(1.05rem, 1.55vw, 1.25rem); margin: 1.5rem 0; }
+.download { display: inline-flex; gap: 1.6rem; align-items: center; padding: .9rem 1.25rem; border-radius: 8px; color: white; background: var(--accent); font-weight: 700; text-decoration: none; }
+.download:hover { background: #33295f; }
+.metadata { margin: .65rem 0 0; font-size: .875rem; color: #505267; }
+figure { margin: 0; padding: 8px; border: 1px solid #d6d8e4; border-radius: 16px; background: #f8f9fb; box-shadow: 0 24px 46px #31304b24; }
+figure img { display: block; width: 100%; height: auto; border-radius: 9px; }
+.details { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; border-top: 1px solid var(--line); }
+.details section { padding-block: 2rem; }
+h2 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.025em; }
+.details p { max-width: 52ch; }
+.details ul { padding-inline-start: 1.1rem; }
+footer { border-top: 1px solid var(--line); padding-block: 1.4rem 2rem; }
+
+@media (max-width: 760px) {
+  .hero, .details { grid-template-columns: 1fr; }
+  .details { gap: 0; }
+  .details section + section { border-top: 1px solid var(--line); }
+  .masthead { min-height: 64px; font-size: .9rem; }
+}

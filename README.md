@@ -1,38 +1,46 @@
-# sko
+<div align="center">
+  <img src="public/margin-ant-mark.png" width="76" alt="" />
+  <h1>Margin Ant</h1>
+  <p>A local-first desktop workspace for notes, reading, writing, and planning.</p>
+  <p><strong><a href="https://iamsko.github.io/margin-ant/">Download for Windows</a></strong> · <a href="https://github.com/iamsko/margin-ant/releases/tag/v0.1.0-beta.4">Linux downloads</a> · <a href="https://marginant.com/">Website</a></p>
+</div>
 
-**0.1 Beta · Windows & Linux**
+![Margin Ant’s note editor with a folder sidebar, a note list, and a formatted checklist](docs/media/gallery/notes.webp)
 
-A notebook for your ideas. Write a quick thought, give a project its own space, or lay things out on a canvas when words alone aren’t enough. Your notes and books live on your computer.
+Margin Ant keeps your notes, books, and documents in a vault on your computer. Start with a note in Spaces, then turn on the rooms you want from **Settings → Mods**.
 
-![The Spaces screen with sample notebooks and recent notes](docs/media/spaces.png)
+## Inside Margin Ant
 
-**[Download sko for Windows (.exe)](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Windows-x64.exe)** · **[Watch the short walkthrough](docs/media/walkthrough.mp4?raw=true)**  
-**[Download sko for Linux (.AppImage)](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.AppImage)** · **[Debian / Ubuntu (.deb)](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.deb)**
-
-## Start with a note
-
-Open a space, choose a folder, and write. Put related notes together, pin the ones you return to, and use tags to find them again. When you want to see how two ideas connect, create a graph in the same folder and draw a line between them.
-
-## Make room for what you use
-
-sko starts with Spaces. Open **Settings → Mods** to add any of these rooms. Click the large room title to move between them.
-
-| Room | What you can do |
+| Workspace | What you can do |
 | --- | --- |
-| Reading Room | Bring in a PDF or ebook, highlight a passage, and bookmark where you stopped. |
-| Second Brain | Keep a collection of linked notes and choose whether to share it with a compatible agent. |
+| **Spaces and notes** | Organize projects in spaces, stacks, and folders. Write in rich text or Markdown, link related notes, use tags, and revisit earlier versions. |
+| **Reading Room** | Import PDFs, EPUBs, Word documents, Markdown, text, and HTML. Highlight passages, bookmark pages, search, and follow read-aloud where supported. |
+| **Sketchbook** | Write and draw across two pages, switch pens, and add photos. |
+| **Second Brain and whiteboards** | Build a collection of linked notes and map ideas visually on a canvas. |
+| **Daily planning** | Plan the day with a calendar, goals, routines, and habit tracking. |
+| **Documents** | Open dedicated PDF and Writer tools alongside your notes. |
+| **Sidekick and voice typing** | Use AI and transcription features with the providers and credentials you configure. |
+| **CRM** | Track contacts, leads, quotes, and follow-ups. Studio inbox sync and website reports use a separate local connection configuration. |
 
-You can turn a room off and come back to its contents later.
+## Screenshot gallery
 
-## Try the beta
+The screenshots use sample content and show an earlier beta interface.
 
-Pick the download for your computer from the [0.1 Beta 2 release](https://github.com/iamsko/sko/releases/tag/v0.1.0-beta.2):
+| Spaces | Reading Room |
+| --- | --- |
+| ![Spaces and recent notes](docs/media/gallery/spaces.webp) | ![Bookshelf with reading progress](docs/media/gallery/reading.webp) |
+| **Sketchbook** | **Second Brain** |
+| ![A two-page sketchbook with a pen stroke](docs/media/gallery/sketchbook.webp) | ![A collection of linked notes](docs/media/gallery/second-brain.webp) |
+| **Dark theme** | **Walkthrough** |
+| ![The editor in dark mode](docs/media/gallery/dark.webp) | [Watch the walkthrough](docs/media/walkthrough.mp4?raw=true) |
 
-- **Windows:** Download **[sko-Windows-x64.exe](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Windows-x64.exe)** and open it on a 64-bit Windows PC with Microsoft Edge WebView2 Runtime.
-- **Linux:** Download **[sko-Linux-x64.AppImage](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.AppImage)** and run `chmod +x sko-Linux-x64.AppImage && ./sko-Linux-x64.AppImage` on 64-bit Linux, or install **[sko-Linux-x64.deb](https://github.com/iamsko/sko/releases/download/v0.1.0-beta.2/sko-Linux-x64.deb)** with `sudo apt install ./sko-Linux-x64.deb` on Ubuntu or Debian.
+## Install or build
 
-This beta is unsigned. Use **Vault → Back up vault** to keep a copy of your work.
+The Windows and Linux downloads are **0.1.0-beta.4**. The source on `main` includes newer work, including the document editors, expanded CRM, and updated whiteboard and voice tools.
 
-## Open source
+- [Windows x64 executable](https://github.com/iamsko/margin-ant/releases/download/v0.1.0-beta.4/Margin-Ant-Windows-x64.exe)
+- [Linux x64 AppImage](https://github.com/iamsko/margin-ant/releases/download/v0.1.0-beta.4/Margin-Ant-Linux-x64.AppImage)
+- [Debian and Ubuntu x64 package](https://github.com/iamsko/margin-ant/releases/download/v0.1.0-beta.4/Margin-Ant-Linux-x64.deb)
+- [Build from source](docs/BUILD.md)
 
-sko’s own code is available under the [MIT License](LICENSE). Bundled fonts and third-party software keep their own licenses. [How to build sko on Windows and Linux](docs/BUILD.md).
+Use **Settings → Vault → Back up vault** to save a copy of your data. The app code is available under the [MIT License](LICENSE). Bundled components retain their own licenses and [document engine notices](public/documents/notices.txt).
